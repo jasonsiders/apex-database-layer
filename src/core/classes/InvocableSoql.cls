@@ -11,8 +11,11 @@ public inherited sharing class InvocableSoql {
 	private static final String BIND_PREFIX = 'bind';
 	/** @description Stands in for the WHERE clause in a rendered query; braces can't appear in a field name **/
 	private static final String WHERE_PLACEHOLDER = '{where}';
-	/** @description Only condition numbers, AND, OR, NOT, and parentheses, so custom logic can't add SOQL **/
-	private static final Pattern CUSTOM_LOGIC_PATTERN = Pattern.compile('(?i)^(\\s|\\d+|AND|OR|NOT|\\(|\\))*$');
+	/**
+	 * @description Only condition numbers, AND, OR, NOT, and parentheses, so custom logic can't add SOQL. `\d`, not
+	 * `\d+`: the group repeats anyway, and `\d+` in a repeated group backtracks exponentially on long digit runs
+	 */
+	private static final Pattern CUSTOM_LOGIC_PATTERN = Pattern.compile('(?i)^(\\s|\\d|AND|OR|NOT|\\(|\\))*$');
 	private static final Set<String> COLLECTION_OPERATORS = new Set<String>{ 'IN', 'NOT_IN' };
 	/** @description SOQL can't bind INCLUDES or EXCLUDES values, so they're literals only **/
 	private static final Set<String> LITERAL_OPERATORS = new Set<String>{ 'EXCLUDES', 'INCLUDES' };

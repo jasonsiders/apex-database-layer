@@ -150,7 +150,7 @@ const OPERATOR_OPTIONS = Object.fromEntries(
 	])
 );
 const RECORD_SLOTS = toSlotNames(RECORD_SLOT_PREFIX);
-// The Limit and Offset inputs' bounds, which they show but don't enforce; SOQL rejects an offset over 2,000
+// The Limit and Offset inputs' bounds, whose errors replace the inputs' own; SOQL rejects an offset over 2,000
 const ROW_LIMIT_RANGE = { min: 1, max: 50000, errorString: "Enter a whole-number limit from 1 to 50,000." };
 const ROW_OFFSET_RANGE = {
 	min: 0,
@@ -190,6 +190,19 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 */
 	connectedCallback() {
 		this._labelSystemMode();
+	}
+
+	/**
+	 * @description Shows each input's error in the input itself, styled and announced like Flow Builder's own;
+	 * condition rows show theirs below the row, since one error can cover its three inputs
+	 */
+	renderedCallback() {
+		const inputs = this.template.querySelectorAll("[data-error]");
+		inputs.forEach((input) => {
+			const message = this._errors[input.dataset.error] ?? "";
+			input.setCustomValidity(message);
+			input.reportValidity();
+		});
 	}
 
 	// **** GETTERS **** //

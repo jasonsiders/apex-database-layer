@@ -79,14 +79,12 @@
 					<lightning-input
 						class="editor-input slds-show slds-var-m-top_x-small"
 						data-name="customLogic"
+						data-error="conditionLogic"
 						label="Condition Logic"
 						placeholder="Ex: 1 AND (2 OR 3)"
 						value={conditionLogic}
 						onchange={handleCustomLogicChange}
 					></lightning-input>
-					<p lwc:if={errors.conditionLogic} class="slds-form-element__help slds-text-color_error">
-						{errors.conditionLogic}
-					</p>
 				</template>
 				<template for:each={conditions} for:item="condition">
 					<div
@@ -243,6 +241,7 @@
 				<lightning-input
 					class="editor-input slds-show slds-var-m-top_small"
 					data-name="rowLimit"
+					data-error="rowLimit"
 					type="number"
 					label="Limit"
 					field-level-help="The most records each interview gets."
@@ -252,7 +251,6 @@
 					value={rowLimit}
 					onchange={handleLimitChange}
 				></lightning-input>
-				<p lwc:if={errors.rowLimit} class="slds-form-element__help slds-text-color_error">{errors.rowLimit}</p>
 			</lightning-accordion-section>
 			<lightning-accordion-section name="options" label="Advanced Query Options">
 				<lightning-combobox
@@ -269,6 +267,7 @@
 				<lightning-combobox
 					class="editor-input slds-show slds-var-m-top_x-small"
 					data-name="usage"
+					data-error="usage"
 					name="usage"
 					label="Rows"
 					field-level-help="Most queries leave this as --None--. All Rows also gets deleted and archived records. For Update locks the records so no one else can edit them until the flow's transaction ends; it can't sort or skip records."
@@ -276,10 +275,10 @@
 					value={usage}
 					onchange={handleUsageChange}
 				></lightning-combobox>
-				<p lwc:if={errors.usage} class="slds-form-element__help slds-text-color_error">{errors.usage}</p>
 				<lightning-input
 					class="editor-input slds-show slds-var-m-top_x-small"
 					data-name="rowOffset"
+					data-error="rowOffset"
 					type="number"
 					label="Offset"
 					field-level-help="Skips this many records before getting the rest, ex: 10 starts at the 11th record. Sort the records and set a Limit to get them in pages, ex: Offset 10 and Limit 10 gets records 11-20. Up to 2,000."
@@ -288,9 +287,6 @@
 					value={rowOffset}
 					onchange={handleOffsetChange}
 				></lightning-input>
-				<p lwc:if={errors.rowOffset} class="slds-form-element__help slds-text-color_error">
-					{errors.rowOffset}
-				</p>
 			</lightning-accordion-section>
 		</lightning-accordion>
 	</template>

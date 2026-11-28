@@ -330,6 +330,20 @@ private with sharing class InvocableSoqlTest {
 	}
 
 	@IsTest
+	private static void shouldRejectLogicWithALongDigitRunCleanly() {
+		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', null);
+		query.conditions.add(InvocableSoqlTest.initCondition('Name', 'EQUALS', 'Acme'));
+		// A backtracking regex would hit Apex's "Regex too complicated" limit, which no catch block can handle
+		query.conditionLogic = '1'.repeat(40) + 'x';
+
+		Test.startTest();
+		Exception caughtError = InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(query));
+		Test.stopTest();
+
+		Assert.isInstanceOfType(caughtError, IllegalArgumentException.class, 'Wrong error: ' + caughtError);
+	}
+
+	@IsTest
 	private static void shouldReadSlotsAgainWhenAnInputIsReused() {
 		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Name', 'EQUALS', 'text1');
 		InvocableSoql.Input input = InvocableSoqlTest.initTextInput(query, 'Acme');
