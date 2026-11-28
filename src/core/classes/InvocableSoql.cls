@@ -818,13 +818,10 @@ public inherited sharing class InvocableSoql {
 		/** @description The condition logic, parsed once, which a merged query checks for each variant **/
 		private transient InvocableSoql.LogicNode logicTree;
 		private transient DescribeSObjectResult objectDescribe;
-		/** @description The access level to query in, the same for every interview in a batch **/
-		@TestVisible
-		private transient System.AccessLevel accessLevel;
-		/** @description The expanded SELECT clauses, since user mode omits fields the user can't read **/
-		private transient Set<String> selectClauses;
-		/** @description The rendered query, with `WHERE_PLACEHOLDER` for each variant's WHERE clause **/
-		private transient String queryTemplate;
+		/** @description Expanded SELECT clauses by access level, since user mode omits fields the user can't read **/
+		private transient Map<System.AccessLevel, Set<String>> selectClausesByAccessLevel;
+		/** @description The rendered query by access level, with `WHERE_PLACEHOLDER` for each variant's WHERE clause **/
+		private transient Map<System.AccessLevel, String> queryTemplatesByAccessLevel;
 
 		/**
 		 * @description Coerces a value to its condition field's type, since SOQL binds are strictly typed
@@ -950,13 +947,14 @@ public inherited sharing class InvocableSoql {
 		/**
 		 * @description Builds the query, binding every value, so values never become SOQL text
 		 * @param values One value per condition, from `resolveValues`
+		 * @param accessLevel The access level to query in
 		 * @return The query, ready to run
 		 */
 		@TestVisible
-		private Soql toSoql(List<Object> values) {
+		private Soql toSoql(List<Object> values, System.AccessLevel accessLevel) {
 			InvocableSoql.Filter whereClause = new InvocableSoql.Filter(this, values, false);
 			Map<String, Object> binds = this.initBinds(values, null);
-			return (Soql) this.initSoql(whereClause)?.addBind(binds);
+			return (Soql) this.initSoql(whereClause, accessLevel)?.addBind(binds);
 		}
 
 		/**
@@ -964,13 +962,14 @@ public inherited sharing class InvocableSoql {
 		 * the conditions the split applies alone. The caller sets its LIMIT
 		 * @param values One value per condition, each varying one widened to cover every interview's values
 		 * @param omitted The indexes of the conditions the split applies
+		 * @param accessLevel The access level to query in
 		 * @return The query, ready to run
 		 */
-		private Soql toMergedSoql(List<Object> values, Set<Integer> omitted) {
+		private Soql toMergedSoql(List<Object> values, Set<Integer> omitted, System.AccessLevel accessLevel) {
 			InvocableSoql.Filter whereClause = new InvocableSoql.Filter(this, values, false);
 			whereClause.omitted = omitted;
 			Map<String, Object> binds = this.initBinds(values, omitted);
-			Soql builder = this.initSoql(whereClause);
+			Soql builder = this.initSoql(whereClause, accessLevel);
 			return (Soql) builder?.setRowOffset(null)?.addBind(binds);
 		}
 
@@ -996,25 +995,29 @@ public inherited sharing class InvocableSoql {
 		 * is rendered per variant, since rendering hundreds of all-field clauses for each of 200 variants exceeds the
 		 * CPU limit
 		 * @param values One value per condition, from `resolveValues`
+		 * @param accessLevel The access level to query in, which decides the fields that all-field selections include
 		 * @return The query, with values filled in
 		 */
 		@TestVisible
-		private String toQueryString(List<Object> values) {
-			String template = this.getQueryTemplate();
+		private String toQueryString(List<Object> values, System.AccessLevel accessLevel) {
+			String template = this.getQueryTemplate(accessLevel);
 			String whereClause = new InvocableSoql.Filter(this, values, true)?.toString();
 			return template?.replace(InvocableSoql.WHERE_PLACEHOLDER, whereClause);
 		}
 
 		/**
-		 * @description Renders the query once, with a placeholder for the WHERE clause
+		 * @description Renders the query once per access level, with a placeholder for the WHERE clause
+		 * @param accessLevel The access level to query in
 		 * @return The query, with `WHERE_PLACEHOLDER` as its WHERE clause, or none when there are no conditions
 		 */
-		private String getQueryTemplate() {
-			if (this.queryTemplate == null) {
+		private String getQueryTemplate(System.AccessLevel accessLevel) {
+			String template = this.queryTemplatesByAccessLevel?.get(accessLevel);
+			if (template == null) {
 				InvocableSoql.Placeholder whereClause = new InvocableSoql.Placeholder();
-				this.queryTemplate = this.initSoql(whereClause)?.toString();
+				template = this.initSoql(whereClause, accessLevel)?.toString();
+				this.queryTemplatesByAccessLevel?.put(accessLevel, template);
 			}
-			return this.queryTemplate;
+			return template;
 		}
 
 		/**
@@ -1029,17 +1032,20 @@ public inherited sharing class InvocableSoql {
 		}
 
 		/**
-		 * @description Adds the SELECT clauses, expanded once, since a batch can build a query for each variant, and
-		 * each all-field selection describes every field of its object
+		 * @description Adds the SELECT clauses, expanded once per access level, since a batch can build a query for
+		 * each variant, and each all-field selection describes every field of its object
 		 * @param builder The query being built
 		 */
 		private void addSelect(Soql builder) {
-			if (this.selectClauses == null) {
+			System.AccessLevel accessLevel = builder?.accessLevel;
+			Set<String> cached = this.selectClausesByAccessLevel?.get(accessLevel);
+			if (cached == null) {
 				this.addFields(builder);
 				// A copy, since the builder's set is live
-				this.selectClauses = builder?.selectClauses?.clone();
+				Set<String> clauses = builder?.selectClauses?.clone();
+				this.selectClausesByAccessLevel?.put(accessLevel, clauses);
 			} else {
-				this.addClauses(builder, this.selectClauses);
+				this.addClauses(builder, cached);
 			}
 		}
 
@@ -1105,6 +1111,8 @@ public inherited sharing class InvocableSoql {
 		private InvocableSoql.Query describe() {
 			this.conditions = this.conditions ?? new List<InvocableSoql.Condition>{};
 			this.objectDescribe = this.describeObject();
+			this.selectClausesByAccessLevel = new Map<System.AccessLevel, Set<String>>{};
+			this.queryTemplatesByAccessLevel = new Map<System.AccessLevel, String>{};
 			this.conditionFields = new List<DescribeFieldResult>{};
 			this.conditionPaths = new List<List<String>>{};
 			for (InvocableSoql.Condition condition : this.conditions) {
@@ -1339,11 +1347,12 @@ public inherited sharing class InvocableSoql {
 		/**
 		 * @description Builds everything but the binds, shared by the query and its debug string
 		 * @param whereClause The WHERE clause, with binds, or a placeholder for the debug string's values
+		 * @param accessLevel The access level to query in
 		 * @return The query
 		 */
-		private Soql initSoql(Soql.Criteria whereClause) {
+		private Soql initSoql(Soql.Criteria whereClause, System.AccessLevel accessLevel) {
 			SObjectType objectType = this.objectDescribe?.getSObjectType();
-			Soql builder = (Soql) DatabaseLayer.Soql?.newQuery(objectType)?.setAccessLevel(this.accessLevel);
+			Soql builder = (Soql) DatabaseLayer.Soql?.newQuery(objectType)?.setAccessLevel(accessLevel);
 			this.addSelect(builder);
 			this.addWhere(builder, whereClause);
 			this.addOrderBy(builder);
@@ -1874,7 +1883,6 @@ public inherited sharing class InvocableSoql {
 		private Batch(InvocableSoql.Input input, System.AccessLevel accessLevel) {
 			this.accessLevel = accessLevel;
 			this.query = InvocableSoql.parseQuery(input?.queryDefinition);
-			this.query.accessLevel = accessLevel;
 		}
 
 		/**
@@ -1905,10 +1913,10 @@ public inherited sharing class InvocableSoql {
 			}
 			for (InvocableSoql.Variant variant : candidates) {
 				if (variant?.records == null) {
-					Soql builder = this.query?.toSoql(variant?.values);
+					Soql builder = this.query?.toSoql(variant?.values, this.accessLevel);
 					variant.records = this.runQuery(builder);
 				}
-				variant.queryString = this.query?.toQueryString(variant?.values);
+				variant.queryString = this.query?.toQueryString(variant?.values, this.accessLevel);
 			}
 		}
 
@@ -1919,7 +1927,7 @@ public inherited sharing class InvocableSoql {
 		private void runMerged(InvocableSoql.Splitter splitter) {
 			List<Object> values = splitter?.getMergedValues();
 			Integer rowLimit = splitter?.getMergedLimit();
-			Soql merged = this.query?.toMergedSoql(values, splitter?.droppedIndexes);
+			Soql merged = this.query?.toMergedSoql(values, splitter?.droppedIndexes, this.accessLevel);
 			merged?.setRowLimit(rowLimit);
 			List<SObject> rows = this.runQuery(merged);
 			splitter?.split(rows);
