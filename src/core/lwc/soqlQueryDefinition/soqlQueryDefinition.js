@@ -172,6 +172,6 @@ function isCoveredField(field, coveredPaths) {
  * @param {Array} fields The stored fields, with null for rows not yet picked
  * @returns {Array} The paths
  */
-export function toCoveredPaths(fields) {
+function toCoveredPaths(fields) {
 	return fields.map(getAllFieldsPath).filter((path) => path != null);
 }

@@ -738,8 +738,9 @@ private with sharing class InvocableSoqlTest {
 
 		Test.startTest();
 		InvocableSoql.Query query = InvocableSoql.parseQuery(definition);
-		Soql soql = query?.toSoql(InvocableSoqlTest.NO_VALUES, System.AccessLevel.SYSTEM_MODE);
-		String queryString = query?.toQueryString(InvocableSoqlTest.NO_VALUES, System.AccessLevel.SYSTEM_MODE);
+		query.accessLevel = System.AccessLevel.SYSTEM_MODE;
+		Soql soql = query?.toSoql(InvocableSoqlTest.NO_VALUES);
+		String queryString = query?.toQueryString(InvocableSoqlTest.NO_VALUES);
 		Test.stopTest();
 
 		Set<String> selected = soql?.selectClauses;
@@ -771,7 +772,8 @@ private with sharing class InvocableSoqlTest {
 
 		Test.startTest();
 		InvocableSoql.Query query = InvocableSoql.parseQuery(definition);
-		Soql builder = query?.toSoql(InvocableSoqlTest.NO_VALUES, System.AccessLevel.SYSTEM_MODE);
+		query.accessLevel = System.AccessLevel.SYSTEM_MODE;
+		Soql builder = query?.toSoql(InvocableSoqlTest.NO_VALUES);
 		// A SOQL plugin can add conditions to any query before it runs:
 		builder?.addWhere(Account.Name, Soql.EQUALS, 'Acme');
 		Test.stopTest();
@@ -790,8 +792,9 @@ private with sharing class InvocableSoqlTest {
 
 		Test.startTest();
 		InvocableSoql.Query query = InvocableSoql.parseQuery(json);
+		query.accessLevel = System.AccessLevel.SYSTEM_MODE;
 		List<Object> values = query?.resolveValues(input);
-		Soql builder = query?.toSoql(values, System.AccessLevel.SYSTEM_MODE);
+		Soql builder = query?.toSoql(values);
 		// A SOQL plugin's condition must apply to every record the logic finds, not just its last condition's:
 		builder?.addWhere(Account.Site, Soql.EQUALS, 'East');
 		Test.stopTest();
