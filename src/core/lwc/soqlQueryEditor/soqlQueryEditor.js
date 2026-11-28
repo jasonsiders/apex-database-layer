@@ -130,6 +130,9 @@ const OPERATOR_OPTIONS = Object.fromEntries(
 		operators.map((operator) => ({ label: OPERATOR_LABELS[operator], value: operator }))
 	])
 );
+// Before a field is picked, the disabled operator reads Equals, like Get Records; picking a field starts there too
+const UNPICKED_OPERATOR = "EQUALS";
+const UNPICKED_OPERATOR_OPTIONS = [{ label: OPERATOR_LABELS[UNPICKED_OPERATOR], value: UNPICKED_OPERATOR }];
 const RECORD_SLOTS = toSlotNames(RECORD_SLOT_PREFIX);
 // The Limit and Offset inputs' bounds, which they show but don't enforce; SOQL rejects an offset over 2,000
 const ROW_LIMIT_RANGE = { min: 1, max: 50000, errorString: "Enter a whole-number limit from 1 to 50,000." };
@@ -627,7 +630,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 */
 	_initCondition(condition, index) {
 		const field = this._fields[condition.field];
-		const operatorOptions = condition.field ? OPERATOR_OPTIONS[toKind(field)] : [];
+		const operatorOptions = condition.field ? OPERATOR_OPTIONS[toKind(field)] : UNPICKED_OPERATOR_OPTIONS;
 		const target = this._initTarget(field, condition.operator);
 		const slotValue = condition.slot ? this._values[condition.slot]?.value : null;
 		const literal = condition.dateLiteral ?? condition.values?.[0] ?? condition.value;
@@ -639,7 +642,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			prefix: this.isCustomLogic ? String(index + 1) : joiner,
 			field: condition.field,
 			isOperatorDisabled: !condition.field,
-			operator: condition.operator,
+			operator: condition.field ? condition.operator : UNPICKED_OPERATOR,
 			operatorOptions,
 			isValueDisabled: !target,
 			target: target ?? {},
