@@ -171,10 +171,15 @@ describe("c-soql-query-editor", () => {
 	});
 
 	it.each([
-		["ignores sharing", () => Promise.resolve(true), "System Mode Without Sharing"],
-		["applies sharing", () => Promise.resolve(false), "System Mode With Sharing"],
-		["can't be read", () => Promise.reject(new Error("No access")), "System Mode"]
-	])("labels System Mode by whether the org's parameter %s, read fresh each time", async (_, read, label) => {
+		[
+			"ignores sharing",
+			() => Promise.resolve(true),
+			"System Mode Without Sharing",
+			"System Mode With Sharing is off"
+		],
+		["applies sharing", () => Promise.resolve(false), "System Mode With Sharing", "System Mode Without Sharing,"],
+		["can't be read", () => Promise.reject(new Error("No access")), "System Mode", "decides whether"]
+	])("labels System Mode by whether the org's parameter %s, read fresh each time", async (_, read, label, help) => {
 		isSystemModeWithoutSharing.mockImplementationOnce(read);
 		const { element } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy: [] });
 
@@ -183,7 +188,8 @@ describe("c-soql-query-editor", () => {
 			{ label: "User Mode", value: "USER_MODE" },
 			{ label, value: "SYSTEM_MODE" }
 		]);
-		expect(accessLevel.fieldLevelHelp).not.toContain("unless");
+		// The help explains the mode the org allows, and how to enable the other
+		expect(accessLevel.fieldLevelHelp).toContain(help);
 	});
 
 	it("starts Not Sorted with a warning, then asks for a Sort By field, like Get Records", async () => {

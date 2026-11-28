@@ -19,28 +19,39 @@ import {
 	validateRange
 } from "c/soqlQueryDefinition";
 
-/** @description Help for the Access Level input, for admins: what each mode gets, and how to switch System Mode's sharing */
-const ACCESS_LEVEL_HELP =
-	"User Mode gets only the records and fields the running user can see. System Mode ignores object and field permissions. With Sharing, it still gets only records the user can see; Without Sharing gets every record. To switch, go to Setup > Custom Metadata Types > Database Layer Parameter and set the InvocableSoqlSystemModeWithoutSharing record's Value to true (Without Sharing) or false (With Sharing).";
 // Get Records' warning beside Not Sorted, word for word
 const UNSORTED_WARNING = "If you store only the first record, filter by a unique field, such as ID.";
-// System Mode's label by whether the InvocableSoqlSystemModeWithoutSharing parameter makes it ignore sharing
-const SYSTEM_MODE_LABELS = new Map([
-	[true, "System Mode Without Sharing"],
-	[false, "System Mode With Sharing"]
+const USER_MODE_HELP = "User Mode gets only the records and fields the running user can see.";
+// System Mode's label and help by whether the InvocableSoqlSystemModeWithoutSharing parameter makes it ignore sharing;
+// the help names only the mode the org allows, and how to enable the other
+const SYSTEM_MODES = new Map([
+	[
+		true,
+		{
+			label: "System Mode Without Sharing",
+			help: `${USER_MODE_HELP} System Mode Without Sharing ignores object and field permissions and sharing, so it gets every record. System Mode With Sharing is off in this org: enable it by setting the InvocableSoqlSystemModeWithoutSharing Database Layer Parameter's Value to false, in Setup > Custom Metadata Types.`
+		}
+	],
+	[
+		false,
+		{
+			label: "System Mode With Sharing",
+			help: `${USER_MODE_HELP} System Mode With Sharing ignores object and field permissions, but gets only records the user can see. System Mode Without Sharing, which gets every record, is off in this org: enable it by setting the InvocableSoqlSystemModeWithoutSharing Database Layer Parameter's Value to true, in Setup > Custom Metadata Types.`
+		}
+	]
 ]);
+// Until the parameter is read, or if it can't be, since guessing would mislabel SYSTEM_MODE
+const UNKNOWN_SYSTEM_MODE = {
+	label: "System Mode",
+	help: `${USER_MODE_HELP} System Mode ignores object and field permissions; the InvocableSoqlSystemModeWithoutSharing Database Layer Parameter decides whether it also ignores sharing.`
+};
 /**
- * @description Labels the access levels; System Mode says whether it applies sharing, once that's known
- * @param {Boolean} isWithoutSharing Whether SYSTEM_MODE ignores sharing, or null while unknown
+ * @description Labels the access levels, with System Mode's label for the org's sharing
+ * @param {String} systemModeLabel System Mode's label, ex: "System Mode With Sharing"
  * @returns {Array} The combobox options
  */
-const initAccessLevels = (isWithoutSharing) => {
-	const systemModeLabel = SYSTEM_MODE_LABELS.get(isWithoutSharing);
-	return ACCESS_LEVELS.map((level) => {
-		const label = level.value === "SYSTEM_MODE" ? (systemModeLabel ?? level.label) : level.label;
-		return { ...level, label };
-	});
-};
+const initAccessLevels = (systemModeLabel) =>
+	ACCESS_LEVELS.map((level) => ({ ...level, label: level.value === "SYSTEM_MODE" ? systemModeLabel : level.label }));
 const CUSTOM = "CUSTOM";
 // Condition Requirements for a query without a WHERE clause
 const NO_FILTER = "NONE";
@@ -149,7 +160,7 @@ const USAGES = [
  * resource to a free slot input of its type, which the query names.
  */
 export default class SoqlQueryEditor extends FlowPropertyEditor {
-	accessLevelHelp = ACCESS_LEVEL_HELP;
+	accessLevelHelp = UNKNOWN_SYSTEM_MODE.help;
 	accessLevels = ACCESS_LEVELS;
 	unsortedWarning = UNSORTED_WARNING;
 	rowLimitRange = ROW_LIMIT_RANGE;
@@ -618,11 +629,21 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	async _labelSystemMode() {
 		try {
 			const isWithoutSharing = await isSystemModeWithoutSharing();
-			this.accessLevels = initAccessLevels(isWithoutSharing);
+			const systemMode = SYSTEM_MODES.get(isWithoutSharing) ?? UNKNOWN_SYSTEM_MODE;
+			this._applySystemMode(systemMode);
 		} catch (error) {
-			// Guessing would mislabel SYSTEM_MODE, so the label stays plain
-			this.accessLevels = initAccessLevels(null);
+			// Guessing would mislabel SYSTEM_MODE, so the label and help stay plain
+			this._applySystemMode(UNKNOWN_SYSTEM_MODE);
 		}
+	}
+
+	/**
+	 * @description Shows System Mode's label and the Access Level help for the org's sharing
+	 * @param {Object} systemMode The label and help, from `SYSTEM_MODES` or `UNKNOWN_SYSTEM_MODE`
+	 */
+	_applySystemMode(systemMode) {
+		this.accessLevels = initAccessLevels(systemMode.label);
+		this.accessLevelHelp = systemMode.help;
 	}
 
 	/**
