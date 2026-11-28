@@ -202,7 +202,9 @@ describe("c-soql-query-editor", () => {
 			"Descending"
 		]);
 		expect(sortRows()[0].querySelector("c-soql-field-path")).toBeNull();
-		expect(warning().textContent).toContain("Without a sort, which records you get can change from run to run.");
+		expect(warning().textContent).toContain(
+			"If you store only the first record, filter by a unique field, such as ID."
+		);
 		expect(addSort()).toBeNull();
 		expect(element.validate()).toEqual([]);
 

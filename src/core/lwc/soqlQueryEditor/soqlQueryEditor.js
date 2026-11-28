@@ -25,8 +25,8 @@ const ACCESS_LEVEL_HELP =
 // Help for the fields to store, beside Add Field so it shows before any are added
 const FIELD_HELP =
 	"Records always include their ID and condition fields. To store a parent's field, open its lookup with the arrow.";
-// Shown beside Not Sorted, like Get Records' warning there
-const UNSORTED_WARNING = "Without a sort, which records you get can change from run to run.";
+// Get Records' warning beside Not Sorted, word for word
+const UNSORTED_WARNING = "If you store only the first record, filter by a unique field, such as ID.";
 // System Mode's label by whether the InvocableSoqlSystemModeWithoutSharing parameter makes it ignore sharing
 const SYSTEM_MODE_LABELS = new Map([
 	[true, "System Mode Without Sharing"],

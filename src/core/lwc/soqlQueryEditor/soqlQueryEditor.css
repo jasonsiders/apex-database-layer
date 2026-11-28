@@ -36,6 +36,15 @@
 	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
 }
 
+/* Centers the checkbox on the inputs beside it: below their 1.75rem labels, within their 2rem height */
+.blank-order-checkbox {
+	align-items: center;
+	box-sizing: border-box;
+	display: flex;
+	height: 3.75rem;
+	padding-top: 1.75rem;
+}
+
 /* Not Sorted's warning fills the Sort By and checkbox columns */
 .unsorted-warning {
 	grid-column: 2 / -1;
