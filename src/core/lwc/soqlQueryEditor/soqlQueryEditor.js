@@ -239,10 +239,18 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		return this._objects;
 	}
 
+	/**
+	 * @description Whether the query has sort rows; with none, the editor shows one Not Sorted row
+	 * @returns {Boolean} True once a sort order is picked
+	 */
 	get isSorted() {
 		return this._definition.orderBy.length > 0;
 	}
 
+	/**
+	 * @description The sort rows for the template, or the Not Sorted row when there are none
+	 * @returns {Array} The rows
+	 */
 	get orderBy() {
 		const sortOrders = this.isSorted ? this._definition.orderBy : [UNSORTED_ROW];
 		return sortOrders.map((sortOrder, index) => this._initSortOrder(sortOrder, index));
@@ -515,10 +523,11 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	handleSortChange(event) {
 		const { index, property } = event.target.dataset;
 		const { value } = event.detail;
+		const position = Number(index);
 		if (value === NOT_SORTED) {
 			this._updateDefinition({ orderBy: [] });
 		} else {
-			this._updateSortOrder(Number(index), { [property]: value });
+			this._updateSortOrder(position, { [property]: value });
 		}
 	}
 
@@ -527,8 +536,9 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 * @param {CustomEvent} event Change on a sort field's Blank values last checkbox
 	 */
 	handleBlankOrderChange(event) {
+		const index = Number(event.target.dataset.index);
 		const nullOrder = event.detail.checked ? "NULLS_LAST" : "NULLS_FIRST";
-		this._updateSortOrder(Number(event.target.dataset.index), { nullOrder });
+		this._updateSortOrder(index, { nullOrder });
 	}
 
 	/**
