@@ -315,6 +315,39 @@ private with sharing class InvocableSoqlTest {
 	}
 
 	@IsTest
+	private static void shouldRejectLogicThatLeavesOutACondition() {
+		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', null);
+		query.conditions.add(InvocableSoqlTest.initCondition('Name', 'EQUALS', 'Acme'));
+		query.conditions.add(InvocableSoqlTest.initCondition('Site', 'EQUALS', 'East'));
+		// Like Get Records, a condition the logic leaves out fails, rather than silently not applying
+		query.conditionLogic = '1';
+
+		Test.startTest();
+		Exception caughtError = InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(query));
+		Test.stopTest();
+
+		Assert.isInstanceOfType(caughtError, IllegalArgumentException.class, 'Wrong error: ' + caughtError);
+	}
+
+	@IsTest
+	private static void shouldReadSlotsAgainWhenAnInputIsReused() {
+		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Name', 'EQUALS', 'text1');
+		InvocableSoql.Input input = InvocableSoqlTest.initTextInput(query, 'Acme');
+		InvocableSoql.Output first = InvocableSoqlTest.invoke(input);
+		input.text1 = 'Beta';
+
+		Test.startTest();
+		InvocableSoql.Output second = InvocableSoqlTest.invoke(input);
+		Test.stopTest();
+
+		Assert.isTrue(first?.queryString?.endsWith('WHERE Name = \'Acme\''), 'Wrong 1st query: ' + first?.queryString);
+		Assert.isTrue(
+			second?.queryString?.endsWith('WHERE Name = \'Beta\''),
+			'Wrong 2nd query: ' + second?.queryString
+		);
+	}
+
+	@IsTest
 	private static void shouldRenderLiteralOnlyConditions() {
 		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', null);
 		InvocableSoql.Condition includes = InvocableSoqlTest.initCondition('Name', 'INCLUDES', null);
@@ -1915,12 +1948,14 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldMatchNumbersRegardlessOfScale() {
-		List<Account> accounts = new List<Account>{
-			new Account(AnnualRevenue = 100, Name = 'Hundred'),
-			new Account(AnnualRevenue = 200.5, Name = 'Two Hundred')
+		// A percent, not a currency, since multi-currency orgs don't merge currency conditions
+		List<Opportunity> opportunities = new List<Opportunity>{
+			new Opportunity(Name = 'Hundred', Probability = 100),
+			new Opportunity(Name = 'Two Hundred', Probability = 200.5)
 		};
-		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(accounts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('AnnualRevenue', 'EQUALS', 'number1');
+		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(opportunities);
+		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Opportunity', new List<String>{ 'Name' });
+		query.conditions.add(InvocableSoqlTest.initSlotCondition('Probability', 'EQUALS', 'number1'));
 		InvocableSoql.Input first = InvocableSoqlTest.initInput(query);
 		first.number1 = 100.00;
 		InvocableSoql.Input second = InvocableSoqlTest.initInput(query);

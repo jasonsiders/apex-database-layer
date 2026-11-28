@@ -308,9 +308,6 @@ public inherited sharing class InvocableSoql {
 		)
 		public String queryDefinition;
 
-		/** @description Built on first use, since an interview can read several slots **/
-		private transient Map<String, Object> slotValues;
-
 		// * Text *
 		/** @description A text value for a condition; the action's editor assigns it **/
 		@InvocableVariable(
@@ -679,11 +676,12 @@ public inherited sharing class InvocableSoql {
 		 * @throws System.IllegalArgumentException When no slot has that name
 		 */
 		private Object getSlotValue(String name) {
-			this.slotValues = this.slotValues ?? this.initSlotValues();
-			if (this.slotValues?.containsKey(name) == false) {
+			// Built on each read, since an Apex caller can change a slot and invoke the same input again
+			Map<String, Object> slotValues = this.initSlotValues();
+			if (slotValues?.containsKey(name) == false) {
 				throw new IllegalArgumentException('Invalid slot: ' + name);
 			}
-			return this.slotValues?.get(name);
+			return slotValues?.get(name);
 		}
 
 		/**
@@ -2690,17 +2688,33 @@ public inherited sharing class InvocableSoql {
 		}
 
 		/**
-		 * @description Whether each number in the logic names a condition
+		 * @description Whether the logic names every condition, and only those; like Get Records, a condition the logic
+		 * leaves out fails, rather than silently not applying
 		 * @param conditionCount The number of conditions
-		 * @return True if every number is from 1 to the number of conditions
+		 * @return True if the logic's numbers are exactly 1 to the number of conditions
 		 */
 		private Boolean namesConditions(Integer conditionCount) {
-			Boolean isNamed = true;
-			for (String token : this.tokens) {
-				Integer conditionNumber = (token?.isNumeric() == true) ? Integer.valueOf(token) : 1;
-				isNamed = isNamed && conditionNumber >= 1 && conditionNumber <= conditionCount;
+			Set<Integer> named = this.findConditionNumbers();
+			Set<Integer> conditionNumbers = new Set<Integer>{};
+			for (Integer conditionNumber = 1; conditionNumber <= conditionCount; conditionNumber++) {
+				conditionNumbers?.add(conditionNumber);
 			}
-			return isNamed;
+			return named?.equals(conditionNumbers) == true;
+		}
+
+		/**
+		 * @description Lists the condition numbers the logic names
+		 * @return The numbers, ex: 1 and 2 for "1 AND (2 OR 1)"
+		 */
+		private Set<Integer> findConditionNumbers() {
+			Set<Integer> named = new Set<Integer>{};
+			for (String token : this.tokens) {
+				if (token?.isNumeric() == true) {
+					Integer conditionNumber = Integer.valueOf(token);
+					named?.add(conditionNumber);
+				}
+			}
+			return named;
 		}
 
 		/**
