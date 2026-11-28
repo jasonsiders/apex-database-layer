@@ -22,6 +22,8 @@
 			active-section-name="filter"
 		>
 			<lightning-accordion-section name="fields" label={sectionLabels.fields}>
+				<!-- Like Get Records, records always include their ID, so it's a fixed first row -->
+				<lightning-input data-name="idField" label="Field" value="Id" disabled></lightning-input>
 				<template for:each={fields} for:item="field">
 					<div
 						key={field.key}
@@ -49,15 +51,13 @@
 						></lightning-button-icon>
 					</div>
 				</template>
-				<div class="slds-grid slds-grid_vertical-align-center slds-var-m-top_small">
-					<lightning-button
-						data-name="addField"
-						label="Add Field"
-						icon-name="utility:add"
-						onclick={handleAddField}
-					></lightning-button>
-					<lightning-helptext class="slds-var-m-left_x-small" content={fieldHelp}></lightning-helptext>
-				</div>
+				<lightning-button
+					class="slds-show_inline-block slds-var-m-top_small"
+					data-name="addField"
+					label="Add Field"
+					icon-name="utility:add"
+					onclick={handleAddField}
+				></lightning-button>
 			</lightning-accordion-section>
 			<lightning-accordion-section name="filter" label={sectionLabels.filter}>
 				<lightning-combobox
@@ -262,6 +262,7 @@
 					data-name="usage"
 					name="usage"
 					label="Rows"
+					field-level-help="Most queries leave this as --None--. All Rows also gets deleted and archived records. For Update locks the records so no one else can edit them until the flow's transaction ends; it can't sort or skip records."
 					options={usages}
 					value={usage}
 					onchange={handleUsageChange}

@@ -19,12 +19,9 @@ import {
 	validateRange
 } from "c/soqlQueryDefinition";
 
-/** @description Help for the Access Level input, matching its description in Apex */
+/** @description Help for the Access Level input, for admins: what each mode gets, and how to switch System Mode's sharing */
 const ACCESS_LEVEL_HELP =
-	"USER_MODE (default) enforces the running user's object permissions, field-level security, and sharing rules. SYSTEM_MODE ignores object permissions and field-level security; the InvocableSoqlSystemModeWithoutSharing parameter decides whether it ignores sharing rules too.";
-// Help for the fields to store, beside Add Field so it shows before any are added
-const FIELD_HELP =
-	"Records always include their ID and condition fields. To store a parent's field, open its lookup with the arrow.";
+	"User Mode gets only the records and fields the running user can see. System Mode ignores object and field permissions. With Sharing, it still gets only records the user can see; Without Sharing gets every record. To switch, go to Setup > Custom Metadata Types > Database Layer Parameter and set the InvocableSoqlSystemModeWithoutSharing record's Value to true (Without Sharing) or false (With Sharing).";
 // Get Records' warning beside Not Sorted, word for word
 const UNSORTED_WARNING = "If you store only the first record, filter by a unique field, such as ID.";
 // System Mode's label by whether the InvocableSoqlSystemModeWithoutSharing parameter makes it ignore sharing
@@ -154,7 +151,6 @@ const USAGES = [
 export default class SoqlQueryEditor extends FlowPropertyEditor {
 	accessLevelHelp = ACCESS_LEVEL_HELP;
 	accessLevels = ACCESS_LEVELS;
-	fieldHelp = FIELD_HELP;
 	unsortedWarning = UNSORTED_WARNING;
 	rowLimitRange = ROW_LIMIT_RANGE;
 	rowOffsetRange = ROW_OFFSET_RANGE;

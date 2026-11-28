@@ -134,15 +134,14 @@ describe("c-soql-query-editor", () => {
 		expect(accordion.activeSectionName).toBe(sections[1].name);
 	});
 
-	it("explains stored fields in one help icon beside Add Field, shown even with no fields", async () => {
+	it("starts the stored fields with a fixed Id row, like Get Records, shown even with no fields", async () => {
 		const { element } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy: [] });
 
 		const [fields] = element.shadowRoot.querySelectorAll("lightning-accordion-section");
+		const idField = fields.querySelector('lightning-input[data-name="idField"]');
+		expect(idField.value).toBe("Id");
+		expect(idField.disabled).toBe(true);
 		expect(fields.querySelector("p")).toBeNull();
-		expect(fields.querySelectorAll("lightning-helptext")).toHaveLength(1);
-		expect(fields.querySelector("lightning-helptext").content).toBe(
-			"Records always include their ID and condition fields. To store a parent's field, open its lookup with the arrow."
-		);
 	});
 
 	it("leaves out the AND/OR column until a condition needs it", async () => {
