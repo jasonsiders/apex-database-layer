@@ -1578,7 +1578,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 
 		private String processDate(Date value) {
 			String soqlFormat = 'yyyy-MM-dd';
-			DateTime dateTimeValue = DateTime.newInstance(value.year(), value.month(), value.day());
+			// GMT midnight, since local midnight ahead of GMT formats as the previous day
+			DateTime dateTimeValue = DateTime.newInstanceGmt(value.year(), value.month(), value.day());
 			return dateTimeValue?.formatGmt(soqlFormat);
 		}
 

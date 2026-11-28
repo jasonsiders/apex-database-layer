@@ -1406,6 +1406,26 @@ private class SoqlTest {
 	}
 
 	@IsTest
+	private static void shouldOutputDateConditionAheadOfGmt() {
+		// Local midnight in a time zone ahead of GMT is the previous day in GMT
+		User tokyoUser = DatabaseLayerTestUtils.insertUser('Standard User');
+		tokyoUser.TimeZoneSidKey = 'Asia/Tokyo';
+		update tokyoUser;
+		Object value = Date.newInstance(2024, 3, 15);
+		Soql.Condition condition = new Soql.Condition(Account.Id, Soql.EQUALS, value);
+		String result;
+
+		Test.startTest();
+		System.runAs(tokyoUser) {
+			result = condition?.toString();
+		}
+		Test.stopTest();
+
+		String expected = 'Id = 2024-03-15';
+		Assert.areEqual(expected, result, 'Unexpected condition output');
+	}
+
+	@IsTest
 	private static void shouldOutputDateListCondition() {
 		Object value = new List<Date>{ Date.newInstance(2024, 3, 15), Date.newInstance(2024, 4, 15) };
 		Soql.Condition condition = new Soql.Condition(Account.Id, Soql.IN_COLLECTION, value);
