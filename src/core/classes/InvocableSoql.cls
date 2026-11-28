@@ -116,6 +116,17 @@ public inherited sharing class InvocableSoql {
 	}
 
 	/**
+	 * @description Tells the action's editor whether SYSTEM_MODE ignores sharing, so it can label the access level.
+	 * Not cacheable, so the label follows a change to the parameter without reloading Flow Builder
+	 * @return True when the org opts in through the `InvocableSoqlSystemModeWithoutSharing` parameter
+	 */
+	@AuraEnabled
+	public static Boolean isSystemModeWithoutSharing() {
+		String parameter = DatabaseLayer.Utils?.getParameter(InvocableSoql.WITHOUT_SHARING_PARAMETER);
+		return parameter == 'true';
+	}
+
+	/**
 	 * @description Lists an object's fields for the action's editor, with what it needs to offer them: types for
 	 * operators and values, relationships for drilling into parent fields, and picklist values
 	 * @param objectApiName The object, ex: "Contact"
@@ -285,7 +296,7 @@ public inherited sharing class InvocableSoql {
 		/** @description Text, not an enum, since Flow can't pass System.AccessLevel **/
 		@InvocableVariable(
 			label='Access Level'
-			description='USER_MODE (default) enforces the running user\'s object permissions, field-level security, and sharing rules. SYSTEM_MODE ignores object permissions and field-level security, but sharing rules still apply unless the InvocableSoqlSystemModeWithoutSharing parameter is true.'
+			description='USER_MODE (default) enforces the running user\'s object permissions, field-level security, and sharing rules. SYSTEM_MODE ignores object permissions and field-level security; the InvocableSoqlSystemModeWithoutSharing parameter decides whether it ignores sharing rules too.'
 		)
 		public String accessLevel;
 
@@ -1470,7 +1481,7 @@ public inherited sharing class InvocableSoql {
 		public String direction;
 		/** @description The field API name, including parent fields **/
 		public String field;
-		/** @description NULLS_FIRST or NULLS_LAST; blank uses `Soql.SortOrder`'s default **/
+		/** @description NULLS_FIRST or NULLS_LAST; blank is NULLS_FIRST, SOQL's default, so it sorts like Get Records **/
 		public String nullOrder;
 
 		/**
@@ -1479,11 +1490,11 @@ public inherited sharing class InvocableSoql {
 		 */
 		private Soql.SortOrder toSortOrder() {
 			Soql.SortDirection sortDirection = Soql.SortDirection.valueOf(this.direction ?? 'ASCENDING');
+			// The builder defaults to NULLS LAST, where SOQL and Get Records put blank values first
+			String nullOrderName = String.isBlank(this.nullOrder) ? 'NULLS_FIRST' : this.nullOrder;
+			Soql.NullOrder nullOrderType = Soql.NullOrder.valueOf(nullOrderName);
 			Soql.SortOrder order = new Soql.SortOrder(this.field, sortDirection);
-			Soql.NullOrder nullOrderType = String.isBlank(this.nullOrder)
-				? null
-				: Soql.NullOrder.valueOf(this.nullOrder);
-			return (nullOrderType == null) ? order : order?.setNullOrder(nullOrderType);
+			return order?.setNullOrder(nullOrderType);
 		}
 	}
 
@@ -1930,9 +1941,8 @@ public inherited sharing class InvocableSoql {
 		 * @return The rows
 		 */
 		private List<SObject> runQuery(Soql builder) {
-			String parameter = DatabaseLayer.Utils?.getParameter(InvocableSoql.WITHOUT_SHARING_PARAMETER);
 			Boolean isSystemMode = this.accessLevel == System.AccessLevel.SYSTEM_MODE;
-			Boolean isWithoutSharing = isSystemMode && parameter == 'true';
+			Boolean isWithoutSharing = isSystemMode && InvocableSoql.isSystemModeWithoutSharing();
 			return isWithoutSharing ? new InvocableSoql.SystemModeRunner().run(builder) : builder?.query();
 		}
 	}

@@ -22,18 +22,21 @@
 			active-section-name="filter"
 		>
 			<lightning-accordion-section name="fields" label={sectionLabels.fields}>
-				<p class="slds-text-body_regular slds-var-m-bottom_small">
-					Records always include their ID, and the fields used in conditions. To store a parent's field, open
-					its lookup with the arrow beside it, ex: Account ID, then pick a field of the parent. All Fields
-					stores every field you can read.
-				</p>
+				<!-- Like Get Records, records always include their ID, so it's a fixed first row -->
+				<lightning-input
+					class="id-field slds-show"
+					data-name="idField"
+					label="Field"
+					value="Id"
+					disabled
+				></lightning-input>
 				<template for:each={fields} for:item="field">
 					<div
 						key={field.key}
 						class="editor-row slds-grid slds-grid_vertical-align-start slds-var-m-top_x-small"
 						data-name="field"
 					>
-						<div class="editor-row-inputs slds-col">
+						<div class="editor-row-inputs editor-input slds-col">
 							<c-soql-field-path
 								data-index={field.index}
 								object-api-name={objectApiName}
@@ -91,7 +94,9 @@
 						class="editor-row slds-grid slds-grid_vertical-align-start slds-var-m-top_small"
 						data-name="condition"
 					>
-						<span class="editor-row-prefix slds-text-title_bold">{condition.prefix}</span>
+						<span lwc:if={hasConditionPrefix} class="editor-row-prefix slds-text-title_bold">
+							{condition.prefix}
+						</span>
 						<div class="editor-row-inputs slds-col">
 							<div class="editor-row-columns condition-columns">
 								<c-soql-field-path
@@ -107,6 +112,7 @@
 									data-role="operator"
 									name="operator"
 									label="Operator"
+									placeholder="Equals"
 									disabled={condition.isOperatorDisabled}
 									options={condition.operatorOptions}
 									value={condition.operator}
@@ -164,37 +170,59 @@
 						class="editor-row slds-grid slds-grid_vertical-align-start slds-var-m-top_small"
 						data-name="sortOrder"
 					>
-						<div class="editor-row-inputs slds-col editor-row-columns sort-columns">
-							<c-soql-field-path
-								data-index={sortOrder.index}
-								data-property="field"
-								object-api-name={objectApiName}
-								value={sortOrder.field}
-								filter="sortable"
-								label="Sort By"
-								onchange={handleSortChange}
-							></c-soql-field-path>
-							<lightning-combobox
-								data-index={sortOrder.index}
-								data-property="direction"
-								name="direction"
-								label="Sort Order"
-								options={directions}
-								value={sortOrder.direction}
-								onchange={handleSortChange}
-							></lightning-combobox>
-							<lightning-combobox
-								data-index={sortOrder.index}
-								data-property="nullOrder"
-								name="nullOrder"
-								label="Blank Values"
-								options={nullOrders}
-								value={sortOrder.nullOrder}
-								onchange={handleSortChange}
-							></lightning-combobox>
+						<div class="editor-row-inputs slds-col">
+							<div class="editor-row-columns sort-columns">
+								<lightning-combobox
+									data-index={sortOrder.index}
+									data-property="direction"
+									name="direction"
+									label="Sort Order"
+									options={sortOrder.directionOptions}
+									value={sortOrder.direction}
+									onchange={handleSortChange}
+								></lightning-combobox>
+								<template lwc:if={isSorted}>
+									<c-soql-field-path
+										data-index={sortOrder.index}
+										data-property="field"
+										object-api-name={objectApiName}
+										value={sortOrder.field}
+										filter="sortable"
+										label="Sort By"
+										required
+										error-message={sortOrder.errorMessage}
+										onchange={handleSortChange}
+									></c-soql-field-path>
+									<lightning-input
+										class="editor-row-aside blank-order-checkbox"
+										data-index={sortOrder.index}
+										data-name="blankValuesLast"
+										type="checkbox"
+										label="Blank values last"
+										checked={sortOrder.isBlankLast}
+										onchange={handleBlankOrderChange}
+									></lightning-input>
+								</template>
+								<div
+									lwc:else
+									class="editor-row-aside unsorted-warning slds-grid slds-grid_vertical-align-center"
+									data-name="unsortedWarning"
+								>
+									<lightning-icon
+										icon-name="utility:warning"
+										variant="warning"
+										size="x-small"
+									></lightning-icon>
+									<!-- Get Records' warning, word for word -->
+									<span class="slds-var-m-left_x-small">
+										If you store only the first record, filter by a unique field, such as ID.
+									</span>
+								</div>
+							</div>
 						</div>
+						<!-- Hidden, not removed, on the first row, so it stays as wide as the rest -->
 						<lightning-button-icon
-							class="editor-row-remove"
+							class={sortOrder.removeClass}
 							data-index={sortOrder.index}
 							icon-name="utility:delete"
 							variant="border-filled"
@@ -205,40 +233,26 @@
 					</div>
 				</template>
 				<lightning-button
+					lwc:if={isSorted}
 					class="slds-show_inline-block slds-var-m-top_small"
 					data-name="addSort"
 					label="Add Sort Field"
 					icon-name="utility:add"
 					onclick={handleAddSort}
 				></lightning-button>
-				<div class="editor-row-columns limit-columns slds-var-m-top_small">
-					<lightning-input
-						class="editor-input slds-show"
-						data-name="rowLimit"
-						type="number"
-						label="Limit"
-						field-level-help="The most records each interview gets."
-						min={rowLimitRange.min}
-						max={rowLimitRange.max}
-						value={rowLimit}
-						onchange={handleLimitChange}
-					></lightning-input>
-					<lightning-input
-						class="editor-input slds-show"
-						data-name="rowOffset"
-						type="number"
-						label="Offset"
-						field-level-help="How many records each interview skips."
-						min={rowOffsetRange.min}
-						max={rowOffsetRange.max}
-						value={rowOffset}
-						onchange={handleOffsetChange}
-					></lightning-input>
-				</div>
+				<lightning-input
+					class="editor-input slds-show slds-var-m-top_small"
+					data-name="rowLimit"
+					type="number"
+					label="Limit"
+					field-level-help="The most records each interview gets."
+					placeholder="All records"
+					min={rowLimitRange.min}
+					max={rowLimitRange.max}
+					value={rowLimit}
+					onchange={handleLimitChange}
+				></lightning-input>
 				<p lwc:if={errors.rowLimit} class="slds-form-element__help slds-text-color_error">{errors.rowLimit}</p>
-				<p lwc:if={errors.rowOffset} class="slds-form-element__help slds-text-color_error">
-					{errors.rowOffset}
-				</p>
 			</lightning-accordion-section>
 			<lightning-accordion-section name="options" label="Advanced Query Options">
 				<lightning-combobox
@@ -250,17 +264,33 @@
 					options={accessLevels}
 					value={accessLevel}
 					onchange={handleAccessLevelChange}
+					onfocus={handleAccessLevelFocus}
 				></lightning-combobox>
 				<lightning-combobox
 					class="editor-input slds-show slds-var-m-top_x-small"
 					data-name="usage"
 					name="usage"
 					label="Rows"
+					field-level-help="Most queries leave this as --None--. All Rows also gets deleted and archived records. For Update locks the records so no one else can edit them until the flow's transaction ends; it can't sort or skip records."
 					options={usages}
 					value={usage}
 					onchange={handleUsageChange}
 				></lightning-combobox>
 				<p lwc:if={errors.usage} class="slds-form-element__help slds-text-color_error">{errors.usage}</p>
+				<lightning-input
+					class="editor-input slds-show slds-var-m-top_x-small"
+					data-name="rowOffset"
+					type="number"
+					label="Offset"
+					field-level-help="Skips this many records before getting the rest, ex: 10 starts at the 11th record. Sort the records and set a Limit to get them in pages, ex: Offset 10 and Limit 10 gets records 11-20. Up to 2,000."
+					min={rowOffsetRange.min}
+					max={rowOffsetRange.max}
+					value={rowOffset}
+					onchange={handleOffsetChange}
+				></lightning-input>
+				<p lwc:if={errors.rowOffset} class="slds-form-element__help slds-text-color_error">
+					{errors.rowOffset}
+				</p>
 			</lightning-accordion-section>
 		</lightning-accordion>
 	</template>

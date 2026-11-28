@@ -4,14 +4,26 @@
 	margin: 0 calc(-1 * var(--slds-g-spacing-3, 0.75rem));
 }
 
+/* Shared sizes: c-flow-resource-picker's input cap, the gap between a row's columns, and a remove button */
+:host {
+	--editor-input-width: 23rem;
+	--editor-row-gap: var(--slds-g-spacing-2, 0.5rem);
+	--editor-button-width: var(--slds-g-sizing-9, 2rem);
+}
+
 /* As wide as c-flow-resource-picker's input, so every input in the panel lines up */
 .editor-input {
-	max-width: 23rem;
+	max-width: var(--editor-input-width);
+}
+
+/* Like Get Records, the fixed Id row spans a stored field's input and remove button */
+.id-field {
+	max-width: calc(var(--editor-input-width) + var(--editor-row-gap) + var(--editor-button-width));
 }
 
 /* A condition, sort field, or stored field on one line, like Get Records: prefix, inputs, then remove button */
 .editor-row {
-	gap: var(--slds-g-spacing-2, 0.5rem);
+	gap: var(--editor-row-gap);
 }
 
 /* Lets the inputs shrink below their content's width, so long values don't push the remove button out */
@@ -23,7 +35,7 @@
 .editor-row-columns {
 	align-items: start;
 	display: grid;
-	gap: var(--slds-g-spacing-2, 0.5rem);
+	gap: var(--editor-row-gap);
 }
 
 /* Get Records' proportions: Field, Operator, Value */
@@ -31,17 +43,26 @@
 	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 3fr);
 }
 
-/* Sort By, Sort Order, Blank Values */
+/* Get Records' order: Sort Order, then Sort By, then the Blank values last checkbox */
 .sort-columns {
-	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 2fr);
+	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
 }
 
-/* Limit and Offset side by side, together as wide as one .editor-input */
-.limit-columns {
-	grid-template-columns: repeat(2, minmax(0, 11.25rem));
+/* As tall as an input below the aside padding, so the checkbox centers on it */
+.blank-order-checkbox {
+	align-items: center;
+	box-sizing: content-box;
+	display: flex;
+	height: 2rem;
 }
 
-/* Prefix and remove button sit level with the inputs, below their 1.75rem labels */
+/* Not Sorted's warning fills the Sort By and checkbox columns */
+.unsorted-warning {
+	grid-column: 2 / -1;
+}
+
+/* Prefix, remove button, and asides sit level with the inputs, below their 1.75rem labels */
+.editor-row-aside,
 .editor-row-prefix,
 .editor-row-remove {
 	padding-top: 1.75rem;
@@ -50,5 +71,5 @@
 /* As tall as an input, so the prefix's text centers on it */
 .editor-row-prefix {
 	line-height: 2rem;
-	min-width: var(--slds-g-sizing-9, 2rem);
+	min-width: var(--editor-button-width);
 }

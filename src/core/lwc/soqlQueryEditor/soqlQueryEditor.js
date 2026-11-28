@@ -1,5 +1,6 @@
 import { api, wire } from "lwc";
 import getObjects from "@salesforce/apex/InvocableSoql.getObjects";
+import isSystemModeWithoutSharing from "@salesforce/apex/InvocableSoql.isSystemModeWithoutSharing";
 import { DATE_LITERAL_PATTERN, REFERENCE, REQUIRED_ERROR, compareLabels, toBooleanConstant } from "c/flowResourceMenu";
 import FlowPropertyEditor, { ACCESS_LEVELS, NONE_OPTION } from "c/flowPropertyEditor";
 import { resolveField } from "c/soqlFieldMenu";
@@ -18,9 +19,45 @@ import {
 	validateRange
 } from "c/soqlQueryDefinition";
 
-/** @description Help for the Access Level input, matching its description in Apex */
-const ACCESS_LEVEL_HELP =
-	"USER_MODE (default) enforces the running user's object permissions, field-level security, and sharing rules. SYSTEM_MODE ignores object permissions and field-level security, but sharing rules still apply unless the InvocableSoqlSystemModeWithoutSharing parameter is true.";
+const USER_MODE_HELP = "User Mode gets only the records and fields the running user can see.";
+/**
+ * @description Says a System Mode is off in this org, and how to turn it on
+ * @param {String} mode The mode that's off, ex: "System Mode With Sharing"
+ * @param {String} value The parameter value that turns it on
+ * @returns {String} The help sentence
+ */
+const describeDisabledMode = (mode, value) =>
+	`${mode} is off in this org: to enable it, in Setup > Custom Metadata Types, create or edit the InvocableSoqlSystemModeWithoutSharing Database Layer Parameter and set its Value to ${value}.`;
+// System Mode's label and help by whether the InvocableSoqlSystemModeWithoutSharing parameter makes it ignore sharing;
+// the help names only the mode the org allows, and how to enable the other
+const SYSTEM_MODES = new Map([
+	[
+		true,
+		{
+			label: "System Mode Without Sharing",
+			help: `${USER_MODE_HELP} System Mode Without Sharing ignores object and field permissions and sharing, so it gets every record. ${describeDisabledMode("System Mode With Sharing", "false")}`
+		}
+	],
+	[
+		false,
+		{
+			label: "System Mode With Sharing",
+			help: `${USER_MODE_HELP} System Mode With Sharing ignores object and field permissions, but gets only records the user can see. ${describeDisabledMode("System Mode Without Sharing, which gets every record,", "true")}`
+		}
+	]
+]);
+// Until the parameter is read, or if it can't be, since guessing would mislabel SYSTEM_MODE
+const UNKNOWN_SYSTEM_MODE = {
+	label: "System Mode",
+	help: `${USER_MODE_HELP} System Mode ignores object and field permissions; the InvocableSoqlSystemModeWithoutSharing Database Layer Parameter decides whether it also ignores sharing.`
+};
+/**
+ * @description Labels the access levels, with System Mode's label for the org's sharing
+ * @param {String} systemModeLabel System Mode's label, ex: "System Mode With Sharing"
+ * @returns {Array} The combobox options
+ */
+const initAccessLevels = (systemModeLabel) =>
+	ACCESS_LEVELS.map((level) => ({ ...level, label: level.value === "SYSTEM_MODE" ? systemModeLabel : level.label }));
 const CUSTOM = "CUSTOM";
 // Condition Requirements for a query without a WHERE clause
 const NO_FILTER = "NONE";
@@ -47,6 +84,11 @@ const DIRECTIONS = [
 	{ label: "Ascending", value: "ASCENDING" },
 	{ label: "Descending", value: "DESCENDING" }
 ];
+// Like Get Records, the first Sort Order also offers Not Sorted, which removes the sort
+const NOT_SORTED = "NOT_SORTED";
+const FIRST_DIRECTIONS = [{ label: "Not Sorted", value: NOT_SORTED }, ...DIRECTIONS];
+// The row an unsorted query shows, so Sort Order reads Not Sorted
+const UNSORTED_ROW = { field: null, direction: NOT_SORTED };
 // Flow types for each field type; the rest are text
 const FLOW_TYPES = {
 	BOOLEAN: "Boolean",
@@ -70,10 +112,6 @@ const LOGIC_OPTIONS = [
 	{ label: "All Conditions Are Met (AND)", value: "AND" },
 	{ label: "Any Condition Is Met (OR)", value: "OR" },
 	{ label: "Custom Condition Logic Is Met", value: CUSTOM }
-];
-const NULL_ORDERS = [
-	{ label: "Nulls First", value: "NULLS_FIRST" },
-	{ label: "Nulls Last", value: "NULLS_LAST" }
 ];
 // Wording follows Flow Builder's Get Records
 const OPERATOR_LABELS = {
@@ -128,10 +166,8 @@ const USAGES = [
  * resource to a free slot input of its type, which the query names.
  */
 export default class SoqlQueryEditor extends FlowPropertyEditor {
-	accessLevelHelp = ACCESS_LEVEL_HELP;
+	accessLevelHelp = UNKNOWN_SYSTEM_MODE.help;
 	accessLevels = ACCESS_LEVELS;
-	directions = DIRECTIONS;
-	nullOrders = NULL_ORDERS;
 	rowLimitRange = ROW_LIMIT_RANGE;
 	rowOffsetRange = ROW_OFFSET_RANGE;
 	usages = USAGES;
@@ -144,6 +180,13 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	_objects = [];
 	// The JSON this editor last saved, so Flow Builder echoing it back doesn't reset rows still being filled in
 	_savedJson;
+
+	/**
+	 * @description Labels System Mode by the org's sharing parameter
+	 */
+	connectedCallback() {
+		this._labelSystemMode();
+	}
 
 	// **** GETTERS **** //
 	get accessLevel() {
@@ -160,6 +203,14 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 
 	get errors() {
 		return this._errors;
+	}
+
+	/**
+	 * @description Whether condition rows show the AND/OR or number column; a lone AND or OR row has nothing to show
+	 * @returns {Boolean} True for custom logic, or more than one condition
+	 */
+	get hasConditionPrefix() {
+		return this.isCustomLogic || this._definition.conditions.length > 1;
 	}
 
 	get fields() {
@@ -200,14 +251,21 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		return this._objects;
 	}
 
+	/**
+	 * @description Whether the query has sort rows; with none, the editor shows one Not Sorted row
+	 * @returns {Boolean} True once a sort order is picked
+	 */
+	get isSorted() {
+		return this._definition.orderBy.length > 0;
+	}
+
+	/**
+	 * @description The sort rows for the template, or the Not Sorted row when there are none
+	 * @returns {Array} The rows
+	 */
 	get orderBy() {
-		return this._definition.orderBy.map((sortOrder, index) => ({
-			...sortOrder,
-			key: `${index}:${sortOrder.field}`,
-			index,
-			direction: sortOrder.direction ?? "ASCENDING",
-			nullOrder: sortOrder.nullOrder ?? "NULLS_LAST"
-		}));
+		const sortOrders = this.isSorted ? this._definition.orderBy : [UNSORTED_ROW];
+		return sortOrders.map((sortOrder, index) => this._initSortOrder(sortOrder, index));
 	}
 
 	get rowLimit() {
@@ -281,6 +339,14 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 
 	// **** HANDLERS **** //
 	/**
+	 * @description Reads the sharing parameter again before the options open, since an admin may have changed it
+	 * since the editor opened, ex: by following the help
+	 */
+	handleAccessLevelFocus() {
+		this._labelSystemMode();
+	}
+
+	/**
 	 * @description Saves the access level
 	 * @param {CustomEvent} event Change on the access level combobox
 	 */
@@ -289,16 +355,12 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	}
 
 	/**
-	 * @description Adds an empty condition; custom logic gains ` AND n`, so the new condition applies, like Flow
-	 * Builder
+	 * @description Adds an empty condition; like Get Records, custom logic stays as typed, and validation flags it
+	 * until it names the new condition
 	 */
 	handleAddCondition() {
 		const conditions = [...this._definition.conditions, NEW_CONDITION];
-		const logic = this._definition.conditionLogic;
-		// Parenthesized, since SOQL can't mix AND and OR without parentheses, ex: `(1 OR 2) AND 3`
-		const appended = logic?.trim() ? `(${logic}) AND ${conditions.length}` : String(conditions.length);
-		const conditionLogic = this.isCustomLogic ? appended : logic;
-		this._updateDefinition({ conditions, conditionLogic });
+		this._updateDefinition({ conditions });
 	}
 
 	/**
@@ -474,14 +536,29 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	}
 
 	/**
-	 * @description Saves a sort field's field, direction, or null order, named by the input's `data-property`
+	 * @description Saves a sort field's field or direction, named by the input's `data-property`; Not Sorted removes
+	 * the sort
 	 * @param {CustomEvent} event Change on a sort field's input
 	 */
 	handleSortChange(event) {
 		const { index, property } = event.target.dataset;
-		const orderBy = [...this._definition.orderBy];
-		orderBy[Number(index)] = { ...orderBy[Number(index)], [property]: event.detail.value };
-		this._updateDefinition({ orderBy });
+		const { value } = event.detail;
+		if (value === NOT_SORTED) {
+			this._updateDefinition({ orderBy: [] });
+		} else {
+			const position = Number(index);
+			this._updateSortOrder(position, { [property]: value });
+		}
+	}
+
+	/**
+	 * @description Saves whether a sort field puts blank values last; unchecked is NULLS FIRST, like Get Records
+	 * @param {CustomEvent} event Change on a sort field's Blank values last checkbox
+	 */
+	handleBlankOrderChange(event) {
+		const index = Number(event.target.dataset.index);
+		const nullOrder = event.detail.checked ? "NULLS_LAST" : "NULLS_FIRST";
+		this._updateSortOrder(index, { nullOrder });
 	}
 
 	/**
@@ -519,12 +596,70 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	}
 
 	/**
-	 * @description Lists the fields other rows store, so a row's picker doesn't offer them again
+	 * @description Lists the fields other rows store, including the fixed Id row, so a row's picker doesn't offer
+	 * them again
 	 * @param {Number} index The row
-	 * @returns {Array} The other rows' fields, with null for rows not yet picked
+	 * @returns {Array} Id and the other rows' fields, with null for rows not yet picked
 	 */
 	_findOtherFields(index) {
-		return this._definition.fields.filter((_, position) => position !== index);
+		const otherFields = this._definition.fields.filter((_, position) => position !== index);
+		return ["Id", ...otherFields];
+	}
+
+	/**
+	 * @description Builds a sort row for the template; only the first offers Not Sorted, so only later rows remove
+	 * @param {Object} sortOrder The sort field, or the unsorted row
+	 * @param {Number} index The row
+	 * @returns {Object} The row
+	 */
+	_initSortOrder(sortOrder, index) {
+		const direction = sortOrder.direction ?? "ASCENDING";
+		return {
+			...sortOrder,
+			key: `${index}:${sortOrder.field}`,
+			index,
+			direction,
+			directionOptions: index === 0 ? FIRST_DIRECTIONS : DIRECTIONS,
+			removeClass: index > 0 ? "editor-row-remove" : "editor-row-remove slds-hidden",
+			isBlankLast: sortOrder.nullOrder === "NULLS_LAST",
+			errorMessage: this._errors[`sortOrder-${index}`]
+		};
+	}
+
+	/**
+	 * @description Merges changes into a sort field, creating the first when the query was unsorted, then saves
+	 * @param {Number} index The row
+	 * @param {Object} changes The properties to change, ex: `{ direction: "DESCENDING" }`
+	 */
+	_updateSortOrder(index, changes) {
+		const orderBy = [...this._definition.orderBy];
+		orderBy[index] = { ...orderBy[index], ...changes };
+		this._updateDefinition({ orderBy });
+	}
+
+	/**
+	 * @description Reads whether SYSTEM_MODE ignores sharing, fresh when the editor opens and when Access Level gets
+	 * focus, since an admin can change the parameter while Flow Builder is open; until it's known, or if it can't be
+	 * read, it's "System Mode"
+	 */
+	async _labelSystemMode() {
+		try {
+			const isWithoutSharing = await isSystemModeWithoutSharing();
+			const systemMode = SYSTEM_MODES.get(isWithoutSharing) ?? UNKNOWN_SYSTEM_MODE;
+			this._applySystemMode(systemMode);
+		} catch (error) {
+			// Guessing would mislabel SYSTEM_MODE, so the label and help stay plain
+			this._applySystemMode(UNKNOWN_SYSTEM_MODE);
+		}
+	}
+
+	/**
+	 * @description Shows System Mode's label and the Access Level help for the org's sharing
+	 * @param {Object} systemMode The label and help, from `SYSTEM_MODES` or `UNKNOWN_SYSTEM_MODE`
+	 */
+	_applySystemMode(systemMode) {
+		this.accessLevels = initAccessLevels(systemMode.label);
+		this.accessLevelHelp = systemMode.help;
 	}
 
 	/**
@@ -637,9 +772,20 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		);
 		const logicError = this._validateLogic();
 		const usageError = this._validateUsage();
+		const sortErrors = this._definition.orderBy.map((sortOrder, index) =>
+			this._validateSortOrder(sortOrder, index)
+		);
 		const limitError = validateRange("rowLimit", this.rowLimit, ROW_LIMIT_RANGE);
 		const offsetError = validateRange("rowOffset", this.rowOffset, ROW_OFFSET_RANGE);
-		const checks = [objectError, ...conditionErrors, logicError, limitError, offsetError, usageError];
+		const checks = [
+			objectError,
+			...conditionErrors,
+			logicError,
+			...sortErrors,
+			limitError,
+			offsetError,
+			usageError
+		];
 		return this._setErrors(checks);
 	}
 
@@ -797,6 +943,16 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		return isValid
 			? null
 			: { key: "conditionLogic", errorString: "Enter valid condition logic, ex: 1 AND (2 OR 3)." };
+	}
+
+	/**
+	 * @description Checks that a sort has its field, like Get Records
+	 * @param {Object} sortOrder The sort field
+	 * @param {Number} index The row
+	 * @returns {Object} An error, or null
+	 */
+	_validateSortOrder(sortOrder, index) {
+		return sortOrder.field ? null : { key: `sortOrder-${index}`, errorString: REQUIRED_ERROR };
 	}
 
 	/**

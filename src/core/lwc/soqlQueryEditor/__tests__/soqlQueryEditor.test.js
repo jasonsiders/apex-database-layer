@@ -4,6 +4,7 @@ import path from "path";
 import SoqlQueryEditor from "c/soqlQueryEditor";
 import getObjects from "@salesforce/apex/InvocableSoql.getObjects";
 import getFields from "@salesforce/apex/InvocableSoql.getFields";
+import isSystemModeWithoutSharing from "@salesforce/apex/InvocableSoql.isSystemModeWithoutSharing";
 import CONTEXT from "../../flowResourceMenu/__tests__/data/context.json";
 import FIELDS from "../../soqlFieldMenu/__tests__/data/fields.json";
 
@@ -15,6 +16,9 @@ jest.mock(
 	},
 	{ virtual: true }
 );
+jest.mock("@salesforce/apex/InvocableSoql.isSystemModeWithoutSharing", () => ({ default: jest.fn() }), {
+	virtual: true
+});
 jest.mock("@salesforce/apex/InvocableSoql.getFields", () => ({ default: jest.fn() }), { virtual: true });
 
 const OBJECTS = [
@@ -130,13 +134,162 @@ describe("c-soql-query-editor", () => {
 		expect(accordion.activeSectionName).toBe(sections[1].name);
 	});
 
-	it("puts Limit and Offset with the sort, since both depend on the order, and the rest in advanced", async () => {
+	it("starts the stored fields with a fixed Id row, like Get Records, shown even with no fields", async () => {
+		const { element } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy: [] });
+
+		const [fields] = element.shadowRoot.querySelectorAll("lightning-accordion-section");
+		const idField = fields.querySelector('lightning-input[data-name="idField"]');
+		expect(idField.value).toBe("Id");
+		expect(idField.disabled).toBe(true);
+		expect(fields.querySelector("p")).toBeNull();
+	});
+
+	it("shows a saved Id only in the fixed Id row", async () => {
+		const { element } = await render({
+			objectApiName: "Contact",
+			conditions: [],
+			fields: ["Id", "LastName"],
+			orderBy: []
+		});
+
+		const storedFields = rows(element, "field").map((row) => row.querySelector("c-soql-field-path").value);
+		expect(storedFields).toEqual(["LastName"]);
+	});
+
+	it("leaves out the AND/OR column until a condition needs it", async () => {
+		const condition = { field: "LastName", operator: "IS_NULL", value: "true" };
+		const query = { objectApiName: "Contact", fields: [], conditionLogic: "AND", orderBy: [] };
+		const prefixes = (element) => [
+			...element.shadowRoot.querySelectorAll('[data-name="condition"] .editor-row-prefix')
+		];
+
+		const { element: single } = await render({ ...query, conditions: [condition] });
+		const { element: pair } = await render({ ...query, conditions: [condition, condition] });
+		const { element: custom } = await render({ ...query, conditions: [condition], conditionLogic: "1" });
+
+		expect(prefixes(single)).toHaveLength(0);
+		expect(prefixes(pair).map((prefix) => prefix.textContent)).toEqual(["", "AND"]);
+		expect(prefixes(custom).map((prefix) => prefix.textContent)).toEqual(["1"]);
+	});
+
+	it("puts Limit with the sort, and the rarely used Offset in advanced", async () => {
 		const { element } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy: [] });
 
 		const [, , sort, advanced] = element.shadowRoot.querySelectorAll("lightning-accordion-section");
 		const names = (section) => [...section.querySelectorAll(".editor-input")].map((input) => input.dataset.name);
-		expect(names(sort)).toEqual(["rowLimit", "rowOffset"]);
-		expect(names(advanced)).toEqual(["accessLevel", "usage"]);
+		expect(names(sort)).toEqual(["rowLimit"]);
+		expect(names(advanced)).toEqual(["accessLevel", "usage", "rowOffset"]);
+		expect(element.shadowRoot.querySelector('[data-name="rowLimit"]').placeholder).toBe("All records");
+	});
+
+	it.each([
+		[
+			"ignores sharing",
+			() => Promise.resolve(true),
+			"System Mode Without Sharing",
+			"System Mode With Sharing is off"
+		],
+		["applies sharing", () => Promise.resolve(false), "System Mode With Sharing", "System Mode Without Sharing,"],
+		["can't be read", () => Promise.reject(new Error("No access")), "System Mode", "decides whether"]
+	])("labels System Mode by whether the org's parameter %s, read fresh each time", async (_, read, label, help) => {
+		isSystemModeWithoutSharing.mockImplementationOnce(read);
+		const { element } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy: [] });
+
+		const accessLevel = element.shadowRoot.querySelector('[data-name="accessLevel"]');
+		expect(accessLevel.options).toEqual([
+			{ label: "User Mode", value: "USER_MODE" },
+			{ label, value: "SYSTEM_MODE" }
+		]);
+		// The help explains the mode the org allows, and how to enable the other
+		expect(accessLevel.fieldLevelHelp).toContain(help);
+	});
+
+	it("reads the sharing parameter again when Access Level gets focus, so a change made meanwhile shows", async () => {
+		isSystemModeWithoutSharing.mockResolvedValueOnce(false);
+		const { element } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy: [] });
+		const accessLevel = element.shadowRoot.querySelector('[data-name="accessLevel"]');
+		const systemModeLabel = () => accessLevel.options.find((option) => option.value === "SYSTEM_MODE").label;
+		expect(systemModeLabel()).toBe("System Mode With Sharing");
+
+		isSystemModeWithoutSharing.mockResolvedValueOnce(true);
+		accessLevel.dispatchEvent(new CustomEvent("focus"));
+		await flush();
+		expect(systemModeLabel()).toBe("System Mode Without Sharing");
+	});
+
+	it("starts Not Sorted with a warning, then asks for a Sort By field, like Get Records", async () => {
+		const { element, events } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy: [] });
+		const sortRows = () => rows(element, "sortOrder");
+		const direction = (row) => row.querySelector('[data-property="direction"]');
+		const warning = () => element.shadowRoot.querySelector('[data-name="unsortedWarning"]');
+		const addSort = () => element.shadowRoot.querySelector('lightning-button[data-name="addSort"]');
+
+		expect(sortRows()).toHaveLength(1);
+		expect(direction(sortRows()[0]).value).toBe("NOT_SORTED");
+		expect(direction(sortRows()[0]).options.map((option) => option.label)).toEqual([
+			"Not Sorted",
+			"Ascending",
+			"Descending"
+		]);
+		expect(sortRows()[0].querySelector("c-soql-field-path")).toBeNull();
+		expect(warning().textContent).toContain(
+			"If you store only the first record, filter by a unique field, such as ID."
+		);
+		expect(addSort()).toBeNull();
+		expect(element.validate()).toEqual([]);
+
+		await fire(direction(sortRows()[0]), { value: "DESCENDING" });
+		const sortBy = sortRows()[0].querySelector("c-soql-field-path");
+		expect(sortBy.label).toBe("Sort By");
+		expect(warning()).toBeNull();
+		expect(addSort()).not.toBeNull();
+		// Like Get Records, a sort needs its field
+		expect(element.validate().map((error) => error.key)).toEqual(["sortOrder-0"]);
+		await flush();
+		expect(sortRows()[0].querySelector("c-soql-field-path").errorMessage).toBe("Enter a value.");
+
+		await fire(sortBy, { value: "LastName" });
+		expect(savedDefinition(events).orderBy).toEqual([{ field: "LastName", direction: "DESCENDING" }]);
+		expect(element.validate()).toEqual([]);
+
+		await fire(direction(sortRows()[0]), { value: "NOT_SORTED" });
+		expect(savedDefinition(events).orderBy).toEqual([]);
+		expect(warning()).not.toBeNull();
+	});
+
+	it("adds more sort fields once sorted, each ascending or descending, with blank values last by checkbox", async () => {
+		const orderBy = [
+			{ field: "LastName", direction: "ASCENDING" },
+			{ field: "FirstName", direction: "ASCENDING" }
+		];
+		const { element, events } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy });
+		const blanksLast = (row) => row.querySelector('lightning-input[data-name="blankValuesLast"]');
+
+		const [first, second] = rows(element, "sortOrder");
+		expect(blanksLast(first).type).toBe("checkbox");
+		expect(blanksLast(first).label).toBe("Blank values last");
+		// Like Get Records, an unset null order puts blank values first
+		expect(blanksLast(first).checked).toBe(false);
+		// The first row's Not Sorted removes the sort, so only later rows show a remove button
+		expect(first.querySelector(".editor-row-remove").classList).toContain("slds-hidden");
+		expect(second.querySelector(".editor-row-remove").classList).not.toContain("slds-hidden");
+
+		element.shadowRoot.querySelector('lightning-button[data-name="addSort"]').click();
+		await flush();
+		const added = rows(element, "sortOrder")[2];
+		const addedDirection = added.querySelector('[data-property="direction"]');
+		expect(addedDirection.value).toBe("ASCENDING");
+		expect(addedDirection.options.map((option) => option.value)).toEqual(["ASCENDING", "DESCENDING"]);
+
+		// Each row's checkbox changes only its own sort field
+		await fire(blanksLast(second), { checked: true });
+		expect(savedDefinition(events).orderBy).toEqual([
+			{ field: "LastName", direction: "ASCENDING" },
+			{ field: "FirstName", direction: "ASCENDING", nullOrder: "NULLS_LAST" }
+		]);
+		await fire(blanksLast(second), { checked: false });
+		expect(savedDefinition(events).orderBy[1].nullOrder).toBe("NULLS_FIRST");
+		expect(savedDefinition(events).orderBy[0].nullOrder).toBeUndefined();
 	});
 
 	it("starts the query when an object is chosen, typing the outputs and record slots to it", async () => {
@@ -505,6 +658,8 @@ describe("c-soql-query-editor", () => {
 		expect(prefixes()).toEqual(["", "AND"]);
 		const operators = rows(element, "condition").map((row) => row.querySelector('[data-role="operator"]'));
 		expect(operators.map((operator) => operator.disabled)).toEqual([false, true]);
+		// Like Get Records, the disabled operator reads Equals
+		expect(operators[1].placeholder).toBe("Equals");
 		expect([valuePicker(element, 0).disabled, valuePicker(element, 1).disabled]).toEqual([false, true]);
 		await fire(logic, { value: "OR" });
 		expect(prefixes()).toEqual(["", "OR"]);
@@ -512,7 +667,7 @@ describe("c-soql-query-editor", () => {
 		expect(prefixes()).toEqual(["1", "2"]);
 	});
 
-	it("keeps custom logic in step as conditions are added and removed", async () => {
+	it("leaves custom logic for the user to extend as conditions are added, and renumbers it as they're removed", async () => {
 		const { element, events } = await render({
 			objectApiName: "Contact",
 			fields: [],
@@ -527,13 +682,14 @@ describe("c-soql-query-editor", () => {
 
 		element.shadowRoot.querySelector('lightning-button[data-name="addCondition"]').click();
 		await flush();
-		// Parenthesized, since SOQL can't mix AND and OR without them:
-		expect(savedDefinition(events).conditionLogic).toBe("(1 OR (2 AND 3)) AND 4");
+		// Like Get Records, the logic stays as typed; validation flags that it doesn't name condition 4
+		expect(savedDefinition(events).conditionLogic).toBe("1 OR (2 AND 3)");
+		expect(element.validate().map((error) => error.key)).toEqual(["condition-3", "conditionLogic"]);
 
 		rows(element, "condition")[0].querySelector("lightning-button-icon").click();
 		await flush();
 		// The removed condition's number can't be guessed, so it's flagged for the user to fix:
-		expect(savedDefinition(events).conditionLogic).toBe("(? OR (1 AND 2)) AND 3");
+		expect(savedDefinition(events).conditionLogic).toBe("? OR (1 AND 2)");
 		// The added condition is still empty, so it's flagged too:
 		expect(element.validate().map((error) => error.key)).toEqual(["condition-2", "conditionLogic"]);
 
@@ -601,14 +757,13 @@ describe("c-soql-query-editor", () => {
 			withCondition({ field: "LastName", operator: "IS_NULL", value: "true" })
 		);
 
-		element.shadowRoot.querySelector('lightning-button[data-name="addSort"]').click();
+		await fire(rows(element, "sortOrder")[0].querySelector('[data-property="direction"]'), { value: "DESCENDING" });
 		element.shadowRoot.querySelector('lightning-button[data-name="addField"]').click();
 		await flush();
 		expect(savedDefinition(events)).toMatchObject({ fields: [], orderBy: [] });
 
 		const sortRow = rows(element, "sortOrder")[0];
 		await fire(sortRow.querySelector("c-soql-field-path"), { value: "Account.Name" });
-		await fire(sortRow.querySelector('[data-property="direction"]'), { value: "DESCENDING" });
 		await fire(rows(element, "field")[0].querySelector("c-soql-field-path"), { value: "Account.Owner.Name" });
 
 		expect(savedDefinition(events)).toMatchObject({
@@ -616,7 +771,7 @@ describe("c-soql-query-editor", () => {
 			orderBy: [{ field: "Account.Name", direction: "DESCENDING" }]
 		});
 
-		rows(element, "sortOrder")[0].querySelector("lightning-button-icon").click();
+		await fire(rows(element, "sortOrder")[0].querySelector('[data-property="direction"]'), { value: "NOT_SORTED" });
 		rows(element, "field")[0].querySelector("lightning-button-icon").click();
 		await flush();
 		expect(savedDefinition(events)).toMatchObject({ fields: [], orderBy: [] });
@@ -639,10 +794,11 @@ describe("c-soql-query-editor", () => {
 		await fire(fieldPaths().at(-1), { value: "Account.*", field: null });
 		expect(savedDefinition(events).fields).toEqual(["Account.Owner.Name", "*", "Account.*"]);
 		// Each picker hides the fields other rows already store, keeping its own value pickable:
+		// Each picker also hides Id, which the fixed Id row stores
 		expect(fieldPaths().map((fieldPath) => fieldPath.storedFields)).toEqual([
-			["*", "Account.*"],
-			["Account.Owner.Name", "Account.*"],
-			["Account.Owner.Name", "*"]
+			["Id", "*", "Account.*"],
+			["Id", "Account.Owner.Name", "Account.*"],
+			["Id", "Account.Owner.Name", "*"]
 		]);
 	});
 

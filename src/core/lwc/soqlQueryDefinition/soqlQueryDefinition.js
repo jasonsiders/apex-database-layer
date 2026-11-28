@@ -140,7 +140,9 @@ export function parseDefinition(json) {
 		// A definition edited by hand into invalid JSON starts over, rather than breaking the editor
 		parsed = {};
 	}
-	return { conditions: [], fields: [], orderBy: [], ...parsed };
+	// The editor shows Id in its fixed first row, and the query always selects it
+	const fields = (parsed.fields ?? []).filter((field) => field !== "Id");
+	return { conditions: [], orderBy: [], ...parsed, fields };
 }
 
 /**
