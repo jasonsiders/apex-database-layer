@@ -122,7 +122,8 @@ async function initLevel(objectApiName, option, depth) {
  * @returns {Promise<Object>} The related object's level
  */
 function descend(level, relationship) {
-	const option = initRelationshipOption(relationship, level.option);
+	// Labeled by its lookup, like Flow Builder: `Account ID`
+	const option = joinPath(level.option, relationship.relationshipName, relationship.label);
 	return initLevel(relationship.referenceTo, option, level.depth + 1);
 }
 
@@ -211,16 +212,6 @@ function joinPath(parent, name, label) {
 }
 
 /**
- * @description Builds a level's option for its parent, by its lookup's label, like Flow Builder: `Account ID`
- * @param {Object} field The lookup field
- * @param {Object} parent The drilled-into relationship's option, or null at the top
- * @returns {Object} `{ value, pathLabel }`, ex: `Account` and `Account ID`
- */
-function initRelationshipOption(field, parent) {
-	return joinPath(parent, field.relationshipName, field.label);
-}
-
-/**
  * @description Builds a lookup's option, which, like Flow Builder, selects its ID and drills into its object
  * @param {Object} field The lookup field
  * @param {Object} parent The drilled-into relationship's option, or null at the top
@@ -230,7 +221,7 @@ function initRelationshipOption(field, parent) {
  * @returns {Object} The option
  */
 function initLookupOption(field, parent, sharedLabels, isSelectable, isDrillable) {
-	const relationship = initRelationshipOption(field, parent);
+	const relationship = joinPath(parent, field.relationshipName, field.label);
 	const fieldOption = initFieldOption(field, parent, sharedLabels);
 	return {
 		...fieldOption,

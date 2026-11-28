@@ -1,5 +1,5 @@
 <template>
-	<div class="editor-section slds-p-around_small">
+	<div class="editor-section slds-var-p-around_small">
 		<h3 class="slds-text-heading_small slds-var-m-bottom_small">Get Records of This Object</h3>
 		<c-flow-resource-picker
 			data-name="objectApiName"
@@ -17,7 +17,7 @@
 	</div>
 	<template lwc:if={objectApiName}>
 		<lightning-accordion
-			class="editor-sections slds-show slds-border_top slds-border_bottom"
+			class="editor-section slds-show slds-border_top slds-border_bottom"
 			allow-multiple-sections-open
 			active-section-name="filter"
 		>
@@ -194,7 +194,7 @@
 										onchange={handleSortChange}
 									></c-soql-field-path>
 									<lightning-input
-										class="editor-row-aside blank-order-checkbox"
+										class="editor-row-aside blank-order-checkbox slds-grid slds-grid_vertical-align-center"
 										data-index={sortOrder.index}
 										data-name="blankValuesLast"
 										type="checkbox"

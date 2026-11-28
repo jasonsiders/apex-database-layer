@@ -44,23 +44,23 @@ public inherited sharing class InvocableSoql {
 	/** @description Takes true or false, like Get Records: false finds the records whose field has a value **/
 	private static final String NULL_CHECK = 'IS_NULL';
 	private static final Pattern TOKEN_PATTERN = Pattern.compile('(?i)\\d+|AND|OR|NOT|\\(|\\)');
-	/** @description Each operator's SOQL token, from `Soql` where it has one **/
-	private static final Map<String, Soql.Operator> OPERATORS = new Map<String, Soql.Operator>{
-		'CONTAINS' => Soql.CONTAINS,
-		'ENDS_WITH' => Soql.ENDS_WITH,
-		'EQUALS' => Soql.EQUALS,
-		'EXCLUDES' => new InvocableSoql.Operator('EXCLUDES'),
-		'GREATER_OR_EQUAL' => Soql.GREATER_OR_EQUAL,
-		'GREATER_THAN' => Soql.GREATER_THAN,
-		'IN' => Soql.IN_COLLECTION,
-		'INCLUDES' => new InvocableSoql.Operator('INCLUDES'),
-		'IS_NULL' => Soql.EQUALS,
-		'LESS_OR_EQUAL' => Soql.LESS_OR_EQUAL,
-		'LESS_THAN' => Soql.LESS_THAN,
-		'LIKE' => new InvocableSoql.Operator('LIKE'),
-		'NOT_EQUALS' => Soql.NOT_EQUALS,
-		'NOT_IN' => Soql.NOT_IN_COLLECTION,
-		'STARTS_WITH' => Soql.STARTS_WITH
+	/** @description Each operator's SOQL token **/
+	private static final Map<String, String> OPERATOR_TOKENS = new Map<String, String>{
+		'CONTAINS' => 'LIKE',
+		'ENDS_WITH' => 'LIKE',
+		'EQUALS' => '=',
+		'EXCLUDES' => 'EXCLUDES',
+		'GREATER_OR_EQUAL' => '>=',
+		'GREATER_THAN' => '>',
+		'IN' => 'IN',
+		'INCLUDES' => 'INCLUDES',
+		'IS_NULL' => '=',
+		'LESS_OR_EQUAL' => '<=',
+		'LESS_THAN' => '<',
+		'LIKE' => 'LIKE',
+		'NOT_EQUALS' => '!=',
+		'NOT_IN' => 'NOT IN',
+		'STARTS_WITH' => 'LIKE'
 	};
 	/** @description SOQL binds are strictly typed, ex: a Decimal can't bind to an Integer field; the rest are text **/
 	private static final Map<Schema.DisplayType, Type> VALUE_TYPES = new Map<Schema.DisplayType, Type>{
@@ -171,6 +171,55 @@ public inherited sharing class InvocableSoql {
 		}
 		InvocableSoql.Query query = (InvocableSoql.Query) JSON.deserialize(definition, InvocableSoql.Query.class);
 		return query?.describe();
+	}
+
+	/**
+	 * @description Renders a value as a SOQL literal, for the query string Flow's debug panel shows; queries bind
+	 * values. Dates format directly, not via a DateTime, which would shift them a day in time zones ahead of GMT
+	 * @param value A value, or a collection of values
+	 * @return The literal
+	 */
+	private static String toLiteral(Object value) {
+		String literal;
+		if (value == null) {
+			literal = 'null';
+		} else if (value instanceof Iterable<Object>) {
+			literal = InvocableSoql.toListLiteral((Iterable<Object>) value);
+		} else if (value instanceof Date) {
+			// Checked before DateTime, since a Date is also an instanceof DateTime
+			literal = String.valueOf((Date) value);
+		} else if (value instanceof DateTime) {
+			literal = ((DateTime) value)?.formatGmt('yyyy-MM-dd\'T\'HH:mm:ss\'Z\'');
+		} else if (value instanceof String) {
+			literal = '\'' + String.escapeSingleQuotes((String) value) + '\'';
+		} else {
+			literal = String.valueOf(value);
+		}
+		return literal;
+	}
+
+	/**
+	 * @description Renders a collection as a SOQL list, ex: `('a', 'b')`
+	 * @param values The values
+	 * @return The list
+	 */
+	private static String toListLiteral(Iterable<Object> values) {
+		List<String> literals = new List<String>{};
+		for (Object value : values) {
+			String literal = InvocableSoql.toLiteral(value);
+			literals?.add(literal);
+		}
+		return '(' + String.join(literals, ', ') + ')';
+	}
+
+	/**
+	 * @description Renders a LIKE pattern, escaping only quotes, since its backslashes are LIKE escapes, ex: `\%`
+	 * @param value The pattern
+	 * @return The literal
+	 */
+	private static String toPatternLiteral(Object value) {
+		String pattern = String.valueOf(value)?.replace('\'', '\\\'');
+		return (value == null) ? 'null' : '\'' + pattern + '\'';
 	}
 
 	// **** INNER **** //
@@ -661,31 +710,8 @@ public inherited sharing class InvocableSoql {
 		public List<SObject> recordCollection5;
 
 		/**
-		 * @description Parsed by `DatabaseLayerUtils.AccessLevels.parse`, like the DML actions
-		 * @return The matching System.AccessLevel
-		 * @throws System.IllegalArgumentException When the value isn't blank, USER_MODE, or SYSTEM_MODE
-		 */
-		private System.AccessLevel getAccessLevel() {
-			return DatabaseLayer.Utils.AccessLevels.parse(this.accessLevel);
-		}
-
-		/**
-		 * @description Reads a slot by name, since Apex can't read a field by name
-		 * @param name The slot's name, ex: "text1"
-		 * @return The slot's value
-		 * @throws System.IllegalArgumentException When no slot has that name
-		 */
-		private Object getSlotValue(String name) {
-			// Built on each read, since an Apex caller can change a slot and invoke the same input again
-			Map<String, Object> slotValues = this.initSlotValues();
-			if (slotValues?.containsKey(name) == false) {
-				throw new IllegalArgumentException('Invalid slot: ' + name);
-			}
-			return slotValues?.get(name);
-		}
-
-		/**
-		 * @description Lists every slot by name
+		 * @description Lists every slot by name, since Apex can't read a field by name. Built for each interview, since
+		 * an Apex caller can change a slot and invoke the same input again
 		 * @return Each slot's value, by name
 		 */
 		private Map<String, Object> initSlotValues() {
@@ -822,17 +848,6 @@ public inherited sharing class InvocableSoql {
 		private transient Map<System.AccessLevel, String> queryTemplatesByAccessLevel;
 
 		/**
-		 * @description Coerces a value to its condition field's type, since SOQL binds are strictly typed
-		 * @param index The condition's index
-		 * @param value A value, or a collection of values
-		 * @return The value as the field's type; a collection becomes a list of that type
-		 */
-		private Object coerce(Integer index, Object value) {
-			Type valueType = this.getValueType(index);
-			return new InvocableSoql.ValueCoercer(valueType)?.coerce(value);
-		}
-
-		/**
 		 * @description Reads a condition's field from a record, following parent relationships
 		 * @param record A record from this query
 		 * @param index The condition's index
@@ -934,9 +949,10 @@ public inherited sharing class InvocableSoql {
 		 */
 		@TestVisible
 		private List<Object> resolveValues(InvocableSoql.Input input) {
+			Map<String, Object> slotValues = input?.initSlotValues();
 			List<Object> values = new List<Object>{};
 			for (Integer index = 0; index < this.conditions?.size(); index++) {
-				Object value = this.resolveValue(index, input);
+				Object value = this.resolveValue(index, slotValues);
 				values?.add(value);
 			}
 			return values;
@@ -1261,7 +1277,9 @@ public inherited sharing class InvocableSoql {
 				? this.getRecordIds((List<SObject>) collection)
 				: null;
 			// Record IDs are already 18-character IDs, and converting each costs about 100 times as much as binding it
-			Object coerced = (recordIds == null) ? this.coerce(index, collection) : recordIds;
+			Type valueType = this.getValueType(index);
+			InvocableSoql.ValueCoercer coercer = new InvocableSoql.ValueCoercer(valueType);
+			Object coerced = (recordIds == null) ? coercer?.coerce(collection) : recordIds;
 			return this.addWildcards(index, coerced);
 		}
 
@@ -1361,19 +1379,33 @@ public inherited sharing class InvocableSoql {
 		/**
 		 * @description Conditions take their value from a slot, or else from the definition
 		 * @param index The condition's index
-		 * @param input The interview's input
+		 * @param slotValues The interview's slot values, by name
 		 * @return The value, ready to bind; Is Null's true or false; or null when the condition takes no value
 		 */
-		private Object resolveValue(Integer index, InvocableSoql.Input input) {
+		private Object resolveValue(Integer index, Map<String, Object> slotValues) {
 			InvocableSoql.Condition condition = this.conditions?.get(index);
 			Boolean isBound = condition?.isBound() == true;
 			Boolean isNullCheck = condition?.operator == InvocableSoql.NULL_CHECK;
 			Boolean hasSlot = (isBound || isNullCheck) && condition?.slot != null;
-			Object value = hasSlot ? input?.getSlotValue(condition?.slot) : condition?.getStaticValue();
+			Object value = hasSlot ? this.readSlot(slotValues, condition?.slot) : condition?.getStaticValue();
 			Object boundValue = isBound ? this.prepareValue(index, value) : null;
 			// Anything but false checks for null, including no value
 			InvocableSoql.ValueCoercer booleanCoercer = new InvocableSoql.ValueCoercer(Boolean.class);
 			return isNullCheck ? booleanCoercer?.coerce(value) != false : boundValue;
+		}
+
+		/**
+		 * @description Reads a condition's slot
+		 * @param slotValues The interview's slot values, by name
+		 * @param name The slot's name, ex: "text1"
+		 * @return The slot's value
+		 * @throws System.IllegalArgumentException When no slot has that name
+		 */
+		private Object readSlot(Map<String, Object> slotValues, String name) {
+			if (slotValues?.containsKey(name) == false) {
+				throw new IllegalArgumentException('Invalid slot: ' + name);
+			}
+			return slotValues?.get(name);
 		}
 	}
 
@@ -1383,7 +1415,7 @@ public inherited sharing class InvocableSoql {
 		public String dateLiteral;
 		/** @description The field API name, including parent fields, ex: "Account.Name" **/
 		public String field;
-		/** @description A key of `OPERATORS`, ex: EQUALS **/
+		/** @description A key of `OPERATOR_TOKENS`, ex: EQUALS **/
 		public String operator;
 		/** @description The slot holding the value, ex: "text1", when it comes from a flow resource **/
 		public String slot;
@@ -1408,7 +1440,7 @@ public inherited sharing class InvocableSoql {
 		 * @return Whether the condition's value is a LIKE pattern
 		 */
 		private Boolean isPattern() {
-			return InvocableSoql.OPERATORS?.get(this.operator)?.toString() == 'LIKE';
+			return InvocableSoql.OPERATOR_TOKENS?.get(this.operator) == 'LIKE';
 		}
 
 		/**
@@ -1434,13 +1466,13 @@ public inherited sharing class InvocableSoql {
 			} else if (String.isNotBlank(this.dateLiteral)) {
 				operand = this.dateLiteral;
 			} else if (InvocableSoql.LITERAL_OPERATORS?.contains(this.operator) == true) {
-				operand = new InvocableSoql.Literal(this.values)?.toString();
+				operand = InvocableSoql.toLiteral(this.values);
 			} else if (isLiteral == false) {
 				operand = ':' + InvocableSoql.BIND_PREFIX + index;
 			} else if (this.isPattern()) {
-				operand = new InvocableSoql.Literal(value)?.toPattern();
+				operand = InvocableSoql.toPatternLiteral(value);
 			} else {
-				operand = new InvocableSoql.Literal(value)?.toString();
+				operand = InvocableSoql.toLiteral(value);
 			}
 			return operand;
 		}
@@ -1455,7 +1487,7 @@ public inherited sharing class InvocableSoql {
 		private String render(Integer index, Object value, Boolean isLiteral) {
 			Boolean isNotNull = this.operator == InvocableSoql.NULL_CHECK && value == false;
 			String tokenKey = isNotNull ? 'NOT_EQUALS' : this.operator;
-			String token = InvocableSoql.OPERATORS?.get(tokenKey)?.toString();
+			String token = InvocableSoql.OPERATOR_TOKENS?.get(tokenKey);
 			String operand = this.renderOperand(index, value, isLiteral);
 			return this.field + ' ' + token + ' ' + operand;
 		}
@@ -1465,7 +1497,7 @@ public inherited sharing class InvocableSoql {
 		 * @throws System.IllegalArgumentException When the operator is unknown, or the date literal is malformed
 		 */
 		private void validate() {
-			if (InvocableSoql.OPERATORS?.containsKey(this.operator) == false) {
+			if (InvocableSoql.OPERATOR_TOKENS?.containsKey(this.operator) == false) {
 				throw new IllegalArgumentException('Invalid operator: ' + this.operator);
 			}
 			if (this.dateLiteral != null && DatabaseLayer.Utils.isDateLiteral(this.dateLiteral) == false) {
@@ -1494,66 +1526,6 @@ public inherited sharing class InvocableSoql {
 			Soql.NullOrder nullOrderType = Soql.NullOrder.valueOf(nullOrderName);
 			Soql.SortOrder order = new Soql.SortOrder(this.field, sortDirection);
 			return order?.setNullOrder(nullOrderType);
-		}
-	}
-
-	/** @description A value as SOQL text, for the query string Flow's debug panel shows; queries bind values **/
-	private class Literal {
-		private Object value;
-
-		/**
-		 * @description Holds the value
-		 * @param value A value, or a collection of values
-		 */
-		private Literal(Object value) {
-			this.value = value;
-		}
-
-		/**
-		 * @description Renders the value as a SOQL literal. Dates format directly, not via a DateTime, which would
-		 * shift them a day in time zones ahead of GMT
-		 * @return The literal
-		 */
-		public override String toString() {
-			String literal;
-			if (this.value == null) {
-				literal = 'null';
-			} else if (this.value instanceof Iterable<Object>) {
-				literal = this.formatList((Iterable<Object>) this.value);
-			} else if (this.value instanceof Date) {
-				// Checked before DateTime, since a Date is also an instanceof DateTime
-				literal = String.valueOf((Date) this.value);
-			} else if (this.value instanceof DateTime) {
-				literal = ((DateTime) this.value)?.formatGmt('yyyy-MM-dd\'T\'HH:mm:ss\'Z\'');
-			} else if (this.value instanceof String) {
-				literal = '\'' + String.escapeSingleQuotes((String) this.value) + '\'';
-			} else {
-				literal = String.valueOf(this.value);
-			}
-			return literal;
-		}
-
-		/**
-		 * @description Renders a LIKE pattern, escaping only quotes, since its backslashes are LIKE escapes, ex: `\%`
-		 * @return The literal
-		 */
-		private String toPattern() {
-			String pattern = String.valueOf(this.value)?.replace('\'', '\\\'');
-			return (this.value == null) ? 'null' : '\'' + pattern + '\'';
-		}
-
-		/**
-		 * @description Renders a collection as a SOQL list, ex: `('a', 'b')`
-		 * @param values The values
-		 * @return The list
-		 */
-		private String formatList(Iterable<Object> values) {
-			List<String> literals = new List<String>{};
-			for (Object value : values) {
-				String literal = new InvocableSoql.Literal(value)?.toString();
-				literals?.add(literal);
-			}
-			return '(' + String.join(literals, ', ') + ')';
 		}
 	}
 
@@ -1671,17 +1643,6 @@ public inherited sharing class InvocableSoql {
 				values instanceof List<DateTime> &&
 				(values instanceof List<Date>) == false;
 			return isText || isNumber || isDate || isDateTime;
-		}
-	}
-
-	/** @description Operators `Soql` doesn't define: LIKE with a pattern as is, INCLUDES, and EXCLUDES **/
-	private class Operator extends Soql.Operator {
-		/**
-		 * @description Builds the operator
-		 * @param token The SOQL operator token, ex: INCLUDES
-		 */
-		private Operator(String token) {
-			super(token);
 		}
 	}
 
@@ -1857,7 +1818,7 @@ public inherited sharing class InvocableSoql {
 		 * @return The interview's distinct set of values, which receives its rows
 		 */
 		private InvocableSoql.Variant addInput(InvocableSoql.Input input) {
-			System.AccessLevel accessLevel = input?.getAccessLevel();
+			System.AccessLevel accessLevel = DatabaseLayer.Utils.AccessLevels.parse(input?.accessLevel);
 			String levelName = DatabaseLayer.Utils.AccessLevels.getName(accessLevel);
 			String key = levelName + ':' + input?.queryDefinition;
 			InvocableSoql.Batch batch = this.batches?.get(key) ?? new InvocableSoql.Batch(input, accessLevel);

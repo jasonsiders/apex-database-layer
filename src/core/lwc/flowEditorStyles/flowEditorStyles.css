@@ -1,0 +1,14 @@
+/* c-flow-resource-picker's input cap, which every input in a property editor matches so they line up */
+:host {
+	--editor-input-width: 23rem;
+}
+
+.editor-input {
+	display: block;
+	max-width: var(--editor-input-width);
+}
+
+/* Flow pads the editor; bleeding past it gives full-width dividers, like native sections */
+.editor-section {
+	margin: 0 calc(-1 * var(--slds-g-spacing-3, 0.75rem));
+}
