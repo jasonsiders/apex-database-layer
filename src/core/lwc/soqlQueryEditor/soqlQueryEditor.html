@@ -38,7 +38,7 @@
 								data-index={field.index}
 								object-api-name={objectApiName}
 								value={field.value}
-								covered-paths={field.coveredPaths}
+								stored-fields={field.storedFields}
 								label="Field"
 								onchange={handleFieldChange}
 							></c-soql-field-path>
@@ -113,11 +113,11 @@
 									onchange={handleOperatorChange}
 								></lightning-combobox>
 								<c-flow-resource-picker
-									lwc:if={condition.hasValue}
 									data-index={condition.index}
 									data-role="value"
 									name="value"
 									label="Value"
+									disabled={condition.isValueDisabled}
 									type={condition.target.type}
 									is-collection={condition.target.isCollection}
 									accepts-records={condition.target.acceptsRecords}

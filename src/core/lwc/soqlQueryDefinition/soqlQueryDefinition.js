@@ -3,7 +3,7 @@
  * inputs, condition logic, condition fields, and the fields All Fields selections store.
  */
 import { parsePath } from "c/flowResourceMenu";
-import { getAllFieldsPath } from "c/soqlFieldMenu";
+import { getAllFieldsPath, toCoveredPaths } from "c/soqlFieldMenu";
 
 // Mirrors InvocableSoql.Input's slots: 5 of each, named by type, ex: text1 or numberCollection3
 export const SLOT_COUNT = 5;
@@ -163,13 +163,4 @@ export function dropCoveredFields(fields) {
 function isCoveredField(field, coveredPaths) {
 	const parentPath = field == null ? null : parsePath(field).parentPath;
 	return getAllFieldsPath(field) == null && coveredPaths.has(parentPath);
-}
-
-/**
- * @description The paths whose fields All Fields selections store, ex: `["", "Account"]` for `*` and `Account.*`
- * @param {Array} fields The stored fields, with null for rows not yet picked
- * @returns {Array} The paths
- */
-export function toCoveredPaths(fields) {
-	return fields.map(getAllFieldsPath).filter((path) => path != null);
 }

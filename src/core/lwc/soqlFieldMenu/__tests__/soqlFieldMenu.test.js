@@ -33,12 +33,57 @@ describe("getFieldOptions", () => {
 	});
 
 	it("offers only relationships on a level whose fields are all stored", async () => {
-		const covered = await getFieldOptions("Contact", "", null, [""]);
-		const parent = await getFieldOptions("Contact", "Account", null, [""]);
+		const covered = await getFieldOptions("Contact", "", null, ["*"]);
+		const parent = await getFieldOptions("Contact", "Account", null, ["*"]);
 
 		expect(values(covered.sections)).toEqual(["AccountId"]);
 		expect(covered.sections[1].items[0]).toMatchObject({ isDrillable: true, isSelectable: false });
 		expect(values(parent.sections)).toContain("Account.*");
+	});
+
+	it("offers no field another row stores, while still drilling through a stored lookup", async () => {
+		const storedFields = ["LastName", "AccountId", "Account.Name"];
+		const top = await getFieldOptions("Contact", "", null, storedFields);
+		const account = await getFieldOptions("Contact", "Account", null, storedFields);
+
+		expect(values(top.sections)).not.toContain("LastName");
+		expect(top.sections[1].items[0]).toMatchObject({ value: "AccountId", isDrillable: true, isSelectable: false });
+		expect(values(account.sections)).not.toContain("Account.Name");
+		expect(values(account.sections)).toContain("Account.OwnerId");
+	});
+
+	it("names fields that share a label by API name too, so each row can be told apart", async () => {
+		const status = { label: "Status", type: "STRING", isFilterable: true, isSortable: true };
+		getFields.mockResolvedValueOnce([
+			{ ...status, apiName: "Status__c" },
+			{ ...status, apiName: "Shipping_Status__c" },
+			{ apiName: "Name", label: "Name", type: "STRING", isFilterable: true, isSortable: true }
+		]);
+
+		const { sections } = await getFieldOptions("Order", "");
+
+		const descriptions = sections[2].items.map((item) => [item.value, item.description]);
+		expect(descriptions).toEqual(
+			expect.arrayContaining([
+				["Status__c", "Status__c"],
+				["Shipping_Status__c", "Shipping_Status__c"],
+				["Name", undefined]
+			])
+		);
+	});
+
+	it("still offers All Fields on a level whose fields are each stored, since it also stores fields added later", async () => {
+		const storedFields = [
+			"Account.NumberOfEmployees",
+			"Account.AnnualRevenue",
+			"Account.Name",
+			"Account.OwnerId",
+			"Account.Id"
+		];
+
+		const account = await getFieldOptions("Contact", "Account", null, storedFields);
+
+		expect(values(account.sections)).toContain("Account.*");
 	});
 
 	it("offers each lookup once, by its label, to select its ID or drill into its object", async () => {
@@ -55,6 +100,12 @@ describe("getFieldOptions", () => {
 				isDrillable: true
 			})
 		]);
+		// One line per field, like Flow Builder, which doesn't list API names
+		const fieldItems = [...sections, ...account.sections].flatMap((section) => section.items);
+		const fieldDescriptions = fieldItems
+			.filter((item) => !item.value.endsWith("*"))
+			.map((item) => item.description);
+		expect(fieldDescriptions.filter(Boolean)).toEqual([]);
 		expect(account.parent).toEqual({ value: "Account", pathLabel: "Account ID", trailLabels: ["Account ID"] });
 		expect(values(account.sections)).toContain("Account.OwnerId");
 	});

@@ -30,6 +30,26 @@ private with sharing class InvocableSoqlTest {
 	}
 
 	@IsTest
+	private static void shouldMatchNullForABlankValue() {
+		// A real query, since only the database shows a null bind matches records with no value, like Get Records
+		DatabaseLayer.useRealSoql();
+		Account account = new Account(Name = 'Acme');
+		insert account;
+		Contact orphan = new Contact(LastName = 'Orphan');
+		insert new List<Contact>{ orphan, new Contact(LastName = 'Employee', AccountId = account.Id) };
+		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Contact', null);
+		query.conditions.add(InvocableSoqlTest.initCondition('AccountId', 'EQUALS', null));
+
+		Test.startTest();
+		InvocableSoql.Output output = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(query));
+		Test.stopTest();
+
+		Assert.areEqual(1, output?.records?.size(), 'Wrong # of records');
+		Assert.areEqual(orphan.Id, output?.record?.Id, 'Wrong record');
+		Assert.areEqual('SELECT Id, AccountId FROM Contact WHERE AccountId = null', output?.queryString, 'Wrong query');
+	}
+
+	@IsTest
 	private static void shouldReturnEmptyResults() {
 		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', null);
 
@@ -628,6 +648,19 @@ private with sharing class InvocableSoqlTest {
 	}
 
 	@IsTest
+	private static void shouldLabelObjectsMissingALabelByApiName() {
+		String missing = '__MISSING LABEL__ PropertyFile - val Payment not found in section StandardFeedLabel';
+
+		Test.startTest();
+		String fallback = InvocableSoql.initObjectLabel(missing, 'PaymentFeed');
+		String label = InvocableSoql.initObjectLabel('Account', 'Account');
+		Test.stopTest();
+
+		Assert.areEqual('PaymentFeed', fallback, 'Did not label the object by its API name');
+		Assert.areEqual('Account', label, 'Changed a real label');
+	}
+
+	@IsTest
 	private static void shouldListFields() {
 		Test.startTest();
 		Map<String, InvocableSoql.FieldOption> fieldsByName = InvocableSoqlTest.indexFields('Contact');
@@ -695,6 +728,22 @@ private with sharing class InvocableSoqlTest {
 		Assert.isTrue(selected?.contains('Account.Owner.Name'), 'Did not select all of the account owner\'s fields');
 		Assert.isTrue(selected?.contains('Account.Name'), 'Did not keep a named parent field');
 		Assert.isTrue(queryString?.contains('Account.Owner.Email'), 'Query string lacks the expanded fields');
+	}
+
+	@IsTest
+	private static void shouldIgnoreAConditionErrorTheEditorSaves() {
+		// The editor saves a row's slot error, so a reopened editor still flags it
+		String error = 'This action takes up to 5 resources of this type.';
+		String definition =
+			'{"objectApiName":"Contact","conditions":[{"field":"LastName","operator":"EQUALS","error":"' +
+			error +
+			'"}]}';
+
+		Test.startTest();
+		InvocableSoql.Query query = InvocableSoql.parseQuery(definition);
+		Test.stopTest();
+
+		Assert.areEqual('LastName', query?.conditions?.get(0)?.field, 'Did not parse the condition');
 	}
 
 	@IsTest

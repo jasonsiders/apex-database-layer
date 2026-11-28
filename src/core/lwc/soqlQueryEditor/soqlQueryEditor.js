@@ -12,7 +12,6 @@ import {
 	hasMixedOperators,
 	isWellFormed,
 	parseDefinition,
-	toCoveredPaths,
 	toKind,
 	toSlotNames,
 	toValueField,
@@ -97,6 +96,8 @@ const OPERATOR_LABELS = {
 // Operators that take a collection, and those that take INCLUDES or EXCLUDES picklist values
 const COLLECTION_OPERATORS = ["IN", "NOT_IN"];
 const MULTI_VALUE_OPERATORS = ["INCLUDES", "EXCLUDES"];
+// Like Get Records, a blank value checks whether the field is blank; elsewhere a blank wouldn't match what it does there
+const BLANK_VALUE_OPERATORS = ["EQUALS", "NOT_EQUALS"];
 // Combobox options for each kind's operators, built once
 const OPERATOR_OPTIONS = Object.fromEntries(
 	Object.entries(OPERATORS).map(([kind, operators]) => [
@@ -164,7 +165,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			key: `${index}:${field}`,
 			index,
 			value: field,
-			coveredPaths: this._findCoveredPaths(index)
+			storedFields: this._findOtherFields(index)
 		}));
 	}
 
@@ -399,6 +400,10 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			// Replaced, not merged, so the old object's logic and options go too
 			this._definition = parseDefinition();
 			this._updateDefinition({ objectApiName });
+			if (objectApiName) {
+				// Like Get Records, a new query filters by all conditions, starting with an empty one
+				this._filterBy("AND");
+			}
 			this._setGenericTypes(objectApiName);
 		}
 	}
@@ -514,13 +519,12 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	}
 
 	/**
-	 * @description Lists the paths other rows store all the fields of, so a row's picker offers only their parents
+	 * @description Lists the fields other rows store, so a row's picker doesn't offer them again
 	 * @param {Number} index The row
-	 * @returns {Array} The paths, ex: `["", "Account"]` for `*` and `Account.*`
+	 * @returns {Array} The other rows' fields, with null for rows not yet picked
 	 */
-	_findCoveredPaths(index) {
-		const otherFields = this._definition.fields.filter((_, position) => position !== index);
-		return toCoveredPaths(otherFields);
+	_findOtherFields(index) {
+		return this._definition.fields.filter((_, position) => position !== index);
 	}
 
 	/**
@@ -566,7 +570,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			isOperatorDisabled: !condition.field,
 			operator: condition.operator,
 			operatorOptions,
-			hasValue: Boolean(target),
+			isValueDisabled: !target,
 			target: target ?? {},
 			value: slotValue ?? literal,
 			valueDataType: slotValue ? REFERENCE : "String",
@@ -701,7 +705,8 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			this._replaceCondition(index, { field: condition.field, operator: condition.operator, slot });
 			this._setGenericType(`T__${slot}`, objectType);
 		} else {
-			// Keeping the old value would save it in place of the picked resource, once Done clears the error
+			// Keeping the old value would save it in place of the picked resource, once Done clears the error. The
+			// error is saved too, so a reopened editor doesn't read the row as a blank value; Apex ignores it
 			const error = `This action takes up to ${SLOT_COUNT} resources of this type.`;
 			this._releaseSlot(condition);
 			this._replaceCondition(index, { field: condition.field, operator: condition.operator, error });
@@ -733,11 +738,9 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 */
 	_updateDefinition(changes) {
 		this._definition = { ...this._definition, ...changes };
-		const { conditions, fields, orderBy } = this._definition;
+		const { fields, orderBy } = this._definition;
 		const definition = {
 			...this._definition,
-			// A condition's error stays with its row, not the saved definition
-			conditions: conditions.map((condition) => ({ ...condition, error: undefined })),
 			fields: fields.filter(Boolean),
 			orderBy: orderBy.filter((sortOrder) => sortOrder.field)
 		};
@@ -749,7 +752,8 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	}
 
 	/**
-	 * @description Checks that a condition has a field, an operator, and a value Apex takes
+	 * @description Checks that a condition has a field, an operator, and a value Apex takes; like Get Records, a blank
+	 * value checks for a blank field on the operators `BLANK_VALUE_OPERATORS` lists
 	 * @param {Object} condition The condition
 	 * @param {Number} index The condition's position
 	 * @returns {Object} An error, or null
@@ -757,8 +761,9 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	_validateCondition(condition, index) {
 		const hasValue =
 			Boolean(condition.slot) || condition.value != null || condition.values || condition.dateLiteral;
-		const isComplete = condition.field && condition.operator && hasValue;
-		const errorString = isComplete ? this._validateValue(condition) : (condition.error ?? REQUIRED_ERROR);
+		const isValueOptional = BLANK_VALUE_OPERATORS.includes(condition.operator);
+		const isComplete = condition.field && condition.operator && (hasValue || isValueOptional);
+		const errorString = condition.error ?? (isComplete ? this._validateValue(condition) : REQUIRED_ERROR);
 		return errorString ? { key: `condition-${index}`, errorString } : null;
 	}
 

@@ -28,18 +28,17 @@ export default class SoqlFieldPath extends LightningElement {
 	 */
 	@api value;
 	/**
-	 * @description Paths whose fields are all stored by other rows, ex: `["", "Account"]`, which offer only
-	 * relationships
+	 * @description Fields other rows store, ex: `["Name", "Account.*"]`, which aren't offered again
 	 * @type {Array}
 	 */
-	@api coveredPaths;
+	@api storedFields;
 
 	/**
 	 * @description Lists the options under a path, for the picker
 	 * @param {String} parentPath The relationships drilled into
 	 * @returns {Promise<Object>} `{ parent, sections }`
 	 */
-	loadOptions = (parentPath) => getFieldOptions(this.objectApiName, parentPath, this.filter, this.coveredPaths);
+	loadOptions = (parentPath) => getFieldOptions(this.objectApiName, parentPath, this.filter, this.storedFields);
 
 	// **** HANDLERS **** //
 	/**

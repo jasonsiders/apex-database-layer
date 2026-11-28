@@ -61,6 +61,14 @@ function savedDefinition(events) {
 	return JSON.parse(saves.at(-1).detail.newValue);
 }
 
+// What choosing an object starts, like Get Records: all conditions, with one to fill in
+const NEW_QUERY = {
+	conditions: [{ field: null, operator: null }],
+	conditionLogic: "AND",
+	fields: [],
+	orderBy: []
+};
+
 function rows(element, name) {
 	return [...element.shadowRoot.querySelectorAll(`[data-name="${name}"]`)];
 }
@@ -137,7 +145,10 @@ describe("c-soql-query-editor", () => {
 		const picker = element.shadowRoot.querySelector('c-flow-resource-picker[data-name="objectApiName"]');
 		await fire(picker, { value: "Contact", valueDataType: "String" });
 
-		expect(savedDefinition(events)).toEqual({ conditions: [], fields: [], orderBy: [], objectApiName: "Contact" });
+		// Like Get Records, a new query filters by all conditions, starting with an empty one
+		expect(savedDefinition(events)).toEqual({ ...NEW_QUERY, objectApiName: "Contact" });
+		expect(element.shadowRoot.querySelector('lightning-combobox[data-name="conditionLogic"]').value).toBe("AND");
+		expect(rows(element, "condition")).toHaveLength(1);
 		const mappings = events.filter((event) => event.type === "configuration_editor_generic_type_mapping_changed");
 		expect(mappings.map((event) => event.detail.typeName)).toEqual([
 			"U__record",
@@ -162,7 +173,17 @@ describe("c-soql-query-editor", () => {
 		await fire(picker, { value: "Account", valueDataType: "String" });
 
 		expect(events).toContainEqual({ type: "configuration_editor_input_value_deleted", detail: { name: "text1" } });
-		expect(savedDefinition(events)).toEqual({ conditions: [], fields: [], orderBy: [], objectApiName: "Account" });
+		expect(savedDefinition(events)).toEqual({ ...NEW_QUERY, objectApiName: "Account" });
+	});
+
+	it("starts no condition when the object is cleared, since conditions show only with an object", async () => {
+		const { element, events } = await render({ objectApiName: "Contact", fields: [], conditions: [], orderBy: [] });
+
+		const picker = element.shadowRoot.querySelector('c-flow-resource-picker[data-name="objectApiName"]');
+		await fire(picker, { value: null, valueDataType: null });
+
+		expect(savedDefinition(events).conditions).toEqual([]);
+		expect(element.validate()).toEqual([{ key: "objectApiName", errorString: "Enter a value." }]);
 	});
 
 	it("adds a condition, defaulting its operator to the field's first", async () => {
@@ -359,15 +380,26 @@ describe("c-soql-query-editor", () => {
 		expect(savedSlots).toEqual([]);
 		expect(rows(element, "condition")[5].textContent).toContain("up to 5 resources");
 		expect(rows(element, "condition")[5].textContent).not.toContain("Enter a value.");
-		// The old value is dropped rather than saved in place of the picked resource, so Done still flags the row:
-		expect(savedDefinition(events).conditions[5]).toEqual({ field: "LastName", operator: "EQUALS" });
+		// The old value is dropped rather than saved in place of the picked resource, and the error is saved, so a
+		// reopened editor still flags the row instead of reading it as a blank value:
 		const tooManyError = "This action takes up to 5 resources of this type.";
+		expect(savedDefinition(events).conditions[5]).toEqual({
+			field: "LastName",
+			operator: "EQUALS",
+			error: tooManyError
+		});
 		expect(element.validate()).toEqual([{ key: "condition-5", errorString: tooManyError }]);
+		const reopened = await render(withCondition(savedDefinition(events).conditions[5]));
+		expect(reopened.element.validate()).toEqual([{ key: "condition-0", errorString: tooManyError }]);
 		// The error moves with its row through later edits:
 		rows(element, "condition")[0].querySelector("lightning-button-icon").click();
 		await flush();
 		expect(rows(element, "condition")[4].textContent).toContain("up to 5 resources");
-		expect(savedDefinition(events).conditions[4]).toEqual({ field: "LastName", operator: "EQUALS" });
+		expect(savedDefinition(events).conditions[4]).toEqual({
+			field: "LastName",
+			operator: "EQUALS",
+			error: tooManyError
+		});
 	});
 
 	it("removes a condition and its slot", async () => {
@@ -460,7 +492,7 @@ describe("c-soql-query-editor", () => {
 		expect(savedDefinition(events).conditionLogic).toBe("OR");
 	});
 
-	it("joins conditions with AND or OR, numbers them for custom logic, and disables an operator until its field is picked, like Get Records", async () => {
+	it("joins conditions with AND or OR, numbers them for custom logic, and disables an operator until its field is picked and a value until its operator is, like Get Records", async () => {
 		const conditions = [
 			{ field: "LastName", operator: "IS_NULL" },
 			{ field: null, operator: null }
@@ -473,6 +505,7 @@ describe("c-soql-query-editor", () => {
 		expect(prefixes()).toEqual(["", "AND"]);
 		const operators = rows(element, "condition").map((row) => row.querySelector('[data-role="operator"]'));
 		expect(operators.map((operator) => operator.disabled)).toEqual([false, true]);
+		expect([valuePicker(element, 0).disabled, valuePicker(element, 1).disabled]).toEqual([false, true]);
 		await fire(logic, { value: "OR" });
 		expect(prefixes()).toEqual(["", "OR"]);
 		await fire(logic, { value: "CUSTOM" });
@@ -548,8 +581,19 @@ describe("c-soql-query-editor", () => {
 		const { element } = await render();
 		expect(element.validate()).toEqual([{ key: "objectApiName", errorString: "Enter a value." }]);
 
-		const withIncomplete = await render(withCondition({ field: "LastName", operator: "EQUALS" }));
+		const withIncomplete = await render(withCondition({ field: null, operator: null }));
 		expect(withIncomplete.element.validate()).toEqual([{ key: "condition-0", errorString: "Enter a value." }]);
+	});
+
+	it("takes a blank value for Equals and Does Not Equal, like Get Records, but not where it would match other records", async () => {
+		const blankEquals = await render(withCondition({ field: "LastName", operator: "EQUALS" }));
+		expect(blankEquals.element.validate()).toEqual([]);
+		const blankNotEquals = await render(withCondition({ field: "LastName", operator: "NOT_EQUALS" }));
+		expect(blankNotEquals.element.validate()).toEqual([]);
+
+		// LIKE null matches only blank fields, where Get Records matches every record:
+		const blankContains = await render(withCondition({ field: "LastName", operator: "CONTAINS" }));
+		expect(blankContains.element.validate()).toEqual([{ key: "condition-0", errorString: "Enter a value." }]);
 	});
 
 	it("saves sort fields and fields to store, without unfinished rows", async () => {
@@ -594,8 +638,12 @@ describe("c-soql-query-editor", () => {
 		await addField();
 		await fire(fieldPaths().at(-1), { value: "Account.*", field: null });
 		expect(savedDefinition(events).fields).toEqual(["Account.Owner.Name", "*", "Account.*"]);
-		// Each picker hides the fields other rows' All Fields already store, keeping its own value pickable:
-		expect(fieldPaths().map((fieldPath) => fieldPath.coveredPaths)).toEqual([["", "Account"], ["Account"], [""]]);
+		// Each picker hides the fields other rows already store, keeping its own value pickable:
+		expect(fieldPaths().map((fieldPath) => fieldPath.storedFields)).toEqual([
+			["*", "Account.*"],
+			["Account.Owner.Name", "Account.*"],
+			["Account.Owner.Name", "*"]
+		]);
 	});
 
 	it("saves the query options and access level", async () => {
@@ -721,7 +769,7 @@ describe("c-soql-query-editor", () => {
 			fields: [],
 			conditions: [
 				{ field: "LastName", operator: "EQUALS", value: "x" },
-				{ field: "LastName", operator: "EQUALS" }
+				{ field: null, operator: null }
 			],
 			conditionLogic: "1 AND (2",
 			orderBy: [{ field: "LastName", direction: "ASCENDING", nullOrder: "NULLS_FIRST" }],
