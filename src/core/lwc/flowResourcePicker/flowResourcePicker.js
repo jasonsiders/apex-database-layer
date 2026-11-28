@@ -524,6 +524,7 @@ export default class FlowResourcePicker extends LightningElement {
 	 */
 	handlePillClick(event) {
 		event.preventDefault();
+		// Unlike the input and the remove button, the pill's link has no disabled state of its own
 		if (!this.disabled) {
 			this._isEditing = true;
 			const path = this._selection.value;
@@ -537,12 +538,10 @@ export default class FlowResourcePicker extends LightningElement {
 	 * @description Clears the value
 	 */
 	handlePillRemove() {
-		if (!this.disabled) {
-			this._selection = null;
-			this._text = "";
-			this._shouldFocus = true;
-			this._emitChange(null, null);
-		}
+		this._selection = null;
+		this._text = "";
+		this._shouldFocus = true;
+		this._emitChange(null, null);
 	}
 
 	// **** PRIVATE **** //
@@ -762,12 +761,12 @@ export default class FlowResourcePicker extends LightningElement {
 	}
 
 	/**
-	 * @description Opens the menu for the current text, unless the input is disabled.
+	 * @description Opens the menu for the current text.
 	 */
 	_open() {
 		const wasOpen = this._isOpen;
-		this._isOpen = !this.disabled;
-		if (!wasOpen && this._isOpen) {
+		this._isOpen = true;
+		if (!wasOpen) {
 			this._loadMenu();
 		}
 	}

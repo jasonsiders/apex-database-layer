@@ -81,15 +81,6 @@ export function getAllFieldsPath(field) {
 }
 
 /**
- * @description The paths whose fields All Fields selections store, ex: `["", "Account"]` for `*` and `Account.*`
- * @param {Array} fields The stored fields, with null for rows not yet picked
- * @returns {Array} The paths
- */
-export function toCoveredPaths(fields) {
-	return fields.map(getAllFieldsPath).filter((path) => path != null);
-}
-
-/**
  * @description Follows relationships from an object, stopping where SOQL does
  * @param {String} objectApiName The object to start from
  * @param {Array} segments Relationship names, ex: `["Account", "Owner"]`
@@ -153,41 +144,40 @@ function isRelationship(field) {
  * @returns {Array} An All Fields section, then "Relationship Fields" and "Record Fields"
  */
 function initSections(level, filter, storedFields) {
-	const parentPath = level.option?.value;
-	const coveredPaths = toCoveredPaths(storedFields);
-	// A level whose fields are all stored already offers only its parents' fields, through its lookups
-	const isCovered = coveredPaths.includes(parentPath ?? "");
 	const stored = new Set(storedFields);
-	const isStored = (field) => stored.has(parentPath ? `${parentPath}.${field.apiName}` : field.apiName);
+	const isStored = (name) => {
+		const path = joinPath(level.option, name);
+		return stored.has(path.value);
+	};
+	// A level whose fields are all stored already offers only its parents' fields, through its lookups
+	const isCovered = isStored(ALL_FIELDS);
 	const isUsable = (field) =>
 		!isCovered &&
-		!isStored(field) &&
+		!isStored(field.apiName) &&
 		(!filter || (filter === "filterable" ? field.isFilterable : field.isSortable));
 	const canDrill = level.depth < MAX_RELATIONSHIPS;
+	const sharedLabels = findSharedLabels(level.fields);
 	const usable = level.fields.filter(isUsable);
 	const lookupOptions = level.fields
 		.filter(isRelationship)
 		.map((field) => {
 			const isSelectable = isUsable(field);
-			return initLookupOption(field, level.option, isSelectable, canDrill);
+			return initLookupOption(field, level.option, sharedLabels, isSelectable, canDrill);
 		})
 		.filter((option) => option.isSelectable || option.isDrillable);
 	const recordOptions = usable
 		.filter((field) => !isRelationship(field))
-		.map((field) => initFieldOption(field, level.option));
+		.map((field) => initFieldOption(field, level.option, sharedLabels));
 	// Conditions and sorts take one field, so only stored fields offer All Fields, and only for an object with fields.
 	// It stays when each field is stored already, since it also stores fields added later
 	const canSelectAll = !filter && !isCovered && level.fields.length > 0;
 	const allFieldsOptions = canSelectAll ? [initAllFieldsOption(level)] : [];
 	// All Fields leads the menu in a section of its own, which has no header, set apart by a divider
 	const allFieldsSection = { ...initSection("", allFieldsOptions), hasDivider: true };
-	const sharedLabels = findSharedLabels(level.fields);
-	const namedLookupOptions = nameSharedLabels(lookupOptions, sharedLabels);
-	const namedRecordOptions = nameSharedLabels(recordOptions, sharedLabels);
 	return [
 		allFieldsSection,
-		initSection("Relationship Fields", namedLookupOptions),
-		initSection("Record Fields", namedRecordOptions)
+		initSection("Relationship Fields", lookupOptions),
+		initSection("Record Fields", recordOptions)
 	];
 }
 
@@ -204,20 +194,6 @@ function findSharedLabels(fields) {
 		labels.add(field.label);
 	});
 	return shared;
-}
-
-/**
- * @description Shows the API name under a label other fields share, so each row can be told apart; other rows keep
- * to one line, like Flow Builder
- * @param {Array} options The fields' options
- * @param {Set} sharedLabels The labels more than one field has
- * @returns {Array} The options
- */
-function nameSharedLabels(options, sharedLabels) {
-	return options.map((option) => {
-		const apiName = option.value.split(".").at(-1);
-		return sharedLabels.has(option.label) ? { ...option, description: apiName } : option;
-	});
 }
 
 /**
@@ -248,13 +224,14 @@ function initRelationshipOption(field, parent) {
  * @description Builds a lookup's option, which, like Flow Builder, selects its ID and drills into its object
  * @param {Object} field The lookup field
  * @param {Object} parent The drilled-into relationship's option, or null at the top
+ * @param {Set} sharedLabels The labels more than one of the level's fields has
  * @param {Boolean} isSelectable Whether the ID can be picked
  * @param {Boolean} isDrillable Whether SOQL allows another relationship
  * @returns {Object} The option
  */
-function initLookupOption(field, parent, isSelectable, isDrillable) {
+function initLookupOption(field, parent, sharedLabels, isSelectable, isDrillable) {
 	const relationship = initRelationshipOption(field, parent);
-	const fieldOption = initFieldOption(field, parent);
+	const fieldOption = initFieldOption(field, parent, sharedLabels);
 	return {
 		...fieldOption,
 		drillValue: relationship.value,
@@ -281,16 +258,19 @@ function initAllFieldsOption(level) {
 }
 
 /**
- * @description Builds the option for a field
+ * @description Builds the option for a field; like Flow Builder, it's one line, unless other fields share its label,
+ * when its API name tells them apart
  * @param {Object} field The field
  * @param {Object} parent The drilled-into relationship's option, or null at the top
+ * @param {Set} sharedLabels The labels more than one of the level's fields has
  * @returns {Object} The option
  */
-function initFieldOption(field, parent) {
+function initFieldOption(field, parent, sharedLabels) {
 	const path = joinPath(parent, field.apiName, field.label);
 	return {
 		...path,
 		label: field.label,
+		description: sharedLabels.has(field.label) ? field.apiName : undefined,
 		icon: TYPE_ICONS[field.type] ?? "utility:text",
 		isSelectable: true
 	};
