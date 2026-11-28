@@ -30,6 +30,26 @@ private with sharing class InvocableSoqlTest {
 	}
 
 	@IsTest
+	private static void shouldMatchNullForABlankValue() {
+		// A real query, since only the database shows a null bind matches records with no value, like Get Records
+		DatabaseLayer.useRealSoql();
+		Account account = new Account(Name = 'Acme');
+		insert account;
+		Contact orphan = new Contact(LastName = 'Orphan');
+		insert new List<Contact>{ orphan, new Contact(LastName = 'Employee', AccountId = account.Id) };
+		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Contact', null);
+		query.conditions.add(InvocableSoqlTest.initCondition('AccountId', 'EQUALS', null));
+
+		Test.startTest();
+		InvocableSoql.Output output = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(query));
+		Test.stopTest();
+
+		Assert.areEqual(1, output?.records?.size(), 'Wrong # of records');
+		Assert.areEqual(orphan.Id, output?.record?.Id, 'Wrong record');
+		Assert.areEqual('SELECT Id, AccountId FROM Contact WHERE AccountId = null', output?.queryString, 'Wrong query');
+	}
+
+	@IsTest
 	private static void shouldReturnEmptyResults() {
 		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', null);
 

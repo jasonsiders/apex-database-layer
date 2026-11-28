@@ -61,6 +61,14 @@ function savedDefinition(events) {
 	return JSON.parse(saves.at(-1).detail.newValue);
 }
 
+// What choosing an object starts, like Get Records: all conditions, with one to fill in
+const NEW_QUERY = {
+	conditions: [{ field: null, operator: null }],
+	conditionLogic: "AND",
+	fields: [],
+	orderBy: []
+};
+
 function rows(element, name) {
 	return [...element.shadowRoot.querySelectorAll(`[data-name="${name}"]`)];
 }
@@ -137,7 +145,10 @@ describe("c-soql-query-editor", () => {
 		const picker = element.shadowRoot.querySelector('c-flow-resource-picker[data-name="objectApiName"]');
 		await fire(picker, { value: "Contact", valueDataType: "String" });
 
-		expect(savedDefinition(events)).toEqual({ conditions: [], fields: [], orderBy: [], objectApiName: "Contact" });
+		// Like Get Records, a new query filters by all conditions, starting with an empty one
+		expect(savedDefinition(events)).toEqual({ ...NEW_QUERY, objectApiName: "Contact" });
+		expect(element.shadowRoot.querySelector('lightning-combobox[data-name="conditionLogic"]').value).toBe("AND");
+		expect(rows(element, "condition")).toHaveLength(1);
 		const mappings = events.filter((event) => event.type === "configuration_editor_generic_type_mapping_changed");
 		expect(mappings.map((event) => event.detail.typeName)).toEqual([
 			"U__record",
@@ -162,7 +173,7 @@ describe("c-soql-query-editor", () => {
 		await fire(picker, { value: "Account", valueDataType: "String" });
 
 		expect(events).toContainEqual({ type: "configuration_editor_input_value_deleted", detail: { name: "text1" } });
-		expect(savedDefinition(events)).toEqual({ conditions: [], fields: [], orderBy: [], objectApiName: "Account" });
+		expect(savedDefinition(events)).toEqual({ ...NEW_QUERY, objectApiName: "Account" });
 	});
 
 	it("adds a condition, defaulting its operator to the field's first", async () => {
@@ -549,8 +560,16 @@ describe("c-soql-query-editor", () => {
 		const { element } = await render();
 		expect(element.validate()).toEqual([{ key: "objectApiName", errorString: "Enter a value." }]);
 
-		const withIncomplete = await render(withCondition({ field: "LastName", operator: "EQUALS" }));
+		const withIncomplete = await render(withCondition({ field: null, operator: null }));
 		expect(withIncomplete.element.validate()).toEqual([{ key: "condition-0", errorString: "Enter a value." }]);
+	});
+
+	it("takes a blank value as null, like Get Records, except for Is Null's True or False, and INCLUDES and EXCLUDES", async () => {
+		const blank = await render(withCondition({ field: "LastName", operator: "EQUALS" }));
+		expect(blank.element.validate()).toEqual([]);
+
+		const blankIncludes = await render(withCondition({ field: "Interests__c", operator: "INCLUDES" }));
+		expect(blankIncludes.element.validate()).toEqual([{ key: "condition-0", errorString: "Enter a value." }]);
 	});
 
 	it("saves sort fields and fields to store, without unfinished rows", async () => {
@@ -726,7 +745,7 @@ describe("c-soql-query-editor", () => {
 			fields: [],
 			conditions: [
 				{ field: "LastName", operator: "EQUALS", value: "x" },
-				{ field: "LastName", operator: "EQUALS" }
+				{ field: null, operator: null }
 			],
 			conditionLogic: "1 AND (2",
 			orderBy: [{ field: "LastName", direction: "ASCENDING", nullOrder: "NULLS_FIRST" }],

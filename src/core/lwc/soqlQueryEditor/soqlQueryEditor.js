@@ -96,6 +96,8 @@ const OPERATOR_LABELS = {
 // Operators that take a collection, and those that take INCLUDES or EXCLUDES picklist values
 const COLLECTION_OPERATORS = ["IN", "NOT_IN"];
 const MULTI_VALUE_OPERATORS = ["INCLUDES", "EXCLUDES"];
+// SOQL lists INCLUDES and EXCLUDES values in its text, and Is Null needs True or False; the rest take a blank as null
+const VALUE_REQUIRED_OPERATORS = [...MULTI_VALUE_OPERATORS, "IS_NULL"];
 // Combobox options for each kind's operators, built once
 const OPERATOR_OPTIONS = Object.fromEntries(
 	Object.entries(OPERATORS).map(([kind, operators]) => [
@@ -397,7 +399,12 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			this._isCustomLogic = false;
 			// Replaced, not merged, so the old object's logic and options go too
 			this._definition = parseDefinition();
-			this._updateDefinition({ objectApiName });
+			// Like Get Records, a new query filters by all conditions, starting with an empty one
+			this._updateDefinition({
+				objectApiName,
+				conditions: [{ field: null, operator: null }],
+				conditionLogic: "AND"
+			});
 			this._setGenericTypes(objectApiName);
 		}
 	}
@@ -747,7 +754,8 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	}
 
 	/**
-	 * @description Checks that a condition has a field, an operator, and a value Apex takes
+	 * @description Checks that a condition has a field, an operator, and a value Apex takes; like Get Records, a blank
+	 * value matches null, except where `VALUE_REQUIRED_OPERATORS` needs one
 	 * @param {Object} condition The condition
 	 * @param {Number} index The condition's position
 	 * @returns {Object} An error, or null
@@ -755,8 +763,9 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	_validateCondition(condition, index) {
 		const hasValue =
 			Boolean(condition.slot) || condition.value != null || condition.values || condition.dateLiteral;
-		const isComplete = condition.field && condition.operator && hasValue;
-		const errorString = isComplete ? this._validateValue(condition) : (condition.error ?? REQUIRED_ERROR);
+		const isValueOptional = !VALUE_REQUIRED_OPERATORS.includes(condition.operator);
+		const isComplete = condition.field && condition.operator && (hasValue || isValueOptional);
+		const errorString = condition.error ?? (isComplete ? this._validateValue(condition) : REQUIRED_ERROR);
 		return errorString ? { key: `condition-${index}`, errorString } : null;
 	}
 
