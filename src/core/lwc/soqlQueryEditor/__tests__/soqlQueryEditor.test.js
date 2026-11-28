@@ -16,14 +16,9 @@ jest.mock(
 	},
 	{ virtual: true }
 );
-jest.mock(
-	"@salesforce/apex/InvocableSoql.isSystemModeWithoutSharing",
-	() => {
-		const { createApexTestWireAdapter } = require("@salesforce/sfdx-lwc-jest");
-		return { default: createApexTestWireAdapter(jest.fn()) };
-	},
-	{ virtual: true }
-);
+jest.mock("@salesforce/apex/InvocableSoql.isSystemModeWithoutSharing", () => ({ default: jest.fn() }), {
+	virtual: true
+});
 jest.mock("@salesforce/apex/InvocableSoql.getFields", () => ({ default: jest.fn() }), { virtual: true });
 
 const OBJECTS = [
@@ -139,19 +134,13 @@ describe("c-soql-query-editor", () => {
 		expect(accordion.activeSectionName).toBe(sections[1].name);
 	});
 
-	it("explains stored fields in the first row's help, not a paragraph", async () => {
-		const { element } = await render({
-			objectApiName: "Contact",
-			conditions: [],
-			fields: ["Name", "Email"],
-			orderBy: []
-		});
+	it("explains stored fields in one help icon beside Add Field, shown even with no fields", async () => {
+		const { element } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy: [] });
 
 		const [fields] = element.shadowRoot.querySelectorAll("lightning-accordion-section");
-		const [first, second] = fields.querySelectorAll("c-soql-field-path");
 		expect(fields.querySelector("p")).toBeNull();
-		expect(second.helpText).toBeNull();
-		expect(first.helpText).toBe(
+		expect(fields.querySelectorAll("lightning-helptext")).toHaveLength(1);
+		expect(fields.querySelector("lightning-helptext").content).toBe(
 			"Records always include their ID and condition fields. To store a parent's field, open its lookup with the arrow."
 		);
 	});
@@ -183,13 +172,12 @@ describe("c-soql-query-editor", () => {
 	});
 
 	it.each([
-		[true, "System Mode Without Sharing"],
-		[false, "System Mode With Sharing"]
-	])("labels System Mode by whether the org's parameter ignores sharing (%s)", async (isWithoutSharing, label) => {
+		["ignores sharing", () => Promise.resolve(true), "System Mode Without Sharing"],
+		["applies sharing", () => Promise.resolve(false), "System Mode With Sharing"],
+		["can't be read", () => Promise.reject(new Error("No access")), "System Mode"]
+	])("labels System Mode by whether the org's parameter %s, read fresh each time", async (_, read, label) => {
+		isSystemModeWithoutSharing.mockImplementationOnce(read);
 		const { element } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy: [] });
-
-		isSystemModeWithoutSharing.emit(isWithoutSharing);
-		await flush();
 
 		const accessLevel = element.shadowRoot.querySelector('[data-name="accessLevel"]');
 		expect(accessLevel.options).toEqual([
@@ -210,11 +198,14 @@ describe("c-soql-query-editor", () => {
 		const { element } = await render(unsorted);
 		const { element: sortedElement } = await render(sorted);
 		const { element: blankElement } = await render({ ...unsorted, rowLimit: null, rowOffset: null });
+		const { element: zeroOffsetElement } = await render({ ...unsorted, rowOffset: 0 });
 
 		expect(hint(element).textContent).toBe("Without a sort, which records you get can change from run to run.");
 		expect(element.validate()).toEqual([]);
 		expect(hint(sortedElement)).toBeNull();
 		expect(hint(blankElement)).toBeNull();
+		// Skipping no records gets them all, so only the order is up to the database
+		expect(zeroOffsetElement.shadowRoot.querySelector('[data-hint="rowOffset"]')).toBeNull();
 	});
 
 	it("starts the query when an object is chosen, typing the outputs and record slots to it", async () => {

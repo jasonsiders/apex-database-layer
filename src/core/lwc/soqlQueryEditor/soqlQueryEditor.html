@@ -35,7 +35,6 @@
 								value={field.value}
 								stored-fields={field.storedFields}
 								label="Field"
-								help-text={field.helpText}
 								onchange={handleFieldChange}
 							></c-soql-field-path>
 						</div>
@@ -57,6 +56,7 @@
 					icon-name="utility:add"
 					onclick={handleAddField}
 				></lightning-button>
+				<lightning-helptext class="slds-var-m-left_x-small" content={fieldHelp}></lightning-helptext>
 			</lightning-accordion-section>
 			<lightning-accordion-section name="filter" label={sectionLabels.filter}>
 				<lightning-combobox

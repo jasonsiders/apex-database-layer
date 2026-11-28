@@ -32,11 +32,6 @@ export default class SoqlFieldPath extends LightningElement {
 	 * @type {Array}
 	 */
 	@api storedFields;
-	/**
-	 * @description Help shown beside the label
-	 * @type {String}
-	 */
-	@api helpText;
 
 	/**
 	 * @description Lists the options under a path, for the picker

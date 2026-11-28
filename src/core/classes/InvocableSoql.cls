@@ -116,10 +116,11 @@ public inherited sharing class InvocableSoql {
 	}
 
 	/**
-	 * @description Tells the action's editor whether SYSTEM_MODE ignores sharing, so it can label the access level
+	 * @description Tells the action's editor whether SYSTEM_MODE ignores sharing, so it can label the access level.
+	 * Not cacheable, so the label follows a change to the parameter without reloading Flow Builder
 	 * @return True when the org opts in through the `InvocableSoqlSystemModeWithoutSharing` parameter
 	 */
-	@AuraEnabled(cacheable=true)
+	@AuraEnabled
 	public static Boolean isSystemModeWithoutSharing() {
 		String parameter = DatabaseLayer.Utils?.getParameter(InvocableSoql.WITHOUT_SHARING_PARAMETER);
 		return parameter == 'true';

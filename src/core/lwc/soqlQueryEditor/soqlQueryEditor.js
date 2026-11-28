@@ -22,19 +22,27 @@ import {
 /** @description Help for the Access Level input, matching its description in Apex */
 const ACCESS_LEVEL_HELP =
 	"USER_MODE (default) enforces the running user's object permissions, field-level security, and sharing rules. SYSTEM_MODE ignores object permissions and field-level security; the InvocableSoqlSystemModeWithoutSharing parameter decides whether it ignores sharing rules too.";
-// Help for each field to store
+// Help for the fields to store, beside Add Field so it shows before any are added
 const FIELD_HELP =
 	"Records always include their ID and condition fields. To store a parent's field, open its lookup with the arrow.";
 // Shown under Limit or Offset when no field sorts the records
 const UNSORTED_HINT = "Without a sort, which records you get can change from run to run.";
+// System Mode's label by whether the InvocableSoqlSystemModeWithoutSharing parameter makes it ignore sharing
+const SYSTEM_MODE_LABELS = new Map([
+	[true, "System Mode Without Sharing"],
+	[false, "System Mode With Sharing"]
+]);
 /**
- * @description Labels the access levels; System Mode says whether it applies sharing, from the org's parameter
- * @param {Boolean} isWithoutSharing Whether InvocableSoqlSystemModeWithoutSharing makes SYSTEM_MODE ignore sharing
+ * @description Labels the access levels; System Mode says whether it applies sharing, once that's known
+ * @param {Boolean} isWithoutSharing Whether SYSTEM_MODE ignores sharing, or null while unknown
  * @returns {Array} The combobox options
  */
 const initAccessLevels = (isWithoutSharing) => {
-	const label = isWithoutSharing ? "System Mode Without Sharing" : "System Mode With Sharing";
-	return ACCESS_LEVELS.map((level) => (level.value === "SYSTEM_MODE" ? { ...level, label } : level));
+	const systemModeLabel = SYSTEM_MODE_LABELS.get(isWithoutSharing);
+	return ACCESS_LEVELS.map((level) => {
+		const label = level.value === "SYSTEM_MODE" ? (systemModeLabel ?? level.label) : level.label;
+		return { ...level, label };
+	});
 };
 const CUSTOM = "CUSTOM";
 // Condition Requirements for a query without a WHERE clause
@@ -144,8 +152,9 @@ const USAGES = [
  */
 export default class SoqlQueryEditor extends FlowPropertyEditor {
 	accessLevelHelp = ACCESS_LEVEL_HELP;
-	accessLevels = initAccessLevels(false);
+	accessLevels = ACCESS_LEVELS;
 	directions = DIRECTIONS;
+	fieldHelp = FIELD_HELP;
 	nullOrders = NULL_ORDERS;
 	rowLimitRange = ROW_LIMIT_RANGE;
 	rowOffsetRange = ROW_OFFSET_RANGE;
@@ -159,6 +168,13 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	_objects = [];
 	// The JSON this editor last saved, so Flow Builder echoing it back doesn't reset rows still being filled in
 	_savedJson;
+
+	/**
+	 * @description Labels System Mode by the org's sharing parameter
+	 */
+	connectedCallback() {
+		this._labelSystemMode();
+	}
 
 	// **** GETTERS **** //
 	get accessLevel() {
@@ -194,7 +210,8 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		const isUnsorted = !this._hasSortField();
 		return {
 			rowLimit: isUnsorted && this.rowLimit != null ? UNSORTED_HINT : null,
-			rowOffset: isUnsorted && this.rowOffset != null ? UNSORTED_HINT : null
+			// An offset of 0 skips nothing, so it gets every record
+			rowOffset: isUnsorted && this.rowOffset > 0 ? UNSORTED_HINT : null
 		};
 	}
 
@@ -203,9 +220,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			key: `${index}:${field}`,
 			index,
 			value: field,
-			storedFields: this._findOtherFields(index),
-			// Once, on the first row, rather than repeated down the list
-			helpText: index === 0 ? FIELD_HELP : null
+			storedFields: this._findOtherFields(index)
 		}));
 	}
 
@@ -315,15 +330,6 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			icon: "utility:record"
 		}));
 		this._objects = options.sort(compareLabels);
-	}
-
-	/**
-	 * @description Learns whether SYSTEM_MODE ignores sharing in this org, to label it
-	 * @param {Object} response The wire's `{ data, error }`
-	 */
-	@wire(isSystemModeWithoutSharing)
-	wiredSharing(response) {
-		this.accessLevels = initAccessLevels(response?.data === true);
 	}
 
 	// **** HANDLERS **** //
@@ -576,6 +582,20 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 */
 	_hasSortField() {
 		return this._definition.orderBy.some((sortOrder) => sortOrder.field);
+	}
+
+	/**
+	 * @description Reads whether SYSTEM_MODE ignores sharing, fresh each time the editor opens, since an admin can
+	 * change the parameter while Flow Builder is open; until it's known, or if it can't be read, it's "System Mode"
+	 */
+	async _labelSystemMode() {
+		try {
+			const isWithoutSharing = await isSystemModeWithoutSharing();
+			this.accessLevels = initAccessLevels(isWithoutSharing);
+		} catch (error) {
+			// Guessing would mislabel SYSTEM_MODE, so the label stays plain
+			this.accessLevels = initAccessLevels(null);
+		}
 	}
 
 	/**
