@@ -145,7 +145,10 @@ function isRelationship(field) {
  */
 function initSections(level, filter, storedFields) {
 	const stored = new Set(storedFields);
-	const isStored = (name) => stored.has(joinPath(level.option, name).value);
+	const isStored = (name) => {
+		const path = joinPath(level.option, name);
+		return stored.has(path.value);
+	};
 	// A level whose fields are all stored already offers only its parents' fields, through its lookups
 	const isCovered = isStored(ALL_FIELDS);
 	const isUsable = (field) =>
