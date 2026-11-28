@@ -23,7 +23,13 @@
 		>
 			<lightning-accordion-section name="fields" label={sectionLabels.fields}>
 				<!-- Like Get Records, records always include their ID, so it's a fixed first row -->
-				<lightning-input data-name="idField" label="Field" value="Id" disabled></lightning-input>
+				<lightning-input
+					class="editor-input slds-show"
+					data-name="idField"
+					label="Field"
+					value="Id"
+					disabled
+				></lightning-input>
 				<template for:each={fields} for:item="field">
 					<div
 						key={field.key}
@@ -273,7 +279,7 @@
 					data-name="rowOffset"
 					type="number"
 					label="Offset"
-					field-level-help="How many records each interview skips."
+					field-level-help="Skips this many records before getting the rest, ex: 10 starts at the 11th record. Sort the records and set a Limit to get them in pages, ex: Offset 10 and Limit 10 gets records 11-20. Up to 2,000."
 					min={rowOffsetRange.min}
 					max={rowOffsetRange.max}
 					value={rowOffset}
