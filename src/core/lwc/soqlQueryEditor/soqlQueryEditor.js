@@ -825,8 +825,11 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		const paths = conditions.map((condition) => condition.field).filter(Boolean);
 		const requests = paths.map((path) => resolveField(objectApiName, path));
 		const fields = await Promise.all(requests);
-		const entries = paths.map((path, index) => [path, fields[index]]);
-		this._fields = { ...this._fields, ...Object.fromEntries(entries) };
+		// Fields of an object the admin has since switched away from would overwrite the new object's fields
+		if (objectApiName === this._definition.objectApiName) {
+			const entries = paths.map((path, index) => [path, fields[index]]);
+			this._fields = { ...this._fields, ...Object.fromEntries(entries) };
+		}
 	}
 
 	/**

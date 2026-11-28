@@ -144,6 +144,37 @@ describe("c-soql-query-editor", () => {
 		expect(fields.querySelector("p")).toBeNull();
 	});
 
+	it("keeps a newly picked field's type when the old object's fields load late", async () => {
+		let finishLoading;
+		getFields.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finishLoading = resolve;
+				})
+		);
+		const condition = { field: "Code__c", operator: "EQUALS", value: "A" };
+		const { element } = await render({
+			objectApiName: "Widget__c",
+			conditions: [condition],
+			fields: [],
+			orderBy: []
+		});
+		const objectPicker = element.shadowRoot.querySelector('c-flow-resource-picker[data-name="objectApiName"]');
+		await fire(objectPicker, { value: "Account", valueDataType: "String" });
+		const dateField = { apiName: "Code__c", label: "Code", type: "DATE", isFilterable: true, picklistValues: [] };
+		await fire(rows(element, "condition")[0].querySelector("c-soql-field-path"), {
+			value: "Code__c",
+			field: dateField
+		});
+
+		finishLoading([{ ...dateField, type: "STRING" }]);
+		await flush();
+
+		// Date operators, not the old object's text ones
+		const operator = rows(element, "condition")[0].querySelector('[data-role="operator"]');
+		expect(operator.options.map((option) => option.value)).toContain("GREATER_THAN");
+	});
+
 	it("shows a saved Id only in the fixed Id row", async () => {
 		const { element } = await render({
 			objectApiName: "Contact",
