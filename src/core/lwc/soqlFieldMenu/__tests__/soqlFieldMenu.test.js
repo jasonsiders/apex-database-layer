@@ -33,12 +33,23 @@ describe("getFieldOptions", () => {
 	});
 
 	it("offers only relationships on a level whose fields are all stored", async () => {
-		const covered = await getFieldOptions("Contact", "", null, [""]);
-		const parent = await getFieldOptions("Contact", "Account", null, [""]);
+		const covered = await getFieldOptions("Contact", "", null, ["*"]);
+		const parent = await getFieldOptions("Contact", "Account", null, ["*"]);
 
 		expect(values(covered.sections)).toEqual(["AccountId"]);
 		expect(covered.sections[1].items[0]).toMatchObject({ isDrillable: true, isSelectable: false });
 		expect(values(parent.sections)).toContain("Account.*");
+	});
+
+	it("offers no field another row stores, while still drilling through a stored lookup", async () => {
+		const storedFields = ["LastName", "AccountId", "Account.Name"];
+		const top = await getFieldOptions("Contact", "", null, storedFields);
+		const account = await getFieldOptions("Contact", "Account", null, storedFields);
+
+		expect(values(top.sections)).not.toContain("LastName");
+		expect(top.sections[1].items[0]).toMatchObject({ value: "AccountId", isDrillable: true, isSelectable: false });
+		expect(values(account.sections)).not.toContain("Account.Name");
+		expect(values(account.sections)).toContain("Account.OwnerId");
 	});
 
 	it("offers each lookup once, by its label, to select its ID or drill into its object", async () => {

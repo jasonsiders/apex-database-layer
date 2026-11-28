@@ -595,8 +595,12 @@ describe("c-soql-query-editor", () => {
 		await addField();
 		await fire(fieldPaths().at(-1), { value: "Account.*", field: null });
 		expect(savedDefinition(events).fields).toEqual(["Account.Owner.Name", "*", "Account.*"]);
-		// Each picker hides the fields other rows' All Fields already store, keeping its own value pickable:
-		expect(fieldPaths().map((fieldPath) => fieldPath.coveredPaths)).toEqual([["", "Account"], ["Account"], [""]]);
+		// Each picker hides the fields other rows already store, keeping its own value pickable:
+		expect(fieldPaths().map((fieldPath) => fieldPath.storedFields)).toEqual([
+			["*", "Account.*"],
+			["Account.Owner.Name", "Account.*"],
+			["Account.Owner.Name", "*"]
+		]);
 	});
 
 	it("saves the query options and access level", async () => {

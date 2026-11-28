@@ -169,7 +169,7 @@ describe("c-soql-field-path", () => {
 	});
 
 	it("hides the fields of levels other rows store in full", async () => {
-		const { element } = await render({ coveredPaths: [""] });
+		const { element } = await render({ storedFields: ["*"] });
 		await open(element);
 
 		expect(optionLabels(element)).toEqual(["Account ID"]);

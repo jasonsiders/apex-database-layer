@@ -12,7 +12,6 @@ import {
 	hasMixedOperators,
 	isWellFormed,
 	parseDefinition,
-	toCoveredPaths,
 	toKind,
 	toSlotNames,
 	toValueField,
@@ -164,7 +163,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			key: `${index}:${field}`,
 			index,
 			value: field,
-			coveredPaths: this._findCoveredPaths(index)
+			storedFields: this._findOtherFields(index)
 		}));
 	}
 
@@ -514,13 +513,12 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	}
 
 	/**
-	 * @description Lists the paths other rows store all the fields of, so a row's picker offers only their parents
+	 * @description Lists the fields other rows store, so a row's picker doesn't offer them again
 	 * @param {Number} index The row
-	 * @returns {Array} The paths, ex: `["", "Account"]` for `*` and `Account.*`
+	 * @returns {Array} The other rows' fields, with null for rows not yet picked
 	 */
-	_findCoveredPaths(index) {
-		const otherFields = this._definition.fields.filter((_, position) => position !== index);
-		return toCoveredPaths(otherFields);
+	_findOtherFields(index) {
+		return this._definition.fields.filter((_, position) => position !== index);
 	}
 
 	/**

@@ -61,15 +61,14 @@ export async function resolveField(objectApiName, path) {
  * @param {String} objectApiName The object the path starts from
  * @param {String} parentPath The relationships drilled into, ex: `Account.Owner`; blank for the object's own fields
  * @param {String} filter `filterable` or `sortable` to offer only fields that can filter or sort; blank for any
- * @param {Array} coveredPaths Paths whose fields are all stored already, ex: `["Account"]`, which offer only
- * relationships
+ * @param {Array} storedFields Fields other rows store, ex: `["Name", "Account.*"]`, which aren't offered again; a
+ * level All Fields stores offers only relationships
  * @returns {Promise<Object>} `{ parent, sections }`, or no options if the path isn't a chain of relationships
  */
-export async function getFieldOptions(objectApiName, parentPath, filter, coveredPaths = []) {
+export async function getFieldOptions(objectApiName, parentPath, filter, storedFields = []) {
 	const segments = parentPath ? parentPath.split(".") : [];
 	const level = await resolveLevel(objectApiName, segments);
-	const isCovered = coveredPaths.includes(parentPath);
-	return level ? { parent: level.option, sections: initSections(level, filter, isCovered) } : NO_OPTIONS;
+	return level ? { parent: level.option, sections: initSections(level, filter, storedFields) } : NO_OPTIONS;
 }
 
 /**
@@ -144,10 +143,15 @@ function isRelationship(field) {
  * @param {Boolean} isCovered Whether the level's fields are all stored already
  * @returns {Array} An All Fields section, then "Relationship Fields" and "Record Fields"
  */
-function initSections(level, filter, isCovered) {
+function initSections(level, filter, storedFields) {
+	const parentPath = level.option?.value ?? "";
 	// A level whose fields are all stored already offers only its parents' fields, through its lookups
+	const isCovered = storedFields.some((stored) => getAllFieldsPath(stored) === parentPath);
+	const isStored = (field) => storedFields.includes(joinPath(level.option, field.apiName, field.label).value);
 	const isUsable = (field) =>
-		!isCovered && (!filter || (filter === "filterable" ? field.isFilterable : field.isSortable));
+		!isCovered &&
+		!isStored(field) &&
+		(!filter || (filter === "filterable" ? field.isFilterable : field.isSortable));
 	const canDrill = level.depth < MAX_RELATIONSHIPS;
 	const usable = level.fields.filter(isUsable);
 	const lookupOptions = level.fields
