@@ -399,12 +399,9 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			this._isCustomLogic = false;
 			// Replaced, not merged, so the old object's logic and options go too
 			this._definition = parseDefinition();
+			this._updateDefinition({ objectApiName });
 			// Like Get Records, a new query filters by all conditions, starting with an empty one
-			this._updateDefinition({
-				objectApiName,
-				conditions: [{ field: null, operator: null }],
-				conditionLogic: "AND"
-			});
+			this._filterBy("AND");
 			this._setGenericTypes(objectApiName);
 		}
 	}

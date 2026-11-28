@@ -68,7 +68,9 @@ describe("getFieldOptions", () => {
 		]);
 		// One line per field, like Flow Builder, which doesn't list API names
 		const fieldItems = [...sections, ...account.sections].flatMap((section) => section.items);
-		const fieldDescriptions = fieldItems.filter((item) => !item.value.endsWith("*")).map((item) => item.description);
+		const fieldDescriptions = fieldItems
+			.filter((item) => !item.value.endsWith("*"))
+			.map((item) => item.description);
 		expect(fieldDescriptions.filter(Boolean)).toEqual([]);
 		expect(account.parent).toEqual({ value: "Account", pathLabel: "Account ID", trailLabels: ["Account ID"] });
 		expect(values(account.sections)).toContain("Account.OwnerId");

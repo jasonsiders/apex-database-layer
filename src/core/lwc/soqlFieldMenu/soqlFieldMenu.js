@@ -81,6 +81,15 @@ export function getAllFieldsPath(field) {
 }
 
 /**
+ * @description The paths whose fields All Fields selections store, ex: `["", "Account"]` for `*` and `Account.*`
+ * @param {Array} fields The stored fields, with null for rows not yet picked
+ * @returns {Array} The paths
+ */
+export function toCoveredPaths(fields) {
+	return fields.map(getAllFieldsPath).filter((path) => path != null);
+}
+
+/**
  * @description Follows relationships from an object, stopping where SOQL does
  * @param {String} objectApiName The object to start from
  * @param {Array} segments Relationship names, ex: `["Account", "Owner"]`
@@ -140,14 +149,16 @@ function isRelationship(field) {
  * fields, each by label
  * @param {Object} level The level from `resolveLevel`
  * @param {String} filter `filterable` or `sortable` to offer only fields that can filter or sort; blank for any
- * @param {Boolean} isCovered Whether the level's fields are all stored already
+ * @param {Array} storedFields Fields other rows store, which aren't offered again
  * @returns {Array} An All Fields section, then "Relationship Fields" and "Record Fields"
  */
 function initSections(level, filter, storedFields) {
-	const parentPath = level.option?.value ?? "";
+	const parentPath = level.option?.value;
+	const coveredPaths = toCoveredPaths(storedFields);
 	// A level whose fields are all stored already offers only its parents' fields, through its lookups
-	const isCovered = storedFields.some((stored) => getAllFieldsPath(stored) === parentPath);
-	const isStored = (field) => storedFields.includes(joinPath(level.option, field.apiName, field.label).value);
+	const isCovered = coveredPaths.includes(parentPath ?? "");
+	const stored = new Set(storedFields);
+	const isStored = (field) => stored.has(parentPath ? `${parentPath}.${field.apiName}` : field.apiName);
 	const isUsable = (field) =>
 		!isCovered &&
 		!isStored(field) &&
