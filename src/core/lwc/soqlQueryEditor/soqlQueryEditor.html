@@ -187,11 +187,13 @@
 										onchange={handleSortChange}
 									></c-soql-field-path>
 									<lightning-input
-										class="blank-order-checkbox"
+										class="blank-order-toggle"
 										data-index={sortOrder.index}
 										data-property="nullOrder"
-										type="checkbox"
+										type="toggle"
 										label="Blank values first"
+										message-toggle-active=""
+										message-toggle-inactive=""
 										checked={sortOrder.isBlankFirst}
 										onchange={handleBlankOrderChange}
 									></lightning-input>

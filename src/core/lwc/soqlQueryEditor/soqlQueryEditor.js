@@ -527,8 +527,8 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	}
 
 	/**
-	 * @description Saves whether a sort field puts blank values first; unchecked is NULLS LAST, the query's default
-	 * @param {CustomEvent} event Change on a sort field's Blank values first checkbox
+	 * @description Saves whether a sort field puts blank values first; off is NULLS LAST, the query's default
+	 * @param {CustomEvent} event Change on a sort field's Blank values first toggle
 	 */
 	handleBlankOrderChange(event) {
 		const nullOrder = event.detail.checked ? "NULLS_FIRST" : "NULLS_LAST";

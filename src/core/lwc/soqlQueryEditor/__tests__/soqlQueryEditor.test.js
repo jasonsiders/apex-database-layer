@@ -227,13 +227,13 @@ describe("c-soql-query-editor", () => {
 		expect(warning()).not.toBeNull();
 	});
 
-	it("adds more sort fields once sorted, each ascending or descending, with blank values first by checkbox", async () => {
+	it("adds more sort fields once sorted, each ascending or descending, with blank values first by toggle", async () => {
 		const orderBy = [{ field: "LastName", direction: "ASCENDING", nullOrder: "NULLS_FIRST" }];
 		const { element, events } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy });
 		const blanksFirst = (row) => row.querySelector('lightning-input[data-property="nullOrder"]');
 
 		const [first] = rows(element, "sortOrder");
-		expect(blanksFirst(first).type).toBe("checkbox");
+		expect(blanksFirst(first).type).toBe("toggle");
 		expect(blanksFirst(first).label).toBe("Blank values first");
 		expect(blanksFirst(first).checked).toBe(true);
 		// The first row's Not Sorted removes the sort, so only later rows have a remove button
