@@ -25,8 +25,8 @@ const ACCESS_LEVEL_HELP =
 // Help for the fields to store, beside Add Field so it shows before any are added
 const FIELD_HELP =
 	"Records always include their ID and condition fields. To store a parent's field, open its lookup with the arrow.";
-// Shown under Limit or Offset when no field sorts the records
-const UNSORTED_HINT = "Without a sort, which records you get can change from run to run.";
+// Shown beside Not Sorted, like Get Records' warning there
+const UNSORTED_WARNING = "Without a sort, which records you get can change from run to run.";
 // System Mode's label by whether the InvocableSoqlSystemModeWithoutSharing parameter makes it ignore sharing
 const SYSTEM_MODE_LABELS = new Map([
 	[true, "System Mode Without Sharing"],
@@ -70,6 +70,11 @@ const DIRECTIONS = [
 	{ label: "Ascending", value: "ASCENDING" },
 	{ label: "Descending", value: "DESCENDING" }
 ];
+// Like Get Records, the first Sort Order also offers Not Sorted, which removes the sort
+const NOT_SORTED = "NOT_SORTED";
+const FIRST_DIRECTIONS = [{ label: "Not Sorted", value: NOT_SORTED }, ...DIRECTIONS];
+// The row an unsorted query shows, so Sort Order reads Not Sorted
+const UNSORTED_ROW = { field: null, direction: NOT_SORTED };
 // Flow types for each field type; the rest are text
 const FLOW_TYPES = {
 	BOOLEAN: "Boolean",
@@ -93,10 +98,6 @@ const LOGIC_OPTIONS = [
 	{ label: "All Conditions Are Met (AND)", value: "AND" },
 	{ label: "Any Condition Is Met (OR)", value: "OR" },
 	{ label: "Custom Condition Logic Is Met", value: CUSTOM }
-];
-const NULL_ORDERS = [
-	{ label: "Nulls First", value: "NULLS_FIRST" },
-	{ label: "Nulls Last", value: "NULLS_LAST" }
 ];
 // Wording follows Flow Builder's Get Records
 const OPERATOR_LABELS = {
@@ -158,7 +159,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	accessLevels = ACCESS_LEVELS;
 	directions = DIRECTIONS;
 	fieldHelp = FIELD_HELP;
-	nullOrders = NULL_ORDERS;
+	unsortedWarning = UNSORTED_WARNING;
 	rowLimitRange = ROW_LIMIT_RANGE;
 	rowOffsetRange = ROW_OFFSET_RANGE;
 	usages = USAGES;
@@ -204,20 +205,6 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		return this.isCustomLogic || this._definition.conditions.length > 1;
 	}
 
-	/**
-	 * @description Warnings that don't block saving, by input, like `errors`: Limit and Offset get any records without
-	 * a sort
-	 * @returns {Object} `{ rowLimit, rowOffset }`, each a hint or null
-	 */
-	get hints() {
-		const isUnsorted = !this._hasSortField();
-		return {
-			rowLimit: isUnsorted && this.rowLimit != null ? UNSORTED_HINT : null,
-			// An offset of 0 skips nothing, so it gets every record
-			rowOffset: isUnsorted && this.rowOffset > 0 ? UNSORTED_HINT : null
-		};
-	}
-
 	get fields() {
 		return this._definition.fields.map((field, index) => ({
 			key: `${index}:${field}`,
@@ -256,14 +243,13 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		return this._objects;
 	}
 
+	get isSorted() {
+		return this._definition.orderBy.length > 0;
+	}
+
 	get orderBy() {
-		return this._definition.orderBy.map((sortOrder, index) => ({
-			...sortOrder,
-			key: `${index}:${sortOrder.field}`,
-			index,
-			direction: sortOrder.direction ?? "ASCENDING",
-			nullOrder: sortOrder.nullOrder ?? "NULLS_LAST"
-		}));
+		const sortOrders = this.isSorted ? this._definition.orderBy : [UNSORTED_ROW];
+		return sortOrders.map((sortOrder, index) => this._initSortOrder(sortOrder, index));
 	}
 
 	get rowLimit() {
@@ -526,14 +512,27 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	}
 
 	/**
-	 * @description Saves a sort field's field, direction, or null order, named by the input's `data-property`
+	 * @description Saves a sort field's field or direction, named by the input's `data-property`; Not Sorted removes
+	 * the sort
 	 * @param {CustomEvent} event Change on a sort field's input
 	 */
 	handleSortChange(event) {
 		const { index, property } = event.target.dataset;
-		const orderBy = [...this._definition.orderBy];
-		orderBy[Number(index)] = { ...orderBy[Number(index)], [property]: event.detail.value };
-		this._updateDefinition({ orderBy });
+		const { value } = event.detail;
+		if (value === NOT_SORTED) {
+			this._updateDefinition({ orderBy: [] });
+		} else {
+			this._updateSortOrder(Number(index), { [property]: value });
+		}
+	}
+
+	/**
+	 * @description Saves whether a sort field puts blank values first; unchecked is NULLS LAST, the query's default
+	 * @param {CustomEvent} event Change on a sort field's Blank values first checkbox
+	 */
+	handleBlankOrderChange(event) {
+		const nullOrder = event.detail.checked ? "NULLS_FIRST" : "NULLS_LAST";
+		this._updateSortOrder(Number(event.target.dataset.index), { nullOrder });
 	}
 
 	/**
@@ -577,6 +576,38 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 */
 	_findOtherFields(index) {
 		return this._definition.fields.filter((_, position) => position !== index);
+	}
+
+	/**
+	 * @description Builds a sort row for the template; only the first offers Not Sorted, so only later rows remove
+	 * @param {Object} sortOrder The sort field, or the unsorted row
+	 * @param {Number} index The row
+	 * @returns {Object} The row
+	 */
+	_initSortOrder(sortOrder, index) {
+		const direction = sortOrder.direction ?? "ASCENDING";
+		return {
+			...sortOrder,
+			key: `${index}:${sortOrder.field}`,
+			index,
+			direction,
+			directionOptions: index === 0 ? FIRST_DIRECTIONS : DIRECTIONS,
+			isSorted: direction !== NOT_SORTED,
+			isRemovable: index > 0,
+			isBlankFirst: sortOrder.nullOrder === "NULLS_FIRST",
+			errorMessage: this._errors[`sortOrder-${index}`]
+		};
+	}
+
+	/**
+	 * @description Merges changes into a sort field, creating the first when the query was unsorted, then saves
+	 * @param {Number} index The row
+	 * @param {Object} changes The properties to change, ex: `{ direction: "DESCENDING" }`
+	 */
+	_updateSortOrder(index, changes) {
+		const orderBy = [...this._definition.orderBy];
+		orderBy[index] = { ...orderBy[index], ...changes };
+		this._updateDefinition({ orderBy });
 	}
 
 	/**
@@ -711,9 +742,20 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		);
 		const logicError = this._validateLogic();
 		const usageError = this._validateUsage();
+		const sortErrors = this._definition.orderBy.map((sortOrder, index) =>
+			this._validateSortOrder(sortOrder, index)
+		);
 		const limitError = validateRange("rowLimit", this.rowLimit, ROW_LIMIT_RANGE);
 		const offsetError = validateRange("rowOffset", this.rowOffset, ROW_OFFSET_RANGE);
-		const checks = [objectError, ...conditionErrors, logicError, limitError, offsetError, usageError];
+		const checks = [
+			objectError,
+			...conditionErrors,
+			logicError,
+			...sortErrors,
+			limitError,
+			offsetError,
+			usageError
+		];
 		return this._setErrors(checks);
 	}
 
@@ -871,6 +913,16 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		return isValid
 			? null
 			: { key: "conditionLogic", errorString: "Enter valid condition logic, ex: 1 AND (2 OR 3)." };
+	}
+
+	/**
+	 * @description Checks that a sort has its field, like Get Records
+	 * @param {Object} sortOrder The sort field
+	 * @param {Number} index The row
+	 * @returns {Object} An error, or null
+	 */
+	_validateSortOrder(sortOrder, index) {
+		return sortOrder.field ? null : { key: `sortOrder-${index}`, errorString: REQUIRED_ERROR };
 	}
 
 	/**

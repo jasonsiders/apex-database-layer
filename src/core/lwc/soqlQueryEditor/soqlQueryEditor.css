@@ -31,12 +31,24 @@
 	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 3fr);
 }
 
-/* Sort By, Sort Order, Blank Values */
+/* Get Records' order: Sort Order, then Sort By, then the Blank values first checkbox */
 .sort-columns {
-	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 2fr);
+	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+}
+
+/* Not Sorted's warning fills the Sort By and checkbox columns */
+.unsorted-warning {
+	grid-column: 2 / -1;
+}
+
+/* Keeps the first sort row, which has no remove button, as wide as the rest */
+.editor-row-remove-spacer {
+	flex-shrink: 0;
+	width: var(--slds-g-sizing-9, 2rem);
 }
 
 /* Prefix and remove button sit level with the inputs, below their 1.75rem labels */
+.editor-row-aside,
 .editor-row-prefix,
 .editor-row-remove {
 	padding-top: 1.75rem;

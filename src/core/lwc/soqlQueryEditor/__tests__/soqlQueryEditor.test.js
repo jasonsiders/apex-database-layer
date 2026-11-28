@@ -187,25 +187,68 @@ describe("c-soql-query-editor", () => {
 		expect(accessLevel.fieldLevelHelp).not.toContain("unless");
 	});
 
-	it.each([
-		["rowLimit", { rowLimit: 10 }],
-		["rowOffset", { rowOffset: 5 }]
-	])("warns that %s without a sort gets any records, without blocking", async (name, range) => {
-		const unsorted = { objectApiName: "Contact", conditions: [], fields: [], orderBy: [], ...range };
-		const sorted = { ...unsorted, orderBy: [{ field: "LastName", direction: "ASC" }] };
-		const hint = (element) => element.shadowRoot.querySelector(`[data-hint="${name}"]`);
+	it("starts Not Sorted with a warning, then asks for a Sort By field, like Get Records", async () => {
+		const { element, events } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy: [] });
+		const sortRows = () => rows(element, "sortOrder");
+		const direction = (row) => row.querySelector('[data-property="direction"]');
+		const warning = () => element.shadowRoot.querySelector('[data-name="unsortedWarning"]');
+		const addSort = () => element.shadowRoot.querySelector('lightning-button[data-name="addSort"]');
 
-		const { element } = await render(unsorted);
-		const { element: sortedElement } = await render(sorted);
-		const { element: blankElement } = await render({ ...unsorted, rowLimit: null, rowOffset: null });
-		const { element: zeroOffsetElement } = await render({ ...unsorted, rowOffset: 0 });
-
-		expect(hint(element).textContent).toBe("Without a sort, which records you get can change from run to run.");
+		expect(sortRows()).toHaveLength(1);
+		expect(direction(sortRows()[0]).value).toBe("NOT_SORTED");
+		expect(direction(sortRows()[0]).options.map((option) => option.label)).toEqual([
+			"Not Sorted",
+			"Ascending",
+			"Descending"
+		]);
+		expect(sortRows()[0].querySelector("c-soql-field-path")).toBeNull();
+		expect(warning().textContent).toContain("Without a sort, which records you get can change from run to run.");
+		expect(addSort()).toBeNull();
 		expect(element.validate()).toEqual([]);
-		expect(hint(sortedElement)).toBeNull();
-		expect(hint(blankElement)).toBeNull();
-		// Skipping no records gets them all, so only the order is up to the database
-		expect(zeroOffsetElement.shadowRoot.querySelector('[data-hint="rowOffset"]')).toBeNull();
+
+		await fire(direction(sortRows()[0]), { value: "DESCENDING" });
+		const sortBy = sortRows()[0].querySelector("c-soql-field-path");
+		expect(sortBy.label).toBe("Sort By");
+		expect(warning()).toBeNull();
+		expect(addSort()).not.toBeNull();
+		// Like Get Records, a sort needs its field
+		expect(element.validate().map((error) => error.key)).toEqual(["sortOrder-0"]);
+		await flush();
+		expect(sortRows()[0].querySelector("c-soql-field-path").errorMessage).toBe("Enter a value.");
+
+		await fire(sortBy, { value: "LastName" });
+		expect(savedDefinition(events).orderBy).toEqual([{ field: "LastName", direction: "DESCENDING" }]);
+		expect(element.validate()).toEqual([]);
+
+		await fire(direction(sortRows()[0]), { value: "NOT_SORTED" });
+		expect(savedDefinition(events).orderBy).toEqual([]);
+		expect(warning()).not.toBeNull();
+	});
+
+	it("adds more sort fields once sorted, each ascending or descending, with blank values first by checkbox", async () => {
+		const orderBy = [{ field: "LastName", direction: "ASCENDING", nullOrder: "NULLS_FIRST" }];
+		const { element, events } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy });
+		const blanksFirst = (row) => row.querySelector('lightning-input[data-property="nullOrder"]');
+
+		const [first] = rows(element, "sortOrder");
+		expect(blanksFirst(first).type).toBe("checkbox");
+		expect(blanksFirst(first).label).toBe("Blank values first");
+		expect(blanksFirst(first).checked).toBe(true);
+		// The first row's Not Sorted removes the sort, so only later rows have a remove button
+		expect(first.querySelector(".editor-row-remove")).toBeNull();
+
+		element.shadowRoot.querySelector('lightning-button[data-name="addSort"]').click();
+		await flush();
+		const second = rows(element, "sortOrder")[1];
+		const secondDirection = second.querySelector('[data-property="direction"]');
+		expect(secondDirection.value).toBe("ASCENDING");
+		expect(secondDirection.options.map((option) => option.value)).toEqual(["ASCENDING", "DESCENDING"]);
+		expect(second.querySelector(".editor-row-remove")).not.toBeNull();
+
+		await fire(blanksFirst(first), { checked: false });
+		expect(savedDefinition(events).orderBy).toEqual([
+			{ field: "LastName", direction: "ASCENDING", nullOrder: "NULLS_LAST" }
+		]);
 	});
 
 	it("starts the query when an object is chosen, typing the outputs and record slots to it", async () => {
@@ -674,14 +717,13 @@ describe("c-soql-query-editor", () => {
 			withCondition({ field: "LastName", operator: "IS_NULL", value: "true" })
 		);
 
-		element.shadowRoot.querySelector('lightning-button[data-name="addSort"]').click();
+		await fire(rows(element, "sortOrder")[0].querySelector('[data-property="direction"]'), { value: "DESCENDING" });
 		element.shadowRoot.querySelector('lightning-button[data-name="addField"]').click();
 		await flush();
 		expect(savedDefinition(events)).toMatchObject({ fields: [], orderBy: [] });
 
 		const sortRow = rows(element, "sortOrder")[0];
 		await fire(sortRow.querySelector("c-soql-field-path"), { value: "Account.Name" });
-		await fire(sortRow.querySelector('[data-property="direction"]'), { value: "DESCENDING" });
 		await fire(rows(element, "field")[0].querySelector("c-soql-field-path"), { value: "Account.Owner.Name" });
 
 		expect(savedDefinition(events)).toMatchObject({
@@ -689,7 +731,7 @@ describe("c-soql-query-editor", () => {
 			orderBy: [{ field: "Account.Name", direction: "DESCENDING" }]
 		});
 
-		rows(element, "sortOrder")[0].querySelector("lightning-button-icon").click();
+		await fire(rows(element, "sortOrder")[0].querySelector('[data-property="direction"]'), { value: "NOT_SORTED" });
 		rows(element, "field")[0].querySelector("lightning-button-icon").click();
 		await flush();
 		expect(savedDefinition(events)).toMatchObject({ fields: [], orderBy: [] });

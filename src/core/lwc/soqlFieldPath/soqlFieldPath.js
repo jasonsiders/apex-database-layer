@@ -32,6 +32,16 @@ export default class SoqlFieldPath extends LightningElement {
 	 * @type {Array}
 	 */
 	@api storedFields;
+	/**
+	 * @description Marks the field required, ex: Sort By once a sort order is picked
+	 * @type {Boolean}
+	 */
+	@api required = false;
+	/**
+	 * @description An error to show under the field, ex: from the editor's validation
+	 * @type {String}
+	 */
+	@api errorMessage;
 
 	/**
 	 * @description Lists the options under a path, for the picker
