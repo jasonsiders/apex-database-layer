@@ -624,6 +624,40 @@ private class SoqlTest {
 	}
 
 	@IsTest
+	private static void shouldKeepAFieldAddedBackAfterDeselectingIt() {
+		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)
+			?.setAccessLevel(System.AccessLevel.SYSTEM_MODE)
+			?.selectAll()
+			?.toSoql();
+		Assert.isTrue(soql?.selectClauses?.contains('Name'), 'Did not expand selectAll');
+
+		Test.startTest();
+		soql?.deselect(Account.Name);
+		soql?.addSelect(Account.Name);
+		Set<String> fields = soql?.selectClauses;
+		Test.stopTest();
+
+		Assert.isTrue(fields?.contains('Name'), 'Dropped a field added back after deselecting it');
+	}
+
+	@IsTest
+	private static void shouldSelectAllParentFieldsByPathFromTheLatestObject() {
+		// Account and Case both have a Parent relationship, to an Account and a Case
+		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)
+			?.setAccessLevel(System.AccessLevel.SYSTEM_MODE)
+			?.selectAll('Parent')
+			?.toSoql();
+
+		Test.startTest();
+		soql?.setFrom(Case.SObjectType);
+		Set<String> fields = soql?.selectClauses;
+		Test.stopTest();
+
+		Assert.isTrue(fields?.contains('Parent.Subject'), 'Did not select the new object\'s parent fields');
+		Assert.isFalse(fields?.contains('Parent.Industry'), 'Selected the old object\'s parent fields');
+	}
+
+	@IsTest
 	private static void shouldSelectAllFieldsRemovedFromSelectClausesAgain() {
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.selectAll()?.toSoql();
 		soql?.selectClauses?.remove('Name');
