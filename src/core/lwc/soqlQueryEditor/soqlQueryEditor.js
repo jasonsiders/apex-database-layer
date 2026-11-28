@@ -339,6 +339,14 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 
 	// **** HANDLERS **** //
 	/**
+	 * @description Reads the sharing parameter again before the options open, since an admin may have changed it
+	 * since the editor opened, ex: by following the help
+	 */
+	handleAccessLevelFocus() {
+		this._labelSystemMode();
+	}
+
+	/**
 	 * @description Saves the access level
 	 * @param {CustomEvent} event Change on the access level combobox
 	 */
@@ -588,12 +596,14 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	}
 
 	/**
-	 * @description Lists the fields other rows store, so a row's picker doesn't offer them again
+	 * @description Lists the fields other rows store, including the fixed Id row, so a row's picker doesn't offer
+	 * them again
 	 * @param {Number} index The row
-	 * @returns {Array} The other rows' fields, with null for rows not yet picked
+	 * @returns {Array} Id and the other rows' fields, with null for rows not yet picked
 	 */
 	_findOtherFields(index) {
-		return this._definition.fields.filter((_, position) => position !== index);
+		const otherFields = this._definition.fields.filter((_, position) => position !== index);
+		return ["Id", ...otherFields];
 	}
 
 	/**
@@ -628,8 +638,9 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	}
 
 	/**
-	 * @description Reads whether SYSTEM_MODE ignores sharing, fresh each time the editor opens, since an admin can
-	 * change the parameter while Flow Builder is open; until it's known, or if it can't be read, it's "System Mode"
+	 * @description Reads whether SYSTEM_MODE ignores sharing, fresh when the editor opens and when Access Level gets
+	 * focus, since an admin can change the parameter while Flow Builder is open; until it's known, or if it can't be
+	 * read, it's "System Mode"
 	 */
 	async _labelSystemMode() {
 		try {

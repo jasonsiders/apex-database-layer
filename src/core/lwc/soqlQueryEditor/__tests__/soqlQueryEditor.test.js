@@ -144,6 +144,18 @@ describe("c-soql-query-editor", () => {
 		expect(fields.querySelector("p")).toBeNull();
 	});
 
+	it("shows a saved Id only in the fixed Id row", async () => {
+		const { element } = await render({
+			objectApiName: "Contact",
+			conditions: [],
+			fields: ["Id", "LastName"],
+			orderBy: []
+		});
+
+		const storedFields = rows(element, "field").map((row) => row.querySelector("c-soql-field-path").value);
+		expect(storedFields).toEqual(["LastName"]);
+	});
+
 	it("leaves out the AND/OR column until a condition needs it", async () => {
 		const condition = { field: "LastName", operator: "IS_NULL", value: "true" };
 		const query = { objectApiName: "Contact", fields: [], conditionLogic: "AND", orderBy: [] };
@@ -190,6 +202,19 @@ describe("c-soql-query-editor", () => {
 		]);
 		// The help explains the mode the org allows, and how to enable the other
 		expect(accessLevel.fieldLevelHelp).toContain(help);
+	});
+
+	it("reads the sharing parameter again when Access Level gets focus, so a change made meanwhile shows", async () => {
+		isSystemModeWithoutSharing.mockResolvedValueOnce(false);
+		const { element } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy: [] });
+		const accessLevel = element.shadowRoot.querySelector('[data-name="accessLevel"]');
+		const systemModeLabel = () => accessLevel.options.find((option) => option.value === "SYSTEM_MODE").label;
+		expect(systemModeLabel()).toBe("System Mode With Sharing");
+
+		isSystemModeWithoutSharing.mockResolvedValueOnce(true);
+		accessLevel.dispatchEvent(new CustomEvent("focus"));
+		await flush();
+		expect(systemModeLabel()).toBe("System Mode Without Sharing");
 	});
 
 	it("starts Not Sorted with a warning, then asks for a Sort By field, like Get Records", async () => {
@@ -769,10 +794,11 @@ describe("c-soql-query-editor", () => {
 		await fire(fieldPaths().at(-1), { value: "Account.*", field: null });
 		expect(savedDefinition(events).fields).toEqual(["Account.Owner.Name", "*", "Account.*"]);
 		// Each picker hides the fields other rows already store, keeping its own value pickable:
+		// Each picker also hides Id, which the fixed Id row stores
 		expect(fieldPaths().map((fieldPath) => fieldPath.storedFields)).toEqual([
-			["*", "Account.*"],
-			["Account.Owner.Name", "Account.*"],
-			["Account.Owner.Name", "*"]
+			["Id", "*", "Account.*"],
+			["Id", "Account.Owner.Name", "Account.*"],
+			["Id", "Account.Owner.Name", "*"]
 		]);
 	});
 
