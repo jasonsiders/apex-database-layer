@@ -628,6 +628,19 @@ private with sharing class InvocableSoqlTest {
 	}
 
 	@IsTest
+	private static void shouldLabelObjectsMissingALabelByApiName() {
+		String missing = '__MISSING LABEL__ PropertyFile - val Payment not found in section StandardFeedLabel';
+
+		Test.startTest();
+		String fallback = InvocableSoql.initObjectLabel(missing, 'PaymentFeed');
+		String label = InvocableSoql.initObjectLabel('Account', 'Account');
+		Test.stopTest();
+
+		Assert.areEqual('PaymentFeed', fallback, 'Did not label the object by its API name');
+		Assert.areEqual('Account', label, 'Changed a real label');
+	}
+
+	@IsTest
 	private static void shouldListFields() {
 		Test.startTest();
 		Map<String, InvocableSoql.FieldOption> fieldsByName = InvocableSoqlTest.indexFields('Contact');

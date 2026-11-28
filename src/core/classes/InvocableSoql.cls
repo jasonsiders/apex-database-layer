@@ -22,6 +22,8 @@ public inherited sharing class InvocableSoql {
 	private static final Date EPOCH = Date.newInstance(1970, 1, 1);
 	/** @description Operators Apex checks by key: whether the field's value is, or isn't, one of the values **/
 	private static final Set<String> KEY_OPERATORS = new Set<String>{ 'EQUALS', 'IN', 'NOT_EQUALS', 'NOT_IN' };
+	/** @description Starts the label Salesforce gives some Feed and History objects when it has none **/
+	private static final String MISSING_LABEL_PREFIX = '__MISSING LABEL__';
 	/** @description Matches no variants; shared, so it's never changed **/
 	private static final Set<Integer> NO_POSITIONS = new Set<Integer>{};
 	/** @description Field types Apex orders like SOQL; text follows SOQL's sort order, which Apex can't reproduce **/
@@ -135,6 +137,17 @@ public inherited sharing class InvocableSoql {
 
 	// **** PRIVATE **** //
 	/**
+	 * @description Labels an object for the editor's list, using its API name when Salesforce has no label for it
+	 * @param label The object's describe label
+	 * @param apiName The object's API name, ex: "PaymentFeed"
+	 * @return The label to show
+	 */
+	@TestVisible
+	private static String initObjectLabel(String label, String apiName) {
+		return label?.startsWith(InvocableSoql.MISSING_LABEL_PREFIX) == true ? apiName : label;
+	}
+
+	/**
 	 * @description Parses and checks a query from the action's editor, describing its object and condition fields
 	 * @param definition The query, as JSON
 	 * @return The parsed query
@@ -238,7 +251,8 @@ public inherited sharing class InvocableSoql {
 		 */
 		private ObjectOption(DescribeSObjectResult describe) {
 			this.apiName = describe?.getName();
-			this.label = describe?.getLabel();
+			String describeLabel = describe?.getLabel();
+			this.label = InvocableSoql.initObjectLabel(describeLabel, this.apiName);
 		}
 	}
 
