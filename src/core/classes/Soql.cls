@@ -157,6 +157,19 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		return this.buildQueryString(countClause);
 	}
 
+	/**
+	 * @description Finds the lookups a relationship path names from an object
+	 * @param entity The object, ex: 'Case'
+	 * @param relationshipPath Relationship names joined by dots, in any case, ex: 'Contact.Account'
+	 * @return The lookups, or null for a blank path, which selectAll rejects
+	 * @throws System.IllegalArgumentException When a relationship doesn't exist
+	 */
+	private static Soql.ParentField toLookupField(String entity, String relationshipPath) {
+		DescribeSObjectResult objectDescribe = DatabaseLayer.Utils.Schema.describeObject(entity);
+		List<SObjectField> lookups = DatabaseLayer.Utils.Schema.findLookups(objectDescribe, relationshipPath);
+		return (lookups?.isEmpty() == false) ? new Soql.ParentField(lookups) : null;
+	}
+
 	// **** ENUMS *** //
 	/**
 	 * @description SOQL aggregate and date functions available for use in SELECT clauses.
@@ -773,11 +786,9 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @throws System.IllegalArgumentException When the path is blank, or a relationship doesn't exist
 		 */
 		global Soql.Builder selectAll(String relationshipPath) {
-			DescribeSObjectResult objectDescribe = DatabaseLayer.Utils.Schema.describeObject(this.entity);
-			List<SObjectField> lookups = DatabaseLayer.Utils.Schema.findLookups(objectDescribe, relationshipPath);
-			// A blank path has no lookups, which selectAll(Soql.ParentField) rejects
-			Soql.ParentField lookupField = (lookups?.isEmpty() == false) ? new Soql.ParentField(lookups) : null;
-			return this.selectAll(lookupField);
+			Soql.ParentField lookupField = Soql.toLookupField(this.entity, relationshipPath);
+			this.getPendingSelectAll()?.addParent(lookupField, relationshipPath);
+			return this;
 		}
 
 		/**
@@ -839,6 +850,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		global Soql.Builder addSelect(String fieldName, String alias) {
 			String clause = String.join(new List<String>{ fieldName, alias }, ' ')?.trim();
 			this.selectables?.add(clause);
+			// A field added back after a deselect stays, though selectAll expands again
+			this.pendingSelectAll?.include(clause);
 			return this;
 		}
 
@@ -1578,7 +1591,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 
 		private String processDate(Date value) {
 			String soqlFormat = 'yyyy-MM-dd';
-			DateTime dateTimeValue = DateTime.newInstance(value.year(), value.month(), value.day());
+			// GMT midnight, since local midnight ahead of GMT formats as the previous day
+			DateTime dateTimeValue = DateTime.newInstanceGmt(value.year(), value.month(), value.day());
 			return dateTimeValue?.formatGmt(soqlFormat);
 		}
 
@@ -2215,6 +2229,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		private String expandedEntity;
 		private Boolean includesQueriedObject;
 		private List<Soql.ParentField> lookupFields;
+		// Each request's relationship path, or null for a request by lookup field
+		private List<String> lookupPaths;
 
 		/**
 		 * @description Starts with no requests
@@ -2225,6 +2241,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			this.exclusions = new Set<String>{};
 			this.includesQueriedObject = false;
 			this.lookupFields = new List<Soql.ParentField>{};
+			this.lookupPaths = new List<String>{};
 		}
 
 		/**
@@ -2234,6 +2251,16 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		public void exclude(String clause) {
 			// Keeps the last expansion when the clause was already left out, so repeat calls don't describe again
 			if (this.exclusions?.add(clause) == true) {
+				this.expandedClauses = null;
+			}
+		}
+
+		/**
+		 * @description Stops leaving out a clause that an earlier deselect excluded
+		 * @param clause The clause, ex: `Name` or `Contact.Account.Name`
+		 */
+		public void include(String clause) {
+			if (this.exclusions?.remove(clause) == true) {
 				this.expandedClauses = null;
 			}
 		}
@@ -2254,8 +2281,20 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @throws System.IllegalArgumentException When a field in the chain isn't a lookup
 		 */
 		public void addParent(Soql.ParentField lookupField) {
+			this.addParent(lookupField, null);
+		}
+
+		/**
+		 * @description Requests every field of the parent at the end of a relationship path, which each expansion
+		 * follows from the query's current object, since setFrom can change the object after this request
+		 * @param lookupField The lookups the path names from the query's object now
+		 * @param relationshipPath The path, ex: 'Contact.Account', or null to keep the lookups as given
+		 * @throws System.IllegalArgumentException When a field in the chain isn't a lookup
+		 */
+		public void addParent(Soql.ParentField lookupField, String relationshipPath) {
 			this.validateLookups(lookupField);
 			this.lookupFields?.add(lookupField);
+			this.lookupPaths?.add(relationshipPath);
 			String prefix = lookupField?.getRelationshipName() + '.';
 			this.reinclude(prefix);
 			this.expandedClauses = null;
@@ -2314,11 +2353,25 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 */
 		private List<String> expandParents(Boolean isSystemMode) {
 			List<String> clauses = new List<String>{};
-			for (Soql.ParentField lookupField : this.lookupFields) {
+			for (Integer index = 0; index < this.lookupFields?.size(); index++) {
+				Soql.ParentField lookupField = this.resolveLookupField(index);
 				List<String> parentClauses = this.expandParent(lookupField, isSystemMode);
 				clauses?.addAll(parentClauses);
 			}
 			return clauses;
+		}
+
+		/**
+		 * @description Finds a request's lookups, following a relationship path from the query's current object
+		 * @param index The request
+		 * @return The lookups to the parent
+		 * @throws System.IllegalArgumentException When the current object has no such relationship
+		 */
+		private Soql.ParentField resolveLookupField(Integer index) {
+			String relationshipPath = this.lookupPaths?.get(index);
+			return (relationshipPath == null)
+				? this.lookupFields?.get(index)
+				: Soql.toLookupField(this.builder?.entity, relationshipPath);
 		}
 
 		/**
