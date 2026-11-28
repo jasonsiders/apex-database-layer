@@ -96,6 +96,8 @@ const OPERATOR_LABELS = {
 // Operators that take a collection, and those that take INCLUDES or EXCLUDES picklist values
 const COLLECTION_OPERATORS = ["IN", "NOT_IN"];
 const MULTI_VALUE_OPERATORS = ["INCLUDES", "EXCLUDES"];
+// A condition row not yet filled in
+const NEW_CONDITION = { field: null, operator: null };
 // Like Get Records, a blank value checks whether the field is blank; elsewhere a blank wouldn't match what it does there
 const BLANK_VALUE_OPERATORS = ["EQUALS", "NOT_EQUALS"];
 // Combobox options for each kind's operators, built once
@@ -291,7 +293,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 * Builder
 	 */
 	handleAddCondition() {
-		const conditions = [...this._definition.conditions, { field: null, operator: null }];
+		const conditions = [...this._definition.conditions, NEW_CONDITION];
 		const logic = this._definition.conditionLogic;
 		// Parenthesized, since SOQL can't mix AND and OR without parentheses, ex: `(1 OR 2) AND 3`
 		const appended = logic?.trim() ? `(${logic}) AND ${conditions.length}` : String(conditions.length);
@@ -398,12 +400,10 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			this._releaseAllSlots();
 			this._isCustomLogic = false;
 			// Replaced, not merged, so the old object's logic and options go too
+			// Like Get Records, a new query filters by all conditions, starting with an empty one
+			const conditions = objectApiName ? [NEW_CONDITION] : [];
 			this._definition = parseDefinition();
-			this._updateDefinition({ objectApiName });
-			if (objectApiName) {
-				// Like Get Records, a new query filters by all conditions, starting with an empty one
-				this._filterBy("AND");
-			}
+			this._updateDefinition({ objectApiName, conditions, conditionLogic: "AND" });
 			this._setGenericTypes(objectApiName);
 		}
 	}
@@ -500,7 +500,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 */
 	_filterBy(mode) {
 		const existing = this._definition.conditions;
-		const conditions = existing.length ? existing : [{ field: null, operator: null }];
+		const conditions = existing.length ? existing : [NEW_CONDITION];
 		const numbers = conditions.map((condition, index) => index + 1);
 		this._updateDefinition({ conditions, conditionLogic: mode === CUSTOM ? numbers.join(" AND ") : mode });
 	}
