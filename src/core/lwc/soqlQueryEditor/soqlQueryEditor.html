@@ -49,14 +49,15 @@
 						></lightning-button-icon>
 					</div>
 				</template>
-				<lightning-button
-					class="slds-show_inline-block slds-var-m-top_small"
-					data-name="addField"
-					label="Add Field"
-					icon-name="utility:add"
-					onclick={handleAddField}
-				></lightning-button>
-				<lightning-helptext class="slds-var-m-left_x-small" content={fieldHelp}></lightning-helptext>
+				<div class="slds-grid slds-grid_vertical-align-center slds-var-m-top_small">
+					<lightning-button
+						data-name="addField"
+						label="Add Field"
+						icon-name="utility:add"
+						onclick={handleAddField}
+					></lightning-button>
+					<lightning-helptext class="slds-var-m-left_x-small" content={fieldHelp}></lightning-helptext>
+				</div>
 			</lightning-accordion-section>
 			<lightning-accordion-section name="filter" label={sectionLabels.filter}>
 				<lightning-combobox
