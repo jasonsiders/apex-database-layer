@@ -230,7 +230,7 @@ describe("c-soql-query-editor", () => {
 	it("adds more sort fields once sorted, each ascending or descending, with blank values last by checkbox", async () => {
 		const orderBy = [{ field: "LastName", direction: "ASCENDING" }];
 		const { element, events } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy });
-		const blanksLast = (row) => row.querySelector('lightning-input[data-property="nullOrder"]');
+		const blanksLast = (row) => row.querySelector('lightning-input[data-name="blankValuesLast"]');
 
 		const [first] = rows(element, "sortOrder");
 		expect(blanksLast(first).type).toBe("checkbox");
@@ -624,9 +624,8 @@ describe("c-soql-query-editor", () => {
 		expect(prefixes()).toEqual(["", "AND"]);
 		const operators = rows(element, "condition").map((row) => row.querySelector('[data-role="operator"]'));
 		expect(operators.map((operator) => operator.disabled)).toEqual([false, true]);
-		// Like Get Records, the disabled operator reads Equals, which picking a field starts with
-		expect(operators[1].value).toBe("EQUALS");
-		expect(operators[1].options).toEqual([{ label: "Equals", value: "EQUALS" }]);
+		// Like Get Records, the disabled operator reads Equals
+		expect(operators[1].placeholder).toBe("Equals");
 		expect([valuePicker(element, 0).disabled, valuePicker(element, 1).disabled]).toEqual([false, true]);
 		await fire(logic, { value: "OR" });
 		expect(prefixes()).toEqual(["", "OR"]);

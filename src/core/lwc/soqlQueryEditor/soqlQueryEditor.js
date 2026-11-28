@@ -131,9 +131,6 @@ const OPERATOR_OPTIONS = Object.fromEntries(
 		operators.map((operator) => ({ label: OPERATOR_LABELS[operator], value: operator }))
 	])
 );
-// Before a field is picked, the disabled operator reads Equals, like Get Records; picking a field starts there too
-const UNPICKED_OPERATOR = "EQUALS";
-const UNPICKED_OPERATOR_OPTIONS = [{ label: OPERATOR_LABELS[UNPICKED_OPERATOR], value: UNPICKED_OPERATOR }];
 const RECORD_SLOTS = toSlotNames(RECORD_SLOT_PREFIX);
 // The Limit and Offset inputs' bounds, which they show but don't enforce; SOQL rejects an offset over 2,000
 const ROW_LIMIT_RANGE = { min: 1, max: 50000, errorString: "Enter a whole-number limit from 1 to 50,000." };
@@ -157,7 +154,6 @@ const USAGES = [
 export default class SoqlQueryEditor extends FlowPropertyEditor {
 	accessLevelHelp = ACCESS_LEVEL_HELP;
 	accessLevels = ACCESS_LEVELS;
-	directions = DIRECTIONS;
 	fieldHelp = FIELD_HELP;
 	unsortedWarning = UNSORTED_WARNING;
 	rowLimitRange = ROW_LIMIT_RANGE;
@@ -592,7 +588,6 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			index,
 			direction,
 			directionOptions: index === 0 ? FIRST_DIRECTIONS : DIRECTIONS,
-			isSorted: direction !== NOT_SORTED,
 			isRemovable: index > 0,
 			isBlankLast: sortOrder.nullOrder === "NULLS_LAST",
 			errorMessage: this._errors[`sortOrder-${index}`]
@@ -608,14 +603,6 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		const orderBy = [...this._definition.orderBy];
 		orderBy[index] = { ...orderBy[index], ...changes };
 		this._updateDefinition({ orderBy });
-	}
-
-	/**
-	 * @description Whether any sort row has a field, so the records come back in a set order
-	 * @returns {Boolean} True when the query sorts
-	 */
-	_hasSortField() {
-		return this._definition.orderBy.some((sortOrder) => sortOrder.field);
 	}
 
 	/**
@@ -661,7 +648,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 */
 	_initCondition(condition, index) {
 		const field = this._fields[condition.field];
-		const operatorOptions = condition.field ? OPERATOR_OPTIONS[toKind(field)] : UNPICKED_OPERATOR_OPTIONS;
+		const operatorOptions = condition.field ? OPERATOR_OPTIONS[toKind(field)] : [];
 		const target = this._initTarget(field, condition.operator);
 		const slotValue = condition.slot ? this._values[condition.slot]?.value : null;
 		const literal = condition.dateLiteral ?? condition.values?.[0] ?? condition.value;
@@ -673,7 +660,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			prefix: this.isCustomLogic ? String(index + 1) : joiner,
 			field: condition.field,
 			isOperatorDisabled: !condition.field,
-			operator: condition.field ? condition.operator : UNPICKED_OPERATOR,
+			operator: condition.operator,
 			operatorOptions,
 			isValueDisabled: !target,
 			target: target ?? {},
@@ -930,7 +917,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 * @returns {Object} An error, or null
 	 */
 	_validateUsage() {
-		const isSorted = this._hasSortField();
+		const isSorted = this._definition.orderBy.some((sortOrder) => sortOrder.field);
 		const isSkipped = this._definition.rowOffset != null;
 		const isLocked = this._definition.usage === "FOR_UPDATE";
 		const errorString = isSorted
