@@ -524,21 +524,25 @@ export default class FlowResourcePicker extends LightningElement {
 	 */
 	handlePillClick(event) {
 		event.preventDefault();
-		this._isEditing = true;
-		const path = this._selection.value;
-		this._text = this._loadOptions ? path : `{!${path}}`;
-		this._shouldFocus = true;
-		this._open();
+		if (!this.disabled) {
+			this._isEditing = true;
+			const path = this._selection.value;
+			this._text = this._loadOptions ? path : `{!${path}}`;
+			this._shouldFocus = true;
+			this._open();
+		}
 	}
 
 	/**
 	 * @description Clears the value
 	 */
 	handlePillRemove() {
-		this._selection = null;
-		this._text = "";
-		this._shouldFocus = true;
-		this._emitChange(null, null);
+		if (!this.disabled) {
+			this._selection = null;
+			this._text = "";
+			this._shouldFocus = true;
+			this._emitChange(null, null);
+		}
 	}
 
 	// **** PRIVATE **** //

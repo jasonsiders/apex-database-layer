@@ -175,16 +175,49 @@ function initSections(level, filter, storedFields) {
 	const recordOptions = usable
 		.filter((field) => !isRelationship(field))
 		.map((field) => initFieldOption(field, level.option));
-	// Conditions and sorts take one field, so only stored fields offer All Fields, and only for an object with fields
-	const canSelectAll = !filter && usable.length > 0;
+	// Conditions and sorts take one field, so only stored fields offer All Fields, and only for an object with fields.
+	// It stays when each field is stored already, since it also stores fields added later
+	const canSelectAll = !filter && !isCovered && level.fields.length > 0;
 	const allFieldsOptions = canSelectAll ? [initAllFieldsOption(level)] : [];
 	// All Fields leads the menu in a section of its own, which has no header, set apart by a divider
 	const allFieldsSection = { ...initSection("", allFieldsOptions), hasDivider: true };
+	const sharedLabels = findSharedLabels(level.fields);
+	const namedLookupOptions = nameSharedLabels(lookupOptions, sharedLabels);
+	const namedRecordOptions = nameSharedLabels(recordOptions, sharedLabels);
 	return [
 		allFieldsSection,
-		initSection("Relationship Fields", lookupOptions),
-		initSection("Record Fields", recordOptions)
+		initSection("Relationship Fields", namedLookupOptions),
+		initSection("Record Fields", namedRecordOptions)
 	];
+}
+
+/**
+ * @description Finds the labels more than one of a level's fields has, ex: a standard and a custom Status
+ * @param {Array} fields The level's fields
+ * @returns {Set} The shared labels
+ */
+function findSharedLabels(fields) {
+	const seen = new Set();
+	const shared = new Set();
+	fields.forEach((field) => {
+		const labels = seen.has(field.label) ? shared : seen;
+		labels.add(field.label);
+	});
+	return shared;
+}
+
+/**
+ * @description Shows the API name under a label other fields share, so each row can be told apart; other rows keep
+ * to one line, like Flow Builder
+ * @param {Array} options The fields' options
+ * @param {Set} sharedLabels The labels more than one field has
+ * @returns {Array} The options
+ */
+function nameSharedLabels(options, sharedLabels) {
+	return options.map((option) => {
+		const apiName = option.value.split(".").at(-1);
+		return sharedLabels.has(option.label) ? { ...option, description: apiName } : option;
+	});
 }
 
 /**

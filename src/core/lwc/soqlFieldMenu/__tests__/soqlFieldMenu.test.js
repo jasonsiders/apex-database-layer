@@ -52,6 +52,40 @@ describe("getFieldOptions", () => {
 		expect(values(account.sections)).toContain("Account.OwnerId");
 	});
 
+	it("names fields that share a label by API name too, so each row can be told apart", async () => {
+		const status = { label: "Status", type: "STRING", isFilterable: true, isSortable: true };
+		getFields.mockResolvedValueOnce([
+			{ ...status, apiName: "Status__c" },
+			{ ...status, apiName: "Shipping_Status__c" },
+			{ apiName: "Name", label: "Name", type: "STRING", isFilterable: true, isSortable: true }
+		]);
+
+		const { sections } = await getFieldOptions("Order", "");
+
+		const descriptions = sections[2].items.map((item) => [item.value, item.description]);
+		expect(descriptions).toEqual(
+			expect.arrayContaining([
+				["Status__c", "Status__c"],
+				["Shipping_Status__c", "Shipping_Status__c"],
+				["Name", undefined]
+			])
+		);
+	});
+
+	it("still offers All Fields on a level whose fields are each stored, since it also stores fields added later", async () => {
+		const storedFields = [
+			"Account.NumberOfEmployees",
+			"Account.AnnualRevenue",
+			"Account.Name",
+			"Account.OwnerId",
+			"Account.Id"
+		];
+
+		const account = await getFieldOptions("Contact", "Account", null, storedFields);
+
+		expect(values(account.sections)).toContain("Account.*");
+	});
+
 	it("offers each lookup once, by its label, to select its ID or drill into its object", async () => {
 		const { sections } = await getFieldOptions("Contact", "");
 		const account = await getFieldOptions("Contact", "Account");

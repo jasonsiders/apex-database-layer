@@ -400,8 +400,10 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			// Replaced, not merged, so the old object's logic and options go too
 			this._definition = parseDefinition();
 			this._updateDefinition({ objectApiName });
-			// Like Get Records, a new query filters by all conditions, starting with an empty one
-			this._filterBy("AND");
+			if (objectApiName) {
+				// Like Get Records, a new query filters by all conditions, starting with an empty one
+				this._filterBy("AND");
+			}
 			this._setGenericTypes(objectApiName);
 		}
 	}
@@ -703,7 +705,8 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			this._replaceCondition(index, { field: condition.field, operator: condition.operator, slot });
 			this._setGenericType(`T__${slot}`, objectType);
 		} else {
-			// Keeping the old value would save it in place of the picked resource, once Done clears the error
+			// Keeping the old value would save it in place of the picked resource, once Done clears the error. The
+			// error is saved too, so a reopened editor doesn't read the row as a blank value; Apex ignores it
 			const error = `This action takes up to ${SLOT_COUNT} resources of this type.`;
 			this._releaseSlot(condition);
 			this._replaceCondition(index, { field: condition.field, operator: condition.operator, error });
@@ -735,11 +738,9 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 */
 	_updateDefinition(changes) {
 		this._definition = { ...this._definition, ...changes };
-		const { conditions, fields, orderBy } = this._definition;
+		const { fields, orderBy } = this._definition;
 		const definition = {
 			...this._definition,
-			// A condition's error stays with its row, not the saved definition
-			conditions: conditions.map((condition) => ({ ...condition, error: undefined })),
 			fields: fields.filter(Boolean),
 			orderBy: orderBy.filter((sortOrder) => sortOrder.field)
 		};

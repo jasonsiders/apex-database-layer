@@ -176,6 +176,16 @@ describe("c-soql-query-editor", () => {
 		expect(savedDefinition(events)).toEqual({ ...NEW_QUERY, objectApiName: "Account" });
 	});
 
+	it("starts no condition when the object is cleared, since conditions show only with an object", async () => {
+		const { element, events } = await render({ objectApiName: "Contact", fields: [], conditions: [], orderBy: [] });
+
+		const picker = element.shadowRoot.querySelector('c-flow-resource-picker[data-name="objectApiName"]');
+		await fire(picker, { value: null, valueDataType: null });
+
+		expect(savedDefinition(events).conditions).toEqual([]);
+		expect(element.validate()).toEqual([{ key: "objectApiName", errorString: "Enter a value." }]);
+	});
+
 	it("adds a condition, defaulting its operator to the field's first", async () => {
 		const { element, events } = await render(withCondition({ field: null, operator: null }));
 
@@ -370,15 +380,26 @@ describe("c-soql-query-editor", () => {
 		expect(savedSlots).toEqual([]);
 		expect(rows(element, "condition")[5].textContent).toContain("up to 5 resources");
 		expect(rows(element, "condition")[5].textContent).not.toContain("Enter a value.");
-		// The old value is dropped rather than saved in place of the picked resource, so Done still flags the row:
-		expect(savedDefinition(events).conditions[5]).toEqual({ field: "LastName", operator: "EQUALS" });
+		// The old value is dropped rather than saved in place of the picked resource, and the error is saved, so a
+		// reopened editor still flags the row instead of reading it as a blank value:
 		const tooManyError = "This action takes up to 5 resources of this type.";
+		expect(savedDefinition(events).conditions[5]).toEqual({
+			field: "LastName",
+			operator: "EQUALS",
+			error: tooManyError
+		});
 		expect(element.validate()).toEqual([{ key: "condition-5", errorString: tooManyError }]);
+		const reopened = await render(withCondition(savedDefinition(events).conditions[5]));
+		expect(reopened.element.validate()).toEqual([{ key: "condition-0", errorString: tooManyError }]);
 		// The error moves with its row through later edits:
 		rows(element, "condition")[0].querySelector("lightning-button-icon").click();
 		await flush();
 		expect(rows(element, "condition")[4].textContent).toContain("up to 5 resources");
-		expect(savedDefinition(events).conditions[4]).toEqual({ field: "LastName", operator: "EQUALS" });
+		expect(savedDefinition(events).conditions[4]).toEqual({
+			field: "LastName",
+			operator: "EQUALS",
+			error: tooManyError
+		});
 	});
 
 	it("removes a condition and its slot", async () => {
@@ -565,8 +586,10 @@ describe("c-soql-query-editor", () => {
 	});
 
 	it("takes a blank value for Equals and Does Not Equal, like Get Records, but not where it would match other records", async () => {
-		const blank = await render(withCondition({ field: "LastName", operator: "NOT_EQUALS" }));
-		expect(blank.element.validate()).toEqual([]);
+		const blankEquals = await render(withCondition({ field: "LastName", operator: "EQUALS" }));
+		expect(blankEquals.element.validate()).toEqual([]);
+		const blankNotEquals = await render(withCondition({ field: "LastName", operator: "NOT_EQUALS" }));
+		expect(blankNotEquals.element.validate()).toEqual([]);
 
 		// LIKE null matches only blank fields, where Get Records matches every record:
 		const blankContains = await render(withCondition({ field: "LastName", operator: "CONTAINS" }));

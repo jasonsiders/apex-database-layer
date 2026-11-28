@@ -731,6 +731,22 @@ private with sharing class InvocableSoqlTest {
 	}
 
 	@IsTest
+	private static void shouldIgnoreAConditionErrorTheEditorSaves() {
+		// The editor saves a row's slot error, so a reopened editor still flags it
+		String error = 'This action takes up to 5 resources of this type.';
+		String definition =
+			'{"objectApiName":"Contact","conditions":[{"field":"LastName","operator":"EQUALS","error":"' +
+			error +
+			'"}]}';
+
+		Test.startTest();
+		InvocableSoql.Query query = InvocableSoql.parseQuery(definition);
+		Test.stopTest();
+
+		Assert.areEqual('LastName', query?.conditions?.get(0)?.field, 'Did not parse the condition');
+	}
+
+	@IsTest
 	private static void shouldLetPluginsAddConditionsToQueriesWithoutAny() {
 		String definition = InvocableSoqlTest.initDefinition('Account', new List<String>{ 'Name' });
 
