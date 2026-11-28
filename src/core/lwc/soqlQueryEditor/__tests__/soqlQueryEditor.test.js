@@ -139,12 +139,19 @@ describe("c-soql-query-editor", () => {
 		expect(accordion.activeSectionName).toBe(sections[1].name);
 	});
 
-	it("explains stored fields in each row's help, not a paragraph", async () => {
-		const { element } = await render({ objectApiName: "Contact", conditions: [], fields: ["Name"], orderBy: [] });
+	it("explains stored fields in the first row's help, not a paragraph", async () => {
+		const { element } = await render({
+			objectApiName: "Contact",
+			conditions: [],
+			fields: ["Name", "Email"],
+			orderBy: []
+		});
 
 		const [fields] = element.shadowRoot.querySelectorAll("lightning-accordion-section");
+		const [first, second] = fields.querySelectorAll("c-soql-field-path");
 		expect(fields.querySelector("p")).toBeNull();
-		expect(fields.querySelector("c-soql-field-path").helpText).toBe(
+		expect(second.helpText).toBeNull();
+		expect(first.helpText).toBe(
 			"Records always include their ID and condition fields. To store a parent's field, open its lookup with the arrow."
 		);
 	});

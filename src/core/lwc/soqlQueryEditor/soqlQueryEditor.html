@@ -35,7 +35,7 @@
 								value={field.value}
 								stored-fields={field.storedFields}
 								label="Field"
-								help-text={fieldHelp}
+								help-text={field.helpText}
 								onchange={handleFieldChange}
 							></c-soql-field-path>
 						</div>
@@ -220,7 +220,7 @@
 					onchange={handleLimitChange}
 				></lightning-input>
 				<p lwc:if={errors.rowLimit} class="slds-form-element__help slds-text-color_error">{errors.rowLimit}</p>
-				<p lwc:elseif={rowLimitHint} class="slds-form-element__help" data-hint="rowLimit">{rowLimitHint}</p>
+				<p lwc:elseif={hints.rowLimit} class="slds-form-element__help" data-hint="rowLimit">{hints.rowLimit}</p>
 			</lightning-accordion-section>
 			<lightning-accordion-section name="options" label="Advanced Query Options">
 				<lightning-combobox
@@ -257,7 +257,9 @@
 				<p lwc:if={errors.rowOffset} class="slds-form-element__help slds-text-color_error">
 					{errors.rowOffset}
 				</p>
-				<p lwc:elseif={rowOffsetHint} class="slds-form-element__help" data-hint="rowOffset">{rowOffsetHint}</p>
+				<p lwc:elseif={hints.rowOffset} class="slds-form-element__help" data-hint="rowOffset">
+					{hints.rowOffset}
+				</p>
 			</lightning-accordion-section>
 		</lightning-accordion>
 	</template>

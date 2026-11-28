@@ -36,7 +36,6 @@
 	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 2fr);
 }
 
-/* Limit and Offset side by side, together as wide as one .editor-input */
 /* Prefix and remove button sit level with the inputs, below their 1.75rem labels */
 .editor-row-prefix,
 .editor-row-remove {

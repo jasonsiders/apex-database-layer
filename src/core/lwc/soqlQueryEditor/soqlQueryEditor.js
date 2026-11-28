@@ -27,6 +27,15 @@ const FIELD_HELP =
 	"Records always include their ID and condition fields. To store a parent's field, open its lookup with the arrow.";
 // Shown under Limit or Offset when no field sorts the records
 const UNSORTED_HINT = "Without a sort, which records you get can change from run to run.";
+/**
+ * @description Labels the access levels; System Mode says whether it applies sharing, from the org's parameter
+ * @param {Boolean} isWithoutSharing Whether InvocableSoqlSystemModeWithoutSharing makes SYSTEM_MODE ignore sharing
+ * @returns {Array} The combobox options
+ */
+const initAccessLevels = (isWithoutSharing) => {
+	const label = isWithoutSharing ? "System Mode Without Sharing" : "System Mode With Sharing";
+	return ACCESS_LEVELS.map((level) => (level.value === "SYSTEM_MODE" ? { ...level, label } : level));
+};
 const CUSTOM = "CUSTOM";
 // Condition Requirements for a query without a WHERE clause
 const NO_FILTER = "NONE";
@@ -135,8 +144,8 @@ const USAGES = [
  */
 export default class SoqlQueryEditor extends FlowPropertyEditor {
 	accessLevelHelp = ACCESS_LEVEL_HELP;
+	accessLevels = initAccessLevels(false);
 	directions = DIRECTIONS;
-	fieldHelp = FIELD_HELP;
 	nullOrders = NULL_ORDERS;
 	rowLimitRange = ROW_LIMIT_RANGE;
 	rowOffsetRange = ROW_OFFSET_RANGE;
@@ -147,8 +156,6 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	// Once Flow Builder validates, errors track each change, so a fixed problem's error clears
 	_hasValidated = false;
 	_isCustomLogic = false;
-	// Whether the org's InvocableSoqlSystemModeWithoutSharing parameter makes SYSTEM_MODE ignore sharing
-	_isWithoutSharing = false;
 	_objects = [];
 	// The JSON this editor last saved, so Flow Builder echoing it back doesn't reset rows still being filled in
 	_savedJson;
@@ -156,11 +163,6 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	// **** GETTERS **** //
 	get accessLevel() {
 		return this._values.accessLevel?.value ?? "USER_MODE";
-	}
-
-	get accessLevels() {
-		const label = this._isWithoutSharing ? "System Mode Without Sharing" : "System Mode With Sharing";
-		return ACCESS_LEVELS.map((level) => (level.value === "SYSTEM_MODE" ? { ...level, label } : level));
 	}
 
 	get conditionLogic() {
@@ -175,12 +177,27 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		return this._errors;
 	}
 
+	/**
+	 * @description Warnings that don't block saving, by input, like `errors`: Limit and Offset get any records without
+	 * a sort
+	 * @returns {Object} `{ rowLimit, rowOffset }`, each a hint or null
+	 */
+	get hints() {
+		const isUnsorted = !this._hasSortField();
+		return {
+			rowLimit: isUnsorted && this.rowLimit != null ? UNSORTED_HINT : null,
+			rowOffset: isUnsorted && this.rowOffset != null ? UNSORTED_HINT : null
+		};
+	}
+
 	get fields() {
 		return this._definition.fields.map((field, index) => ({
 			key: `${index}:${field}`,
 			index,
 			value: field,
-			storedFields: this._findOtherFields(index)
+			storedFields: this._findOtherFields(index),
+			// Once, on the first row, rather than repeated down the list
+			helpText: index === 0 ? FIELD_HELP : null
 		}));
 	}
 
@@ -227,16 +244,8 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		return this._definition.rowLimit;
 	}
 
-	get rowLimitHint() {
-		return this.rowLimit != null && !this._hasSortField() ? UNSORTED_HINT : null;
-	}
-
 	get rowOffset() {
 		return this._definition.rowOffset;
-	}
-
-	get rowOffsetHint() {
-		return this.rowOffset != null && !this._hasSortField() ? UNSORTED_HINT : null;
 	}
 
 	get sectionLabels() {
@@ -306,7 +315,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 */
 	@wire(isSystemModeWithoutSharing)
 	wiredSharing(response) {
-		this._isWithoutSharing = response?.data === true;
+		this.accessLevels = initAccessLevels(response?.data === true);
 	}
 
 	// **** HANDLERS **** //
