@@ -228,34 +228,38 @@ describe("c-soql-query-editor", () => {
 	});
 
 	it("adds more sort fields once sorted, each ascending or descending, with blank values last by checkbox", async () => {
-		const orderBy = [{ field: "LastName", direction: "ASCENDING" }];
+		const orderBy = [
+			{ field: "LastName", direction: "ASCENDING" },
+			{ field: "FirstName", direction: "ASCENDING" }
+		];
 		const { element, events } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy });
 		const blanksLast = (row) => row.querySelector('lightning-input[data-name="blankValuesLast"]');
 
-		const [first] = rows(element, "sortOrder");
+		const [first, second] = rows(element, "sortOrder");
 		expect(blanksLast(first).type).toBe("checkbox");
 		expect(blanksLast(first).label).toBe("Blank values last");
 		// Like Get Records, an unset null order puts blank values first
 		expect(blanksLast(first).checked).toBe(false);
 		// The first row's Not Sorted removes the sort, so only later rows have a remove button
 		expect(first.querySelector(".editor-row-remove")).toBeNull();
+		expect(second.querySelector(".editor-row-remove")).not.toBeNull();
 
 		element.shadowRoot.querySelector('lightning-button[data-name="addSort"]').click();
 		await flush();
-		const second = rows(element, "sortOrder")[1];
-		const secondDirection = second.querySelector('[data-property="direction"]');
-		expect(secondDirection.value).toBe("ASCENDING");
-		expect(secondDirection.options.map((option) => option.value)).toEqual(["ASCENDING", "DESCENDING"]);
-		expect(second.querySelector(".editor-row-remove")).not.toBeNull();
+		const added = rows(element, "sortOrder")[2];
+		const addedDirection = added.querySelector('[data-property="direction"]');
+		expect(addedDirection.value).toBe("ASCENDING");
+		expect(addedDirection.options.map((option) => option.value)).toEqual(["ASCENDING", "DESCENDING"]);
 
-		await fire(blanksLast(first), { checked: true });
-		expect(savedDefinition(events).orderBy[0]).toEqual({
-			field: "LastName",
-			direction: "ASCENDING",
-			nullOrder: "NULLS_LAST"
-		});
-		await fire(blanksLast(first), { checked: false });
-		expect(savedDefinition(events).orderBy[0].nullOrder).toBe("NULLS_FIRST");
+		// Each row's checkbox changes only its own sort field
+		await fire(blanksLast(second), { checked: true });
+		expect(savedDefinition(events).orderBy).toEqual([
+			{ field: "LastName", direction: "ASCENDING" },
+			{ field: "FirstName", direction: "ASCENDING", nullOrder: "NULLS_LAST" }
+		]);
+		await fire(blanksLast(second), { checked: false });
+		expect(savedDefinition(events).orderBy[1].nullOrder).toBe("NULLS_FIRST");
+		expect(savedDefinition(events).orderBy[0].nullOrder).toBeUndefined();
 	});
 
 	it("starts the query when an object is chosen, typing the outputs and record slots to it", async () => {
