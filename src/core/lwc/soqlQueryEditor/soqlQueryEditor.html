@@ -22,11 +22,6 @@
 			active-section-name="filter"
 		>
 			<lightning-accordion-section name="fields" label={sectionLabels.fields}>
-				<p class="slds-text-body_regular slds-var-m-bottom_small">
-					Records always include their ID, and the fields used in conditions. To store a parent's field, open
-					its lookup with the arrow beside it, ex: Account ID, then pick a field of the parent. All Fields
-					stores every field you can read.
-				</p>
 				<template for:each={fields} for:item="field">
 					<div
 						key={field.key}
@@ -40,6 +35,7 @@
 								value={field.value}
 								stored-fields={field.storedFields}
 								label="Field"
+								help-text={fieldHelp}
 								onchange={handleFieldChange}
 							></c-soql-field-path>
 						</div>
@@ -211,34 +207,20 @@
 					icon-name="utility:add"
 					onclick={handleAddSort}
 				></lightning-button>
-				<div class="editor-row-columns limit-columns slds-var-m-top_small">
-					<lightning-input
-						class="editor-input slds-show"
-						data-name="rowLimit"
-						type="number"
-						label="Limit"
-						field-level-help="The most records each interview gets."
-						min={rowLimitRange.min}
-						max={rowLimitRange.max}
-						value={rowLimit}
-						onchange={handleLimitChange}
-					></lightning-input>
-					<lightning-input
-						class="editor-input slds-show"
-						data-name="rowOffset"
-						type="number"
-						label="Offset"
-						field-level-help="How many records each interview skips."
-						min={rowOffsetRange.min}
-						max={rowOffsetRange.max}
-						value={rowOffset}
-						onchange={handleOffsetChange}
-					></lightning-input>
-				</div>
+				<lightning-input
+					class="editor-input slds-show slds-var-m-top_small"
+					data-name="rowLimit"
+					type="number"
+					label="Limit"
+					field-level-help="The most records each interview gets."
+					placeholder="All records"
+					min={rowLimitRange.min}
+					max={rowLimitRange.max}
+					value={rowLimit}
+					onchange={handleLimitChange}
+				></lightning-input>
 				<p lwc:if={errors.rowLimit} class="slds-form-element__help slds-text-color_error">{errors.rowLimit}</p>
-				<p lwc:if={errors.rowOffset} class="slds-form-element__help slds-text-color_error">
-					{errors.rowOffset}
-				</p>
+				<p lwc:elseif={rowLimitHint} class="slds-form-element__help" data-hint="rowLimit">{rowLimitHint}</p>
 			</lightning-accordion-section>
 			<lightning-accordion-section name="options" label="Advanced Query Options">
 				<lightning-combobox
@@ -261,6 +243,21 @@
 					onchange={handleUsageChange}
 				></lightning-combobox>
 				<p lwc:if={errors.usage} class="slds-form-element__help slds-text-color_error">{errors.usage}</p>
+				<lightning-input
+					class="editor-input slds-show slds-var-m-top_x-small"
+					data-name="rowOffset"
+					type="number"
+					label="Offset"
+					field-level-help="How many records each interview skips."
+					min={rowOffsetRange.min}
+					max={rowOffsetRange.max}
+					value={rowOffset}
+					onchange={handleOffsetChange}
+				></lightning-input>
+				<p lwc:if={errors.rowOffset} class="slds-form-element__help slds-text-color_error">
+					{errors.rowOffset}
+				</p>
+				<p lwc:elseif={rowOffsetHint} class="slds-form-element__help" data-hint="rowOffset">{rowOffsetHint}</p>
 			</lightning-accordion-section>
 		</lightning-accordion>
 	</template>

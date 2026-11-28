@@ -1,5 +1,6 @@
 import { api, wire } from "lwc";
 import getObjects from "@salesforce/apex/InvocableSoql.getObjects";
+import isSystemModeWithoutSharing from "@salesforce/apex/InvocableSoql.isSystemModeWithoutSharing";
 import { DATE_LITERAL_PATTERN, REFERENCE, REQUIRED_ERROR, compareLabels, toBooleanConstant } from "c/flowResourceMenu";
 import FlowPropertyEditor, { ACCESS_LEVELS, NONE_OPTION } from "c/flowPropertyEditor";
 import { resolveField } from "c/soqlFieldMenu";
@@ -20,7 +21,12 @@ import {
 
 /** @description Help for the Access Level input, matching its description in Apex */
 const ACCESS_LEVEL_HELP =
-	"USER_MODE (default) enforces the running user's object permissions, field-level security, and sharing rules. SYSTEM_MODE ignores object permissions and field-level security, but sharing rules still apply unless the InvocableSoqlSystemModeWithoutSharing parameter is true.";
+	"USER_MODE (default) enforces the running user's object permissions, field-level security, and sharing rules. SYSTEM_MODE ignores object permissions and field-level security; the InvocableSoqlSystemModeWithoutSharing parameter decides whether it ignores sharing rules too.";
+// Help for each field to store
+const FIELD_HELP =
+	"Records always include their ID and condition fields. To store a parent's field, open its lookup with the arrow.";
+// Shown under Limit or Offset when no field sorts the records
+const UNSORTED_HINT = "Without a sort, which records you get can change from run to run.";
 const CUSTOM = "CUSTOM";
 // Condition Requirements for a query without a WHERE clause
 const NO_FILTER = "NONE";
@@ -129,8 +135,8 @@ const USAGES = [
  */
 export default class SoqlQueryEditor extends FlowPropertyEditor {
 	accessLevelHelp = ACCESS_LEVEL_HELP;
-	accessLevels = ACCESS_LEVELS;
 	directions = DIRECTIONS;
+	fieldHelp = FIELD_HELP;
 	nullOrders = NULL_ORDERS;
 	rowLimitRange = ROW_LIMIT_RANGE;
 	rowOffsetRange = ROW_OFFSET_RANGE;
@@ -141,6 +147,8 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	// Once Flow Builder validates, errors track each change, so a fixed problem's error clears
 	_hasValidated = false;
 	_isCustomLogic = false;
+	// Whether the org's InvocableSoqlSystemModeWithoutSharing parameter makes SYSTEM_MODE ignore sharing
+	_isWithoutSharing = false;
 	_objects = [];
 	// The JSON this editor last saved, so Flow Builder echoing it back doesn't reset rows still being filled in
 	_savedJson;
@@ -148,6 +156,11 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	// **** GETTERS **** //
 	get accessLevel() {
 		return this._values.accessLevel?.value ?? "USER_MODE";
+	}
+
+	get accessLevels() {
+		const label = this._isWithoutSharing ? "System Mode Without Sharing" : "System Mode With Sharing";
+		return ACCESS_LEVELS.map((level) => (level.value === "SYSTEM_MODE" ? { ...level, label } : level));
 	}
 
 	get conditionLogic() {
@@ -214,8 +227,16 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		return this._definition.rowLimit;
 	}
 
+	get rowLimitHint() {
+		return this.rowLimit != null && !this._hasSortField() ? UNSORTED_HINT : null;
+	}
+
 	get rowOffset() {
 		return this._definition.rowOffset;
+	}
+
+	get rowOffsetHint() {
+		return this.rowOffset != null && !this._hasSortField() ? UNSORTED_HINT : null;
 	}
 
 	get sectionLabels() {
@@ -279,6 +300,15 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		this._objects = options.sort(compareLabels);
 	}
 
+	/**
+	 * @description Learns whether SYSTEM_MODE ignores sharing in this org, to label it
+	 * @param {Object} response The wire's `{ data, error }`
+	 */
+	@wire(isSystemModeWithoutSharing)
+	wiredSharing(response) {
+		this._isWithoutSharing = response?.data === true;
+	}
+
 	// **** HANDLERS **** //
 	/**
 	 * @description Saves the access level
@@ -289,16 +319,12 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	}
 
 	/**
-	 * @description Adds an empty condition; custom logic gains ` AND n`, so the new condition applies, like Flow
-	 * Builder
+	 * @description Adds an empty condition; like Get Records, custom logic stays as typed, and validation flags it
+	 * until it names the new condition
 	 */
 	handleAddCondition() {
 		const conditions = [...this._definition.conditions, NEW_CONDITION];
-		const logic = this._definition.conditionLogic;
-		// Parenthesized, since SOQL can't mix AND and OR without parentheses, ex: `(1 OR 2) AND 3`
-		const appended = logic?.trim() ? `(${logic}) AND ${conditions.length}` : String(conditions.length);
-		const conditionLogic = this.isCustomLogic ? appended : logic;
-		this._updateDefinition({ conditions, conditionLogic });
+		this._updateDefinition({ conditions });
 	}
 
 	/**
@@ -525,6 +551,14 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 */
 	_findOtherFields(index) {
 		return this._definition.fields.filter((_, position) => position !== index);
+	}
+
+	/**
+	 * @description Whether any sort row has a field, so the records come back in a set order
+	 * @returns {Boolean} True when the query sorts
+	 */
+	_hasSortField() {
+		return this._definition.orderBy.some((sortOrder) => sortOrder.field);
 	}
 
 	/**
@@ -804,7 +838,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 * @returns {Object} An error, or null
 	 */
 	_validateUsage() {
-		const isSorted = this._definition.orderBy.some((sortOrder) => sortOrder.field);
+		const isSorted = this._hasSortField();
 		const isSkipped = this._definition.rowOffset != null;
 		const isLocked = this._definition.usage === "FOR_UPDATE";
 		const errorString = isSorted

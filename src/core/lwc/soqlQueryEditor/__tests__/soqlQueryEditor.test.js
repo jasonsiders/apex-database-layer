@@ -4,11 +4,20 @@ import path from "path";
 import SoqlQueryEditor from "c/soqlQueryEditor";
 import getObjects from "@salesforce/apex/InvocableSoql.getObjects";
 import getFields from "@salesforce/apex/InvocableSoql.getFields";
+import isSystemModeWithoutSharing from "@salesforce/apex/InvocableSoql.isSystemModeWithoutSharing";
 import CONTEXT from "../../flowResourceMenu/__tests__/data/context.json";
 import FIELDS from "../../soqlFieldMenu/__tests__/data/fields.json";
 
 jest.mock(
 	"@salesforce/apex/InvocableSoql.getObjects",
+	() => {
+		const { createApexTestWireAdapter } = require("@salesforce/sfdx-lwc-jest");
+		return { default: createApexTestWireAdapter(jest.fn()) };
+	},
+	{ virtual: true }
+);
+jest.mock(
+	"@salesforce/apex/InvocableSoql.isSystemModeWithoutSharing",
 	() => {
 		const { createApexTestWireAdapter } = require("@salesforce/sfdx-lwc-jest");
 		return { default: createApexTestWireAdapter(jest.fn()) };
@@ -130,13 +139,59 @@ describe("c-soql-query-editor", () => {
 		expect(accordion.activeSectionName).toBe(sections[1].name);
 	});
 
-	it("puts Limit and Offset with the sort, since both depend on the order, and the rest in advanced", async () => {
+	it("explains stored fields in each row's help, not a paragraph", async () => {
+		const { element } = await render({ objectApiName: "Contact", conditions: [], fields: ["Name"], orderBy: [] });
+
+		const [fields] = element.shadowRoot.querySelectorAll("lightning-accordion-section");
+		expect(fields.querySelector("p")).toBeNull();
+		expect(fields.querySelector("c-soql-field-path").helpText).toBe(
+			"Records always include their ID and condition fields. To store a parent's field, open its lookup with the arrow."
+		);
+	});
+
+	it("puts Limit with the sort, and the rarely used Offset in advanced", async () => {
 		const { element } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy: [] });
 
 		const [, , sort, advanced] = element.shadowRoot.querySelectorAll("lightning-accordion-section");
 		const names = (section) => [...section.querySelectorAll(".editor-input")].map((input) => input.dataset.name);
-		expect(names(sort)).toEqual(["rowLimit", "rowOffset"]);
-		expect(names(advanced)).toEqual(["accessLevel", "usage"]);
+		expect(names(sort)).toEqual(["rowLimit"]);
+		expect(names(advanced)).toEqual(["accessLevel", "usage", "rowOffset"]);
+		expect(element.shadowRoot.querySelector('[data-name="rowLimit"]').placeholder).toBe("All records");
+	});
+
+	it.each([
+		[true, "System Mode Without Sharing"],
+		[false, "System Mode With Sharing"]
+	])("labels System Mode by whether the org's parameter ignores sharing (%s)", async (isWithoutSharing, label) => {
+		const { element } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy: [] });
+
+		isSystemModeWithoutSharing.emit(isWithoutSharing);
+		await flush();
+
+		const accessLevel = element.shadowRoot.querySelector('[data-name="accessLevel"]');
+		expect(accessLevel.options).toEqual([
+			{ label: "User Mode", value: "USER_MODE" },
+			{ label, value: "SYSTEM_MODE" }
+		]);
+		expect(accessLevel.fieldLevelHelp).not.toContain("unless");
+	});
+
+	it.each([
+		["rowLimit", { rowLimit: 10 }],
+		["rowOffset", { rowOffset: 5 }]
+	])("warns that %s without a sort gets any records, without blocking", async (name, range) => {
+		const unsorted = { objectApiName: "Contact", conditions: [], fields: [], orderBy: [], ...range };
+		const sorted = { ...unsorted, orderBy: [{ field: "LastName", direction: "ASC" }] };
+		const hint = (element) => element.shadowRoot.querySelector(`[data-hint="${name}"]`);
+
+		const { element } = await render(unsorted);
+		const { element: sortedElement } = await render(sorted);
+		const { element: blankElement } = await render({ ...unsorted, rowLimit: null, rowOffset: null });
+
+		expect(hint(element).textContent).toBe("Without a sort, which records you get can change from run to run.");
+		expect(element.validate()).toEqual([]);
+		expect(hint(sortedElement)).toBeNull();
+		expect(hint(blankElement)).toBeNull();
 	});
 
 	it("starts the query when an object is chosen, typing the outputs and record slots to it", async () => {
@@ -512,7 +567,7 @@ describe("c-soql-query-editor", () => {
 		expect(prefixes()).toEqual(["1", "2"]);
 	});
 
-	it("keeps custom logic in step as conditions are added and removed", async () => {
+	it("leaves custom logic for the user to extend as conditions are added, and renumbers it as they're removed", async () => {
 		const { element, events } = await render({
 			objectApiName: "Contact",
 			fields: [],
@@ -527,13 +582,14 @@ describe("c-soql-query-editor", () => {
 
 		element.shadowRoot.querySelector('lightning-button[data-name="addCondition"]').click();
 		await flush();
-		// Parenthesized, since SOQL can't mix AND and OR without them:
-		expect(savedDefinition(events).conditionLogic).toBe("(1 OR (2 AND 3)) AND 4");
+		// Like Get Records, the logic stays as typed; validation flags that it doesn't name condition 4
+		expect(savedDefinition(events).conditionLogic).toBe("1 OR (2 AND 3)");
+		expect(element.validate().map((error) => error.key)).toEqual(["condition-3", "conditionLogic"]);
 
 		rows(element, "condition")[0].querySelector("lightning-button-icon").click();
 		await flush();
 		// The removed condition's number can't be guessed, so it's flagged for the user to fix:
-		expect(savedDefinition(events).conditionLogic).toBe("(? OR (1 AND 2)) AND 3");
+		expect(savedDefinition(events).conditionLogic).toBe("? OR (1 AND 2)");
 		// The added condition is still empty, so it's flagged too:
 		expect(element.validate().map((error) => error.key)).toEqual(["condition-2", "conditionLogic"]);
 
