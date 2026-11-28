@@ -87,7 +87,9 @@
 						class="editor-row slds-grid slds-grid_vertical-align-start slds-var-m-top_small"
 						data-name="condition"
 					>
-						<span class="editor-row-prefix slds-text-title_bold">{condition.prefix}</span>
+						<span lwc:if={hasConditionPrefix} class="editor-row-prefix slds-text-title_bold">
+							{condition.prefix}
+						</span>
 						<div class="editor-row-inputs slds-col">
 							<div class="editor-row-columns condition-columns">
 								<c-soql-field-path

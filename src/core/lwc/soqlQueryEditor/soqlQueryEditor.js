@@ -178,6 +178,14 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	}
 
 	/**
+	 * @description Whether condition rows show the AND/OR or number column; a lone AND or OR row has nothing to show
+	 * @returns {Boolean} True for custom logic, or more than one condition
+	 */
+	get hasConditionPrefix() {
+		return this.isCustomLogic || this._definition.conditions.length > 1;
+	}
+
+	/**
 	 * @description Warnings that don't block saving, by input, like `errors`: Limit and Offset get any records without
 	 * a sort
 	 * @returns {Object} `{ rowLimit, rowOffset }`, each a hint or null

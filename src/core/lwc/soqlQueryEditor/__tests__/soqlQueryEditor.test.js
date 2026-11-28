@@ -156,6 +156,22 @@ describe("c-soql-query-editor", () => {
 		);
 	});
 
+	it("leaves out the AND/OR column until a condition needs it", async () => {
+		const condition = { field: "LastName", operator: "IS_NULL", value: "true" };
+		const query = { objectApiName: "Contact", fields: [], conditionLogic: "AND", orderBy: [] };
+		const prefixes = (element) => [
+			...element.shadowRoot.querySelectorAll('[data-name="condition"] .editor-row-prefix')
+		];
+
+		const { element: single } = await render({ ...query, conditions: [condition] });
+		const { element: pair } = await render({ ...query, conditions: [condition, condition] });
+		const { element: custom } = await render({ ...query, conditions: [condition], conditionLogic: "1" });
+
+		expect(prefixes(single)).toHaveLength(0);
+		expect(prefixes(pair).map((prefix) => prefix.textContent)).toEqual(["", "AND"]);
+		expect(prefixes(custom).map((prefix) => prefix.textContent)).toEqual(["1"]);
+	});
+
 	it("puts Limit with the sort, and the rarely used Offset in advanced", async () => {
 		const { element } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy: [] });
 
