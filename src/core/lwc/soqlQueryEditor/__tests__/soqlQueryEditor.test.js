@@ -868,7 +868,9 @@ describe("c-soql-query-editor", () => {
 		usage.setCustomValidity = jest.fn();
 		expect(element.validate().map((error) => error.key)).toEqual(["usage"]);
 		await flush();
-		expect(usage.setCustomValidity).toHaveBeenLastCalledWith(expect.stringContaining("can't sort the records it locks"));
+		expect(usage.setCustomValidity).toHaveBeenLastCalledWith(
+			expect.stringContaining("can't sort the records it locks")
+		);
 	});
 
 	it("flags an offset with For Update, since SOQL can't skip the records it locks", async () => {
@@ -885,7 +887,9 @@ describe("c-soql-query-editor", () => {
 		usage.setCustomValidity = jest.fn();
 		expect(element.validate().map((error) => error.key)).toEqual(["usage"]);
 		await flush();
-		expect(usage.setCustomValidity).toHaveBeenLastCalledWith(expect.stringContaining("can't skip the records it locks"));
+		expect(usage.setCustomValidity).toHaveBeenLastCalledWith(
+			expect.stringContaining("can't skip the records it locks")
+		);
 	});
 
 	it("flags a fraction for a whole-number field, which Apex rejects on every run", async () => {
