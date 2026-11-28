@@ -68,7 +68,7 @@ A condition's value is a flow resource or a value typed into the picker:
 - **Date literals**, ex: `TODAY` or `LAST_N_DAYS:30`, are listed for date and date/time fields, and can be typed.
 - **In** and **Not In** take a collection resource. On an ID or lookup field, they also take a record collection of the field's object (or of any object, for a lookup to several objects, ex: Task.WhoId), and match the records' IDs. A record without an ID fails the action, since it can't match anything.
 - **Includes** and **Excludes** take one of the field's picklist values, since SOQL can't bind them.
-- **Blank**: like Get Records, a value left blank matches records where the field is blank, ex: Account ID Equals blank finds records with no account. Is Null, Includes, and Excludes need a value.
+- **Blank**: like Get Records, **Equals** or **Does Not Equal** with a value left blank checks whether the field is blank, ex: Account ID Equals blank finds records with no account. Other operators need a value.
 
 The action binds every value, typed or not, so no value becomes part of the SOQL text. Each value is converted to its field's type, ex: a flow number to an integer field's `Integer`, and a 15-character ID to its 18-character form.
 

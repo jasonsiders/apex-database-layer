@@ -564,12 +564,13 @@ describe("c-soql-query-editor", () => {
 		expect(withIncomplete.element.validate()).toEqual([{ key: "condition-0", errorString: "Enter a value." }]);
 	});
 
-	it("takes a blank value as null, like Get Records, except for Is Null's True or False, and INCLUDES and EXCLUDES", async () => {
-		const blank = await render(withCondition({ field: "LastName", operator: "EQUALS" }));
+	it("takes a blank value for Equals and Does Not Equal, like Get Records, but not where it would match other records", async () => {
+		const blank = await render(withCondition({ field: "LastName", operator: "NOT_EQUALS" }));
 		expect(blank.element.validate()).toEqual([]);
 
-		const blankIncludes = await render(withCondition({ field: "Interests__c", operator: "INCLUDES" }));
-		expect(blankIncludes.element.validate()).toEqual([{ key: "condition-0", errorString: "Enter a value." }]);
+		// LIKE null matches only blank fields, where Get Records matches every record:
+		const blankContains = await render(withCondition({ field: "LastName", operator: "CONTAINS" }));
+		expect(blankContains.element.validate()).toEqual([{ key: "condition-0", errorString: "Enter a value." }]);
 	});
 
 	it("saves sort fields and fields to store, without unfinished rows", async () => {
