@@ -460,7 +460,7 @@ describe("c-soql-query-editor", () => {
 		expect(savedDefinition(events).conditionLogic).toBe("OR");
 	});
 
-	it("joins conditions with AND or OR, numbers them for custom logic, and disables an operator until its field is picked, like Get Records", async () => {
+	it("joins conditions with AND or OR, numbers them for custom logic, and disables an operator until its field is picked and a value until its operator is, like Get Records", async () => {
 		const conditions = [
 			{ field: "LastName", operator: "IS_NULL" },
 			{ field: null, operator: null }
@@ -473,6 +473,7 @@ describe("c-soql-query-editor", () => {
 		expect(prefixes()).toEqual(["", "AND"]);
 		const operators = rows(element, "condition").map((row) => row.querySelector('[data-role="operator"]'));
 		expect(operators.map((operator) => operator.disabled)).toEqual([false, true]);
+		expect([valuePicker(element, 0).disabled, valuePicker(element, 1).disabled]).toEqual([false, true]);
 		await fire(logic, { value: "OR" });
 		expect(prefixes()).toEqual(["", "OR"]);
 		await fire(logic, { value: "CUSTOM" });

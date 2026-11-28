@@ -113,11 +113,11 @@
 									onchange={handleOperatorChange}
 								></lightning-combobox>
 								<c-flow-resource-picker
-									lwc:if={condition.hasValue}
 									data-index={condition.index}
 									data-role="value"
 									name="value"
 									label="Value"
+									disabled={condition.isValueDisabled}
 									type={condition.target.type}
 									is-collection={condition.target.isCollection}
 									accepts-records={condition.target.acceptsRecords}

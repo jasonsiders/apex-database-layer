@@ -100,6 +100,11 @@ export default class FlowResourcePicker extends LightningElement {
 	 */
 	@api automaticOutputVariables;
 	/**
+	 * @description Greys out the input and keeps its menu closed, ex: until a condition's operator is picked
+	 * @type {Boolean}
+	 */
+	@api disabled = false;
+	/**
 	 * @description The CPE's `elementInfo.apiName`, so only resources available at this point in the flow are offered
 	 * @type {String}
 	 */
@@ -753,12 +758,12 @@ export default class FlowResourcePicker extends LightningElement {
 	}
 
 	/**
-	 * @description Opens the menu for the current text.
+	 * @description Opens the menu for the current text, unless the input is disabled.
 	 */
 	_open() {
 		const wasOpen = this._isOpen;
-		this._isOpen = true;
-		if (!wasOpen) {
+		this._isOpen = !this.disabled;
+		if (!wasOpen && this._isOpen) {
 			this._loadMenu();
 		}
 	}

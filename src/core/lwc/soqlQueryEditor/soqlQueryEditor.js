@@ -566,7 +566,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			isOperatorDisabled: !condition.field,
 			operator: condition.operator,
 			operatorOptions,
-			hasValue: Boolean(target),
+			isValueDisabled: !target,
 			target: target ?? {},
 			value: slotValue ?? literal,
 			valueDataType: slotValue ? REFERENCE : "String",
