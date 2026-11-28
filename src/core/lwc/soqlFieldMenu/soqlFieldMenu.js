@@ -247,7 +247,6 @@ function initFieldOption(field, parent) {
 	return {
 		...path,
 		label: field.label,
-		description: field.apiName,
 		icon: TYPE_ICONS[field.type] ?? "utility:text",
 		isSelectable: true
 	};
