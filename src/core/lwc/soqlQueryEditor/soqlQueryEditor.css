@@ -9,6 +9,11 @@
 	max-width: 23rem;
 }
 
+/* Like Get Records, the fixed Id row spans a stored field's input and remove button */
+.id-field {
+	max-width: calc(23rem + var(--slds-g-spacing-2, 0.5rem) + var(--slds-g-sizing-9, 2rem));
+}
+
 /* A condition, sort field, or stored field on one line, like Get Records: prefix, inputs, then remove button */
 .editor-row {
 	gap: var(--slds-g-spacing-2, 0.5rem);

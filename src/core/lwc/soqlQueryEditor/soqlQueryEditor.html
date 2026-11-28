@@ -24,7 +24,7 @@
 			<lightning-accordion-section name="fields" label={sectionLabels.fields}>
 				<!-- Like Get Records, records always include their ID, so it's a fixed first row -->
 				<lightning-input
-					class="editor-input slds-show"
+					class="id-field slds-show"
 					data-name="idField"
 					label="Field"
 					value="Id"
@@ -36,7 +36,7 @@
 						class="editor-row slds-grid slds-grid_vertical-align-start slds-var-m-top_x-small"
 						data-name="field"
 					>
-						<div class="editor-row-inputs slds-col">
+						<div class="editor-row-inputs editor-input slds-col">
 							<c-soql-field-path
 								data-index={field.index}
 								object-api-name={objectApiName}
