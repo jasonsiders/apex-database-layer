@@ -364,7 +364,8 @@ private with sharing class InvocableSoqlTest {
 		InvocableSoql.SortOrder byName = new InvocableSoql.SortOrder();
 		byName.field = 'Name';
 		byName.direction = 'DESCENDING';
-		byName.nullOrder = 'NULLS_FIRST';
+		byName.nullOrder = 'NULLS_LAST';
+		// A blank null order is SOQL's default, NULLS FIRST, so the query sorts like Get Records
 		InvocableSoql.SortOrder byId = new InvocableSoql.SortOrder();
 		byId.field = 'Id';
 		query.orderBy = new List<InvocableSoql.SortOrder>{ byName, byId };
@@ -375,7 +376,7 @@ private with sharing class InvocableSoqlTest {
 		InvocableSoql.Output output = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(query));
 		Test.stopTest();
 
-		String expected = 'SELECT Id, Name FROM Account ORDER BY Name DESC NULLS FIRST, Id ASC NULLS LAST LIMIT 1 OFFSET 1';
+		String expected = 'SELECT Id, Name FROM Account ORDER BY Name DESC NULLS LAST, Id ASC NULLS FIRST LIMIT 1 OFFSET 1';
 		Assert.areEqual(expected, output?.queryString, 'Wrong query');
 	}
 

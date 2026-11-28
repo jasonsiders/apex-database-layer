@@ -1481,7 +1481,7 @@ public inherited sharing class InvocableSoql {
 		public String direction;
 		/** @description The field API name, including parent fields **/
 		public String field;
-		/** @description NULLS_FIRST or NULLS_LAST; blank uses `Soql.SortOrder`'s default **/
+		/** @description NULLS_FIRST or NULLS_LAST; blank is NULLS_FIRST, SOQL's default, so it sorts like Get Records **/
 		public String nullOrder;
 
 		/**
@@ -1490,11 +1490,11 @@ public inherited sharing class InvocableSoql {
 		 */
 		private Soql.SortOrder toSortOrder() {
 			Soql.SortDirection sortDirection = Soql.SortDirection.valueOf(this.direction ?? 'ASCENDING');
+			// The builder defaults to NULLS LAST, where SOQL and Get Records put blank values first
+			String nullOrderName = String.isBlank(this.nullOrder) ? 'NULLS_FIRST' : this.nullOrder;
+			Soql.NullOrder nullOrderType = Soql.NullOrder.valueOf(nullOrderName);
 			Soql.SortOrder order = new Soql.SortOrder(this.field, sortDirection);
-			Soql.NullOrder nullOrderType = String.isBlank(this.nullOrder)
-				? null
-				: Soql.NullOrder.valueOf(this.nullOrder);
-			return (nullOrderType == null) ? order : order?.setNullOrder(nullOrderType);
+			return order?.setNullOrder(nullOrderType);
 		}
 	}
 

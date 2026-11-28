@@ -527,11 +527,11 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	}
 
 	/**
-	 * @description Saves whether a sort field puts blank values first; off is NULLS LAST, the query's default
-	 * @param {CustomEvent} event Change on a sort field's Blank values first toggle
+	 * @description Saves whether a sort field puts blank values last; unchecked is NULLS FIRST, like Get Records
+	 * @param {CustomEvent} event Change on a sort field's Blank values last checkbox
 	 */
 	handleBlankOrderChange(event) {
-		const nullOrder = event.detail.checked ? "NULLS_FIRST" : "NULLS_LAST";
+		const nullOrder = event.detail.checked ? "NULLS_LAST" : "NULLS_FIRST";
 		this._updateSortOrder(Number(event.target.dataset.index), { nullOrder });
 	}
 
@@ -594,7 +594,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			directionOptions: index === 0 ? FIRST_DIRECTIONS : DIRECTIONS,
 			isSorted: direction !== NOT_SORTED,
 			isRemovable: index > 0,
-			isBlankFirst: sortOrder.nullOrder === "NULLS_FIRST",
+			isBlankLast: sortOrder.nullOrder === "NULLS_LAST",
 			errorMessage: this._errors[`sortOrder-${index}`]
 		};
 	}

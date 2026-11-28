@@ -227,15 +227,16 @@ describe("c-soql-query-editor", () => {
 		expect(warning()).not.toBeNull();
 	});
 
-	it("adds more sort fields once sorted, each ascending or descending, with blank values first by toggle", async () => {
-		const orderBy = [{ field: "LastName", direction: "ASCENDING", nullOrder: "NULLS_FIRST" }];
+	it("adds more sort fields once sorted, each ascending or descending, with blank values last by checkbox", async () => {
+		const orderBy = [{ field: "LastName", direction: "ASCENDING" }];
 		const { element, events } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy });
-		const blanksFirst = (row) => row.querySelector('lightning-input[data-property="nullOrder"]');
+		const blanksLast = (row) => row.querySelector('lightning-input[data-property="nullOrder"]');
 
 		const [first] = rows(element, "sortOrder");
-		expect(blanksFirst(first).type).toBe("toggle");
-		expect(blanksFirst(first).label).toBe("Blank values first");
-		expect(blanksFirst(first).checked).toBe(true);
+		expect(blanksLast(first).type).toBe("checkbox");
+		expect(blanksLast(first).label).toBe("Blank values last");
+		// Like Get Records, an unset null order puts blank values first
+		expect(blanksLast(first).checked).toBe(false);
 		// The first row's Not Sorted removes the sort, so only later rows have a remove button
 		expect(first.querySelector(".editor-row-remove")).toBeNull();
 
@@ -247,10 +248,14 @@ describe("c-soql-query-editor", () => {
 		expect(secondDirection.options.map((option) => option.value)).toEqual(["ASCENDING", "DESCENDING"]);
 		expect(second.querySelector(".editor-row-remove")).not.toBeNull();
 
-		await fire(blanksFirst(first), { checked: false });
-		expect(savedDefinition(events).orderBy).toEqual([
-			{ field: "LastName", direction: "ASCENDING", nullOrder: "NULLS_LAST" }
-		]);
+		await fire(blanksLast(first), { checked: true });
+		expect(savedDefinition(events).orderBy[0]).toEqual({
+			field: "LastName",
+			direction: "ASCENDING",
+			nullOrder: "NULLS_LAST"
+		});
+		await fire(blanksLast(first), { checked: false });
+		expect(savedDefinition(events).orderBy[0].nullOrder).toBe("NULLS_FIRST");
 	});
 
 	it("starts the query when an object is chosen, typing the outputs and record slots to it", async () => {

@@ -31,18 +31,21 @@
 	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 3fr);
 }
 
-/* Get Records' order: Sort Order, then Sort By, then the Blank values first toggle */
+/* Get Records' order: Sort Order, then Sort By, then the Blank values last checkbox */
 .sort-columns {
 	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
 }
 
-/* A toggle's label sits beside it, not above. Its 1.5rem switch tops its box, so a 2rem offset centers it on the
-2rem inputs below their 1.75rem labels */
-.blank-order-toggle {
-	padding-top: 2rem;
+/* Centers the checkbox on the inputs beside it: below their 1.75rem labels, within their 2rem height */
+.blank-order-checkbox {
+	align-items: center;
+	box-sizing: border-box;
+	display: flex;
+	height: 3.75rem;
+	padding-top: 1.75rem;
 }
 
-/* Not Sorted's warning fills the Sort By and toggle columns */
+/* Not Sorted's warning fills the Sort By and checkbox columns */
 .unsorted-warning {
 	grid-column: 2 / -1;
 }
