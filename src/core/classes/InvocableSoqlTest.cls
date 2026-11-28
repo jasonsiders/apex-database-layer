@@ -473,6 +473,24 @@ private with sharing class InvocableSoqlTest {
 	}
 
 	@IsTest
+	private static void shouldTellTheEditorWhetherSystemModeIgnoresSharing() {
+		Boolean isDefaultWithoutSharing = InvocableSoql.isSystemModeWithoutSharing();
+		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
+			DeveloperName = 'InvocableSoqlSystemModeWithoutSharing',
+			Value__c = 'true'
+		);
+		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
+		DatabaseLayer.Utils.Plugins.init();
+
+		Test.startTest();
+		Boolean isConfiguredWithoutSharing = InvocableSoql.isSystemModeWithoutSharing();
+		Test.stopTest();
+
+		Assert.isFalse(isDefaultWithoutSharing, 'SYSTEM_MODE ignored sharing without the parameter');
+		Assert.isTrue(isConfiguredWithoutSharing, 'SYSTEM_MODE applied sharing with the parameter');
+	}
+
+	@IsTest
 	private static void shouldRejectInvalidDefinitions() {
 		InvocableSoql.Query unknownField = InvocableSoqlTest.initQuery('Account', null);
 		unknownField.conditions.add(InvocableSoqlTest.initCondition('Not_A_Field__c', 'EQUALS', 'x'));

@@ -116,6 +116,16 @@ public inherited sharing class InvocableSoql {
 	}
 
 	/**
+	 * @description Tells the action's editor whether SYSTEM_MODE ignores sharing, so it can label the access level
+	 * @return True when the org opts in through the `InvocableSoqlSystemModeWithoutSharing` parameter
+	 */
+	@AuraEnabled(cacheable=true)
+	public static Boolean isSystemModeWithoutSharing() {
+		String parameter = DatabaseLayer.Utils?.getParameter(InvocableSoql.WITHOUT_SHARING_PARAMETER);
+		return parameter == 'true';
+	}
+
+	/**
 	 * @description Lists an object's fields for the action's editor, with what it needs to offer them: types for
 	 * operators and values, relationships for drilling into parent fields, and picklist values
 	 * @param objectApiName The object, ex: "Contact"
@@ -1930,9 +1940,8 @@ public inherited sharing class InvocableSoql {
 		 * @return The rows
 		 */
 		private List<SObject> runQuery(Soql builder) {
-			String parameter = DatabaseLayer.Utils?.getParameter(InvocableSoql.WITHOUT_SHARING_PARAMETER);
 			Boolean isSystemMode = this.accessLevel == System.AccessLevel.SYSTEM_MODE;
-			Boolean isWithoutSharing = isSystemMode && parameter == 'true';
+			Boolean isWithoutSharing = isSystemMode && InvocableSoql.isSystemModeWithoutSharing();
 			return isWithoutSharing ? new InvocableSoql.SystemModeRunner().run(builder) : builder?.query();
 		}
 	}
