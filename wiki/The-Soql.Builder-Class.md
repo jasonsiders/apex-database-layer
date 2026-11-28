@@ -89,7 +89,7 @@ Resets the builder to its default state, clearing all previously set clauses and
 
 ### `selectAll`
 
-Selects all fields of the queried object, or of a parent object through its lookups, by querying the schema for its fields. In `USER_MODE` (the default), fields the running user cannot read are omitted, since user-mode SOQL fails on a field the user can't read instead of dropping it. In `SYSTEM_MODE`, every field is selected. The fields are resolved lazily, so `setAccessLevel` may be called before or after `selectAll`.
+Selects all fields of the queried object, or of a parent object through its lookups, by querying the schema for its fields. In `USER_MODE` (the default), fields the running user cannot read are omitted, since user-mode SOQL fails on a field the user can't read instead of dropping it. In `SYSTEM_MODE`, every field is selected. The fields are resolved when the query's fields are first read, ex: by `toString` or `query`, so `setAccessLevel` and `setFrom` may be called before or after `selectAll`.
 
 A parent is named by its lookups: up to six tokens, SOQL's limit; its relationship path from the queried object, ex: `'Contact.Account'`; or a `Soql.ParentField` that ends in the lookup. A polymorphic lookup, ex: `Case.OwnerId`, selects the fields SOQL allows on it without `TYPEOF`. A field that isn't a lookup, or a path to a relationship that doesn't exist, throws an `IllegalArgumentException`.
 

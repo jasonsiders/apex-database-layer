@@ -526,50 +526,44 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldSelectAllFieldsAtTheLatestAccessLevel() {
-		// Adding, removing, or reading fields doesn't fix selectAll() to the access level at that moment
+		// Adding or removing fields doesn't fix selectAll() to the access level at that moment
 		Integer numAllFields = SObjectType.Account?.fields?.getMap()?.size();
 		User restrictedUser = SoqlTest.buildRestrictedUser();
-		Integer numSystemModeFields;
-		Integer numUserModeFields;
+		Integer numFields;
 
 		Test.startTest();
 		System.runAs(restrictedUser) {
-			Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)
+			numFields = DatabaseLayer.Soql.newQuery(Account.SObjectType)
 				?.selectAll()
 				?.addSelect(Account.Name)
 				?.deselect(Account.Description)
 				?.deselect(Account.Industry)
 				?.setAccessLevel(System.AccessLevel.SYSTEM_MODE)
-				?.toSoql();
-			numSystemModeFields = soql?.selectClauses?.size();
-			soql?.setAccessLevel(System.AccessLevel.USER_MODE);
-			numUserModeFields = soql?.selectClauses?.size();
+				?.toSoql()
+				?.selectClauses
+				?.size();
 		}
 		Test.stopTest();
 
-		Assert.areEqual(numAllFields - 2, numSystemModeFields, 'SYSTEM_MODE should select all but the deselected');
-		Assert.isTrue(numUserModeFields < numSystemModeFields, 'USER_MODE should omit inaccessible fields');
+		Assert.areEqual(numAllFields - 2, numFields, 'SYSTEM_MODE should select all but the deselected');
 	}
 
 	@IsTest
-	private static void shouldSelectAllFieldsOfTheLatestRequestsAndObject() {
+	private static void shouldSelectAllFieldsRequestedAfterARead() {
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)
 			?.setAccessLevel(System.AccessLevel.SYSTEM_MODE)
 			?.selectAll()
 			?.toSoql();
-		// Copies, since selectClauses is live
+		// A copy, since selectClauses is live
 		Set<String> accountFields = soql?.selectClauses?.clone();
 
 		Test.startTest();
 		soql?.selectAll(Account.OwnerId);
-		Set<String> withOwnerFields = soql?.selectClauses?.clone();
-		soql?.setFrom(Contact.SObjectType);
-		Set<String> contactFields = soql?.selectClauses;
+		Set<String> withOwnerFields = soql?.selectClauses;
 		Test.stopTest();
 
 		Assert.isFalse(accountFields?.contains('Owner.Name'), 'Selected Owner fields before requesting them');
 		Assert.isTrue(withOwnerFields?.contains('Owner.Name'), 'Did not select Owner fields requested after a read');
-		Assert.isTrue(contactFields?.contains('LastName'), 'Did not select the fields of the new object');
 	}
 
 	@IsTest
@@ -604,37 +598,15 @@ private class SoqlTest {
 	}
 
 	@IsTest
-	private static void shouldKeepEditsToSelectClausesAcrossAccessLevels() {
-		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)
-			?.setAccessLevel(System.AccessLevel.SYSTEM_MODE)
-			?.selectAll()
-			?.toSoql();
-
-		Test.startTest();
-		soql?.selectClauses?.remove('Name');
-		soql?.selectClauses?.add('Owner.Name');
-		soql?.setAccessLevel(System.AccessLevel.USER_MODE);
-		Set<String> fields = soql?.selectClauses;
-		Test.stopTest();
-
-		Assert.isFalse(fields?.contains('Name'), 'Selected a field removed from selectClauses again');
-		Assert.isTrue(fields?.contains('Owner.Name'), 'Dropped a field added to selectClauses');
-		Assert.isTrue(fields?.contains('Industry'), 'Did not expand selectAll at the new access level');
-		Assert.isTrue(soql?.toString()?.contains('Owner.Name'), 'Query does not select the added field');
-	}
-
-	@IsTest
 	private static void shouldKeepAFieldAddedBackAfterDeselectingIt() {
-		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)
+		Test.startTest();
+		Set<String> fields = DatabaseLayer.Soql.newQuery(Account.SObjectType)
 			?.setAccessLevel(System.AccessLevel.SYSTEM_MODE)
 			?.selectAll()
-			?.toSoql();
-		Assert.isTrue(soql?.selectClauses?.contains('Name'), 'Did not expand selectAll');
-
-		Test.startTest();
-		soql?.deselect(Account.Name);
-		soql?.addSelect(Account.Name);
-		Set<String> fields = soql?.selectClauses;
+			?.deselect(Account.Name)
+			?.addSelect(Account.Name)
+			?.toSoql()
+			?.selectClauses;
 		Test.stopTest();
 
 		Assert.isTrue(fields?.contains('Name'), 'Dropped a field added back after deselecting it');
