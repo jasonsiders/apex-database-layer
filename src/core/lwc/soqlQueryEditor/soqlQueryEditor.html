@@ -213,13 +213,16 @@
 										variant="warning"
 										size="x-small"
 									></lightning-icon>
-									<span class="slds-var-m-left_x-small">{unsortedWarning}</span>
+									<!-- Get Records' warning, word for word -->
+									<span class="slds-var-m-left_x-small">
+										If you store only the first record, filter by a unique field, such as ID.
+									</span>
 								</div>
 							</div>
 						</div>
+						<!-- Hidden, not removed, on the first row, so it stays as wide as the rest -->
 						<lightning-button-icon
-							lwc:if={sortOrder.isRemovable}
-							class="editor-row-remove"
+							class={sortOrder.removeClass}
 							data-index={sortOrder.index}
 							icon-name="utility:delete"
 							variant="border-filled"
@@ -227,7 +230,6 @@
 							title="Remove sort field"
 							onclick={handleRemoveSort}
 						></lightning-button-icon>
-						<span lwc:else class="editor-row-remove-spacer"></span>
 					</div>
 				</template>
 				<lightning-button

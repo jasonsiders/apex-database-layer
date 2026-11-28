@@ -245,9 +245,9 @@ describe("c-soql-query-editor", () => {
 		expect(blanksLast(first).label).toBe("Blank values last");
 		// Like Get Records, an unset null order puts blank values first
 		expect(blanksLast(first).checked).toBe(false);
-		// The first row's Not Sorted removes the sort, so only later rows have a remove button
-		expect(first.querySelector(".editor-row-remove")).toBeNull();
-		expect(second.querySelector(".editor-row-remove")).not.toBeNull();
+		// The first row's Not Sorted removes the sort, so only later rows show a remove button
+		expect(first.querySelector(".editor-row-remove").classList).toContain("slds-hidden");
+		expect(second.querySelector(".editor-row-remove").classList).not.toContain("slds-hidden");
 
 		element.shadowRoot.querySelector('lightning-button[data-name="addSort"]').click();
 		await flush();

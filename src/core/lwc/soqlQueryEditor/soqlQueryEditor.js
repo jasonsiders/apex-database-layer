@@ -19,9 +19,15 @@ import {
 	validateRange
 } from "c/soqlQueryDefinition";
 
-// Get Records' warning beside Not Sorted, word for word
-const UNSORTED_WARNING = "If you store only the first record, filter by a unique field, such as ID.";
 const USER_MODE_HELP = "User Mode gets only the records and fields the running user can see.";
+/**
+ * @description Says a System Mode is off in this org, and how to turn it on
+ * @param {String} mode The mode that's off, ex: "System Mode With Sharing"
+ * @param {String} value The parameter value that turns it on
+ * @returns {String} The help sentence
+ */
+const describeDisabledMode = (mode, value) =>
+	`${mode} is off in this org: to enable it, in Setup > Custom Metadata Types, create or edit the InvocableSoqlSystemModeWithoutSharing Database Layer Parameter and set its Value to ${value}.`;
 // System Mode's label and help by whether the InvocableSoqlSystemModeWithoutSharing parameter makes it ignore sharing;
 // the help names only the mode the org allows, and how to enable the other
 const SYSTEM_MODES = new Map([
@@ -29,14 +35,14 @@ const SYSTEM_MODES = new Map([
 		true,
 		{
 			label: "System Mode Without Sharing",
-			help: `${USER_MODE_HELP} System Mode Without Sharing ignores object and field permissions and sharing, so it gets every record. System Mode With Sharing is off in this org: enable it by setting the InvocableSoqlSystemModeWithoutSharing Database Layer Parameter's Value to false, in Setup > Custom Metadata Types.`
+			help: `${USER_MODE_HELP} System Mode Without Sharing ignores object and field permissions and sharing, so it gets every record. ${describeDisabledMode("System Mode With Sharing", "false")}`
 		}
 	],
 	[
 		false,
 		{
 			label: "System Mode With Sharing",
-			help: `${USER_MODE_HELP} System Mode With Sharing ignores object and field permissions, but gets only records the user can see. System Mode Without Sharing, which gets every record, is off in this org: enable it by setting the InvocableSoqlSystemModeWithoutSharing Database Layer Parameter's Value to true, in Setup > Custom Metadata Types.`
+			help: `${USER_MODE_HELP} System Mode With Sharing ignores object and field permissions, but gets only records the user can see. ${describeDisabledMode("System Mode Without Sharing, which gets every record,", "true")}`
 		}
 	]
 ]);
@@ -162,7 +168,6 @@ const USAGES = [
 export default class SoqlQueryEditor extends FlowPropertyEditor {
 	accessLevelHelp = UNKNOWN_SYSTEM_MODE.help;
 	accessLevels = ACCESS_LEVELS;
-	unsortedWarning = UNSORTED_WARNING;
 	rowLimitRange = ROW_LIMIT_RANGE;
 	rowOffsetRange = ROW_OFFSET_RANGE;
 	usages = USAGES;
@@ -530,10 +535,10 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	handleSortChange(event) {
 		const { index, property } = event.target.dataset;
 		const { value } = event.detail;
-		const position = Number(index);
 		if (value === NOT_SORTED) {
 			this._updateDefinition({ orderBy: [] });
 		} else {
+			const position = Number(index);
 			this._updateSortOrder(position, { [property]: value });
 		}
 	}
@@ -605,7 +610,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			index,
 			direction,
 			directionOptions: index === 0 ? FIRST_DIRECTIONS : DIRECTIONS,
-			isRemovable: index > 0,
+			removeClass: index > 0 ? "editor-row-remove" : "editor-row-remove slds-hidden",
 			isBlankLast: sortOrder.nullOrder === "NULLS_LAST",
 			errorMessage: this._errors[`sortOrder-${index}`]
 		};
