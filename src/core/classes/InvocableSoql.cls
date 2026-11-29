@@ -155,7 +155,7 @@ public inherited sharing class InvocableSoql {
 		/** @description The field's API name **/
 		@AuraEnabled
 		public String apiName;
-		/** @description Conditions can only use filterable fields **/
+		/** @description Conditions can only use filterable fields; never compound address or location fields **/
 		@AuraEnabled
 		public Boolean isFilterable;
 		/** @description A lookup to several objects, or that SOQL resolves to Name, ex: Task.WhoId, takes any records **/
@@ -192,9 +192,12 @@ public inherited sharing class InvocableSoql {
 			List<SObjectType> parents = field?.getReferenceTo();
 			List<Schema.PicklistEntry> entries = field?.getPicklistValues();
 			String parentName = DatabaseLayer.Utils.Schema.toEntityName(field);
-			Boolean isId = field?.getType() == Schema.DisplayType.ID;
+			Schema.DisplayType fieldType = field?.getType();
+			Boolean isId = fieldType == Schema.DisplayType.ID;
+			// Describe calls compound fields filterable, but SOQL filters them only with DISTANCE(), which this lacks
+			Boolean isCompound = fieldType == Schema.DisplayType.ADDRESS || fieldType == Schema.DisplayType.LOCATION;
 			this.apiName = field?.getName();
-			this.isFilterable = field?.isFilterable();
+			this.isFilterable = field?.isFilterable() == true && !isCompound;
 			String firstParent = parents?.isEmpty() == false ? parents?.get(0)?.toString() : null;
 			// A lookup that resolves to Name drills into an object that holds no records, so it takes any object's
 			this.isPolymorphic = parents?.size() > 1 || parentName != firstParent;
@@ -203,7 +206,7 @@ public inherited sharing class InvocableSoql {
 			this.picklistValues = this.initPicklistOptions(entries);
 			this.referenceTo = isId ? objectApiName : parentName;
 			this.relationshipName = field?.getRelationshipName();
-			this.type = field?.getType()?.name();
+			this.type = fieldType?.name();
 		}
 
 		/**
