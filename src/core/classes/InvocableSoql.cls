@@ -979,13 +979,19 @@ public inherited sharing class InvocableSoql {
 		 * @return The query, with `WHERE_PLACEHOLDER` as its WHERE clause, or none when there are no conditions
 		 */
 		private String getQueryTemplate(System.AccessLevel accessLevel) {
-			String template = this.queryTemplatesByAccessLevel?.get(accessLevel);
-			if (template == null) {
-				InvocableSoql.Placeholder whereClause = new InvocableSoql.Placeholder();
-				template = this.initSoql(whereClause, accessLevel)?.toString();
-				this.queryTemplatesByAccessLevel?.put(accessLevel, template);
-			}
+			String template = this.queryTemplatesByAccessLevel?.get(accessLevel) ?? this.renderTemplate(accessLevel);
+			this.queryTemplatesByAccessLevel?.put(accessLevel, template);
 			return template;
+		}
+
+		/**
+		 * @description Renders the query with a placeholder for the WHERE clause
+		 * @param accessLevel The access level to query in
+		 * @return The query, with `WHERE_PLACEHOLDER` as its WHERE clause, or none when there are no conditions
+		 */
+		private String renderTemplate(System.AccessLevel accessLevel) {
+			InvocableSoql.Placeholder whereClause = new InvocableSoql.Placeholder();
+			return this.initSoql(whereClause, accessLevel)?.toString();
 		}
 
 		/**
@@ -1245,7 +1251,7 @@ public inherited sharing class InvocableSoql {
 		 * @throws System.IllegalArgumentException When a record has no ID
 		 */
 		private List<Id> getRecordIds(List<SObject> records) {
-			Map<Id, SObject> recordsById = new Map<Id, SObject>();
+			Map<Id, SObject> recordsById = new Map<Id, SObject>{};
 			recordsById?.putAll(records);
 			// After putAll from a typed list, ex: List<Account>, containsKey(null) misses null; keySet() finds it
 			if (recordsById?.keySet()?.contains(null) == true) {
