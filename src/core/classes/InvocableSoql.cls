@@ -197,7 +197,7 @@ public inherited sharing class InvocableSoql {
 			// Describe calls compound fields filterable, but SOQL filters them only with DISTANCE(), which this lacks
 			Boolean isCompound = fieldType == Schema.DisplayType.ADDRESS || fieldType == Schema.DisplayType.LOCATION;
 			this.apiName = field?.getName();
-			this.isFilterable = field?.isFilterable() == true && !isCompound;
+			this.isFilterable = field?.isFilterable() == true && isCompound == false;
 			String firstParent = parents?.isEmpty() == false ? parents?.get(0)?.toString() : null;
 			// A lookup that resolves to Name drills into an object that holds no records, so it takes any object's
 			this.isPolymorphic = parents?.size() > 1 || parentName != firstParent;
