@@ -1,10 +1,33 @@
 /**
  * @description Tests `InvocableSoql` with sharing, as Flow calls it, with no Apex caller whose sharing it could inherit
  */
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs,PMD.CyclomaticComplexity,PMD.NcssCount')
+// PMD's class-level CognitiveComplexity counts the inner builders' code again in this class's total
+@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs,PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.NcssCount')
 @IsTest
 private with sharing class InvocableSoqlTest {
 	private static final List<Object> NO_VALUES = new List<Object>{};
+	// Titles a user might type, ex: text1 = {!$Record.Title}
+	private static final List<String> TITLES = new List<String>{
+		'acme corp',
+		'ACME Corp',
+		'Acme Corporation',
+		'café noir',
+		'O\'Brien & Sons',
+		'50% Off_Co',
+		'50% off_co',
+		'Back\\slash Ltd',
+		'No Match Inc',
+		null,
+		'Zeta',
+		'zeta',
+		'Acme',
+		'Ac%',
+		'50%',
+		'50_',
+		'Back\\',
+		'Caf',
+		'o\''
+	};
 
 	static {
 		// Custom metadata actually defined in the org should not interfere with this test:
@@ -17,11 +40,11 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldQueryWithStaticCondition() {
 		Account acme = InvocableSoqlTest.initAccount('Acme', null);
 		InvocableSoqlTest.mockRows(new List<SObject>{ acme });
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', new List<String>{ 'Name' });
-		query.conditions.add(InvocableSoqlTest.initCondition('Name', 'EQUALS', 'Acme'));
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')?.addField('Name');
+		query?.addCondition('Name', 'EQUALS', 'Acme');
 
 		Test.startTest();
-		InvocableSoql.Output output = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(query));
+		InvocableSoql.Output output = query?.invoke();
 		Test.stopTest();
 
 		Assert.areEqual(1, output?.records?.size(), 'Wrong # of records');
@@ -37,11 +60,11 @@ private with sharing class InvocableSoqlTest {
 		insert account;
 		Contact orphan = new Contact(LastName = 'Orphan');
 		insert new List<Contact>{ orphan, new Contact(LastName = 'Employee', AccountId = account.Id) };
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Contact', null);
-		query.conditions.add(InvocableSoqlTest.initCondition('AccountId', 'EQUALS', null));
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Contact');
+		query?.addCondition('AccountId', 'EQUALS', null);
 
 		Test.startTest();
-		InvocableSoql.Output output = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(query));
+		InvocableSoql.Output output = query?.invoke();
 		Test.stopTest();
 
 		Assert.areEqual(1, output?.records?.size(), 'Wrong # of records');
@@ -51,10 +74,10 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldReturnEmptyResults() {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', null);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account');
 
 		Test.startTest();
-		InvocableSoql.Output output = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(query));
+		InvocableSoql.Output output = query?.invoke();
 		Test.stopTest();
 
 		Assert.isTrue(output?.records?.isEmpty(), 'Wrong records: ' + output?.records);
@@ -73,14 +96,14 @@ private with sharing class InvocableSoqlTest {
 			new Contact(AccountId = account.Id, Birthdate = birthdate, LastName = 'Match'),
 			new Contact(AccountId = account.Id, Birthdate = birthdate, LastName = 'Other')
 		};
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Contact', new List<String>{ 'LastName' });
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('LastName', 'EQUALS', 'text1'));
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Birthdate', 'EQUALS', 'date1'));
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('IsDeleted', 'EQUALS', 'boolean1'));
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Contact')?.addField('LastName');
+		query?.addSlotCondition('LastName', 'EQUALS', 'text1');
+		query?.addSlotCondition('Birthdate', 'EQUALS', 'date1');
+		query?.addSlotCondition('IsDeleted', 'EQUALS', 'boolean1');
 		// Flow passes numbers as Decimals, which SOQL can't bind to an Integer field without coercion:
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Account.NumberOfEmployees', 'EQUALS', 'number1'));
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('LastModifiedDate', 'GREATER_THAN', 'dateTime1'));
-		InvocableSoql.Input input = InvocableSoqlTest.initInput(query);
+		query?.addSlotCondition('Account.NumberOfEmployees', 'EQUALS', 'number1');
+		query?.addSlotCondition('LastModifiedDate', 'GREATER_THAN', 'dateTime1');
+		InvocableSoql.Input input = query?.toInput();
 		input.text1 = 'Match';
 		input.date1 = birthdate;
 		input.boolean1 = false;
@@ -109,11 +132,11 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldBindTimes() {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('BusinessHours', null);
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('MondayStartTime', 'GREATER_OR_EQUAL', 'time1'));
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('BusinessHours');
+		query?.addSlotCondition('MondayStartTime', 'GREATER_OR_EQUAL', 'time1');
 		// A typed time has no zone; JSON alone would read it in the running user's time zone:
-		query.conditions.add(InvocableSoqlTest.initCondition('MondayEndTime', 'LESS_THAN', '17:30'));
-		InvocableSoql.Input input = InvocableSoqlTest.initInput(query);
+		query?.addCondition('MondayEndTime', 'LESS_THAN', '17:30');
+		InvocableSoql.Input input = query?.toInput();
 		input.time1 = Time.newInstance(9, 30, 0, 0);
 
 		Test.startTest();
@@ -129,15 +152,15 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldBindBlankDatesAndTimesAsNull() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(new List<SObject>{});
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Contact', null);
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Birthdate', 'EQUALS', 'date1'));
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('EmailBouncedDate', 'EQUALS', 'dateTime1'));
-		InvocableSoql.Query timeQuery = InvocableSoqlTest.initQuery('BusinessHours', null);
-		timeQuery.conditions.add(InvocableSoqlTest.initSlotCondition('MondayStartTime', 'EQUALS', 'time1'));
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Contact');
+		query?.addSlotCondition('Birthdate', 'EQUALS', 'date1');
+		query?.addSlotCondition('EmailBouncedDate', 'EQUALS', 'dateTime1');
+		InvocableSoqlTest.QueryBuilder timeQuery = new InvocableSoqlTest.QueryBuilder('BusinessHours');
+		timeQuery?.addSlotCondition('MondayStartTime', 'EQUALS', 'time1');
 
 		Test.startTest();
-		InvocableSoql.Output output = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(query));
-		InvocableSoql.Output timeOutput = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(timeQuery));
+		InvocableSoql.Output output = query?.invoke();
+		InvocableSoql.Output timeOutput = timeQuery?.invoke();
 		Test.stopTest();
 
 		// Like Get Records, a blank resource finds blank fields; JSON alone can't read null as a date:
@@ -155,9 +178,9 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldMatchRecordCollectionByIds() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(new List<SObject>{});
 		Account account = InvocableSoqlTest.initAccount('Acme', null);
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Contact', new List<String>{ 'LastName' });
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('AccountId', 'IN', 'recordCollection1'));
-		InvocableSoql.Input input = InvocableSoqlTest.initInput(query);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Contact')?.addField('LastName');
+		query?.addSlotCondition('AccountId', 'IN', 'recordCollection1');
+		InvocableSoql.Input input = query?.toInput();
 		// Duplicates collapse, like they would in IN:
 		input.recordCollection1 = new List<Account>{ account, account };
 
@@ -175,9 +198,9 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldThrowForRecordWithoutId() {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Contact', null);
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('AccountId', 'IN', 'recordCollection1'));
-		InvocableSoql.Input input = InvocableSoqlTest.initInput(query);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Contact');
+		query?.addSlotCondition('AccountId', 'IN', 'recordCollection1');
+		InvocableSoql.Input input = query?.toInput();
 		input.recordCollection1 = new List<Account>{ new Account(Name = 'Unsaved') };
 
 		Test.startTest();
@@ -189,11 +212,11 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldBindUnsetCollectionAsEmpty() {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', null);
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Name', 'IN', 'textCollection1'));
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account');
+		query?.addSlotCondition('Name', 'IN', 'textCollection1');
 
 		Test.startTest();
-		InvocableSoql.Output output = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(query));
+		InvocableSoql.Output output = query?.invoke();
 		Test.stopTest();
 
 		Assert.areEqual('SELECT Id, Name FROM Account WHERE Name IN ()', output?.queryString, 'Wrong query');
@@ -218,14 +241,14 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldQueryParentFields() {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Contact', new List<String>{ 'Account.Name' });
-		query.conditions.add(InvocableSoqlTest.initCondition('Account.Owner.IsActive', 'EQUALS', 'true'));
-		InvocableSoql.Query tasks = InvocableSoqlTest.initQuery('Task', new List<String>{ 'Who.Name' });
-		tasks.conditions.add(InvocableSoqlTest.initCondition('Who.Type', 'EQUALS', 'Contact'));
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Contact')?.addField('Account.Name');
+		query?.addCondition('Account.Owner.IsActive', 'EQUALS', 'true');
+		InvocableSoqlTest.QueryBuilder tasks = new InvocableSoqlTest.QueryBuilder('Task')?.addField('Who.Name');
+		tasks?.addCondition('Who.Type', 'EQUALS', 'Contact');
 
 		Test.startTest();
-		InvocableSoql.Output output = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(query));
-		InvocableSoql.Output taskOutput = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(tasks));
+		InvocableSoql.Output output = query?.invoke();
+		InvocableSoql.Output taskOutput = tasks?.invoke();
 		Test.stopTest();
 
 		String expected = 'SELECT Id, Account.Name, Account.Owner.IsActive FROM Contact WHERE Account.Owner.IsActive = true';
@@ -236,20 +259,17 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldApplyConditionLogic() {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', null);
-		query.conditions.add(InvocableSoqlTest.initCondition('Name', 'EQUALS', 'Acme'));
-		query.conditions.add(InvocableSoqlTest.initCondition('Name', 'EQUALS', 'Beta'));
-		query.conditions.add(InvocableSoqlTest.initCondition('Site', 'EQUALS', 'West'));
-		InvocableSoql.Query anyQuery = (InvocableSoql.Query) JSON.deserialize(
-			JSON.serialize(query),
-			InvocableSoql.Query.class
-		);
-		anyQuery.conditionLogic = 'or';
-		query.conditionLogic = '1 OR (2 AND NOT 3)';
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account');
+		query?.addCondition('Name', 'EQUALS', 'Acme');
+		query?.addCondition('Name', 'EQUALS', 'Beta');
+		query?.addCondition('Site', 'EQUALS', 'West');
+		InvocableSoqlTest.QueryBuilder anyQuery = query?.copy();
+		anyQuery?.setConditionLogic('or');
+		query?.setConditionLogic('1 OR (2 AND NOT 3)');
 
 		Test.startTest();
-		InvocableSoql.Output customOutput = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(query));
-		InvocableSoql.Output anyOutput = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(anyQuery));
+		InvocableSoql.Output customOutput = query?.invoke();
+		InvocableSoql.Output anyOutput = anyQuery?.invoke();
 		Test.stopTest();
 
 		// Grouped, so a condition that a SOQL plugin adds applies to all of it:
@@ -263,14 +283,14 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldWrapNegatedGroups() {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', null);
-		query.conditions.add(InvocableSoqlTest.initCondition('Name', 'EQUALS', 'Acme'));
-		query.conditions.add(InvocableSoqlTest.initCondition('Name', 'EQUALS', 'Beta'));
-		query.conditions.add(InvocableSoqlTest.initCondition('Site', 'EQUALS', 'East'));
-		query.conditionLogic = 'not (1 or 2) and not not 3';
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account');
+		query?.addCondition('Name', 'EQUALS', 'Acme');
+		query?.addCondition('Name', 'EQUALS', 'Beta');
+		query?.addCondition('Site', 'EQUALS', 'East');
+		query?.setConditionLogic('not (1 or 2) and not not 3');
 
 		Test.startTest();
-		InvocableSoql.Output output = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(query));
+		InvocableSoql.Output output = query?.invoke();
 		Test.stopTest();
 
 		String expected =
@@ -281,31 +301,22 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldRejectInvalidConditionLogic() {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', null);
-		query.conditions.add(InvocableSoqlTest.initCondition('Name', 'EQUALS', 'Acme'));
-		InvocableSoql.Query outOfRange = (InvocableSoql.Query) JSON.deserialize(
-			JSON.serialize(query),
-			InvocableSoql.Query.class
-		);
-		InvocableSoql.Query unbalanced = (InvocableSoql.Query) JSON.deserialize(
-			JSON.serialize(query),
-			InvocableSoql.Query.class
-		);
-		InvocableSoql.Query mixed = (InvocableSoql.Query) JSON.deserialize(
-			JSON.serialize(query),
-			InvocableSoql.Query.class
-		);
-		outOfRange.conditionLogic = '1 AND 2';
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account');
+		query?.addCondition('Name', 'EQUALS', 'Acme');
+		InvocableSoqlTest.QueryBuilder outOfRange = query?.copy();
+		InvocableSoqlTest.QueryBuilder unbalanced = query?.copy();
+		InvocableSoqlTest.QueryBuilder mixed = query?.copy();
+		outOfRange?.setConditionLogic('1 AND 2');
 		// SOQL would fail every query on a syntax error, so the action fails first, naming the logic
-		unbalanced.conditionLogic = 'NOT (1';
-		mixed.conditionLogic = '(1 OR 1) AND 1 OR 1';
-		query.conditionLogic = '1 OR Name != null';
+		unbalanced?.setConditionLogic('NOT (1');
+		mixed?.setConditionLogic('(1 OR 1) AND 1 OR 1');
+		query?.setConditionLogic('1 OR Name != null');
 
 		Test.startTest();
-		Exception injectedError = InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(query));
-		Exception outOfRangeError = InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(outOfRange));
-		Exception unbalancedError = InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(unbalanced));
-		Exception mixedError = InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(mixed));
+		Exception injectedError = query?.invokeAndCatch();
+		Exception outOfRangeError = outOfRange?.invokeAndCatch();
+		Exception unbalancedError = unbalanced?.invokeAndCatch();
+		Exception mixedError = mixed?.invokeAndCatch();
 		Test.stopTest();
 
 		Assert.isInstanceOfType(injectedError, IllegalArgumentException.class, 'Wrong error: ' + injectedError);
@@ -316,14 +327,14 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldRejectLogicThatLeavesOutACondition() {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', null);
-		query.conditions.add(InvocableSoqlTest.initCondition('Name', 'EQUALS', 'Acme'));
-		query.conditions.add(InvocableSoqlTest.initCondition('Site', 'EQUALS', 'East'));
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account');
+		query?.addCondition('Name', 'EQUALS', 'Acme');
+		query?.addCondition('Site', 'EQUALS', 'East');
 		// Like Get Records, a condition the logic leaves out fails, rather than silently not applying
-		query.conditionLogic = '1';
+		query?.setConditionLogic('1');
 
 		Test.startTest();
-		Exception caughtError = InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(query));
+		Exception caughtError = query?.invokeAndCatch();
 		Test.stopTest();
 
 		Assert.isInstanceOfType(caughtError, IllegalArgumentException.class, 'Wrong error: ' + caughtError);
@@ -331,13 +342,13 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldRejectLogicWithALongDigitRunCleanly() {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', null);
-		query.conditions.add(InvocableSoqlTest.initCondition('Name', 'EQUALS', 'Acme'));
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account');
+		query?.addCondition('Name', 'EQUALS', 'Acme');
 		// A backtracking regex would hit Apex's "Regex too complicated" limit, which no catch block can handle
-		query.conditionLogic = '1'.repeat(40) + 'x';
+		query?.setConditionLogic('1'.repeat(40) + 'x');
 
 		Test.startTest();
-		Exception caughtError = InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(query));
+		Exception caughtError = query?.invokeAndCatch();
 		Test.stopTest();
 
 		Assert.isInstanceOfType(caughtError, IllegalArgumentException.class, 'Wrong error: ' + caughtError);
@@ -345,8 +356,10 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldReadSlotsAgainWhenAnInputIsReused() {
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Name', 'EQUALS', 'text1');
-		InvocableSoql.Input input = InvocableSoqlTest.initTextInput(query, 'Acme');
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'EQUALS', 'text1');
+		InvocableSoql.Input input = query?.toTextInput('Acme');
 		InvocableSoql.Output first = InvocableSoqlTest.invoke(input);
 		input.text1 = 'Beta';
 
@@ -363,26 +376,16 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldRenderLiteralOnlyConditions() {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', null);
-		InvocableSoql.Condition includes = InvocableSoqlTest.initCondition('Name', 'INCLUDES', null);
-		includes.values = new List<String>{ 'a;b', 'c' };
-		InvocableSoql.Condition excludes = InvocableSoqlTest.initCondition('Site', 'EXCLUDES', null);
-		excludes.values = new List<String>{ 'it\'s', 'C:\\' };
-		InvocableSoql.Condition dateLiteral = InvocableSoqlTest.initCondition('CreatedDate', 'GREATER_THAN', null);
-		dateLiteral.dateLiteral = 'LAST_N_DAYS:30';
-		query.conditions.addAll(
-			new List<InvocableSoql.Condition>{
-				includes,
-				excludes,
-				InvocableSoqlTest.initCondition('Phone', 'IS_NULL', 'true'),
-				// Like Get Records, Is Null takes true or false; false finds the records with a value
-				InvocableSoqlTest.initCondition('Fax', 'IS_NULL', 'false'),
-				dateLiteral
-			}
-		);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account');
+		query?.addValuesCondition('Name', 'INCLUDES', new List<String>{ 'a;b', 'c' });
+		query?.addValuesCondition('Site', 'EXCLUDES', new List<String>{ 'it\'s', 'C:\\' });
+		query?.addCondition('Phone', 'IS_NULL', 'true');
+		// Like Get Records, Is Null takes true or false; false finds the records with a value
+		query?.addCondition('Fax', 'IS_NULL', 'false');
+		query?.addDateLiteralCondition('CreatedDate', 'GREATER_THAN', 'LAST_N_DAYS:30');
 
 		Test.startTest();
-		InvocableSoql.Output output = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(query));
+		InvocableSoql.Output output = query?.invoke();
 		Test.stopTest();
 
 		String expected =
@@ -393,13 +396,11 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldRejectMalformedDateLiteral() {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', null);
-		InvocableSoql.Condition condition = InvocableSoqlTest.initCondition('CreatedDate', 'EQUALS', null);
-		condition.dateLiteral = 'TODAY OR Name != null';
-		query.conditions.add(condition);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account');
+		query?.addDateLiteralCondition('CreatedDate', 'EQUALS', 'TODAY OR Name != null');
 
 		Test.startTest();
-		Exception caughtError = InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(query));
+		Exception caughtError = query?.invokeAndCatch();
 		Test.stopTest();
 
 		Assert.isInstanceOfType(caughtError, IllegalArgumentException.class, 'Wrong error: ' + caughtError);
@@ -407,20 +408,15 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldApplyOrderByLimitAndOffset() {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', new List<String>{ 'Name' });
-		InvocableSoql.SortOrder byName = new InvocableSoql.SortOrder();
-		byName.field = 'Name';
-		byName.direction = 'DESCENDING';
-		byName.nullOrder = 'NULLS_LAST';
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')?.addField('Name');
+		query?.addOrderBy('Name', 'DESCENDING', 'NULLS_LAST');
 		// A blank null order is SOQL's default, NULLS FIRST, so the query sorts like Get Records
-		InvocableSoql.SortOrder byId = new InvocableSoql.SortOrder();
-		byId.field = 'Id';
-		query.orderBy = new List<InvocableSoql.SortOrder>{ byName, byId };
-		query.rowLimit = 1;
-		query.rowOffset = 1;
+		query?.addOrderBy('Id', null, null);
+		query?.setRowLimit(1);
+		query?.setRowOffset(1);
 
 		Test.startTest();
-		InvocableSoql.Output output = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(query));
+		InvocableSoql.Output output = query?.invoke();
 		Test.stopTest();
 
 		String expected = 'SELECT Id, Name FROM Account ORDER BY Name DESC NULLS LAST, Id ASC NULLS FIRST LIMIT 1 OFFSET 1';
@@ -430,27 +426,27 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldRejectLimitsAndOffsetsSoqlWould() {
 		// A merged query leaves out LIMIT and OFFSET, so SOQL never checks them; the action must, at any batch size
-		InvocableSoql.Query negativeLimit = InvocableSoqlTest.initQuery('Account', null);
-		negativeLimit.rowLimit = -1;
-		InvocableSoql.Query negativeOffset = InvocableSoqlTest.initQuery('Account', null);
-		negativeOffset.rowOffset = -1;
-		InvocableSoql.Query largeOffset = InvocableSoqlTest.initQuery('Account', null);
-		largeOffset.rowOffset = 2001;
-		InvocableSoql.Query lockedOffset = InvocableSoqlTest.initQuery('Account', null);
-		lockedOffset.rowOffset = 0;
-		lockedOffset.usage = 'FOR_UPDATE';
-		InvocableSoql.Query edges = InvocableSoqlTest.initQuery('Account', null);
-		edges.rowLimit = 0;
-		edges.rowOffset = 2000;
+		InvocableSoqlTest.QueryBuilder negativeLimit = new InvocableSoqlTest.QueryBuilder('Account');
+		negativeLimit?.setRowLimit(-1);
+		InvocableSoqlTest.QueryBuilder negativeOffset = new InvocableSoqlTest.QueryBuilder('Account');
+		negativeOffset?.setRowOffset(-1);
+		InvocableSoqlTest.QueryBuilder largeOffset = new InvocableSoqlTest.QueryBuilder('Account');
+		largeOffset?.setRowOffset(2001);
+		InvocableSoqlTest.QueryBuilder lockedOffset = new InvocableSoqlTest.QueryBuilder('Account');
+		lockedOffset?.setRowOffset(0);
+		lockedOffset?.setUsage('FOR_UPDATE');
+		InvocableSoqlTest.QueryBuilder edges = new InvocableSoqlTest.QueryBuilder('Account');
+		edges?.setRowLimit(0);
+		edges?.setRowOffset(2000);
 
 		Test.startTest();
 		List<Exception> errors = new List<Exception>{
-			InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(negativeLimit)),
-			InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(negativeOffset)),
-			InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(largeOffset)),
-			InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(lockedOffset))
+			negativeLimit?.invokeAndCatch(),
+			negativeOffset?.invokeAndCatch(),
+			largeOffset?.invokeAndCatch(),
+			lockedOffset?.invokeAndCatch()
 		};
-		Exception edgeError = InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(edges));
+		Exception edgeError = edges?.invokeAndCatch();
 		Test.stopTest();
 
 		Assert.isInstanceOfType(errors[0], IllegalArgumentException.class, 'Wrong limit error: ' + errors[0]);
@@ -462,12 +458,12 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldApplyUsage() {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', null);
-		query.conditions.add(InvocableSoqlTest.initCondition('IsDeleted', 'EQUALS', 'true'));
-		query.usage = 'ALL_ROWS';
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account');
+		query?.addCondition('IsDeleted', 'EQUALS', 'true');
+		query?.setUsage('ALL_ROWS');
 
 		Test.startTest();
-		InvocableSoql.Output output = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(query));
+		InvocableSoql.Output output = query?.invoke();
 		Test.stopTest();
 
 		Assert.areEqual('SELECT Id, IsDeleted FROM Account WHERE IsDeleted = true ALL ROWS', output?.queryString);
@@ -476,10 +472,11 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldApplyAccessLevel() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(new List<SObject>{});
-		InvocableSoql.Input systemMode = InvocableSoqlTest.initInput(InvocableSoqlTest.initQuery('Account', null));
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account');
+		InvocableSoql.Input systemMode = query?.toInput();
 		systemMode.accessLevel = 'SYSTEM_MODE';
-		InvocableSoql.Input userMode = InvocableSoqlTest.initInput(InvocableSoqlTest.initQuery('Account', null));
-		InvocableSoql.Input invalid = InvocableSoqlTest.initInput(InvocableSoqlTest.initQuery('Account', null));
+		InvocableSoql.Input userMode = query?.toInput();
+		InvocableSoql.Input invalid = query?.toInput();
 		invalid.accessLevel = 'GOD_MODE';
 
 		Test.startTest();
@@ -540,44 +537,40 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldRejectInvalidDefinitions() {
-		InvocableSoql.Query unknownField = InvocableSoqlTest.initQuery('Account', null);
-		unknownField.conditions.add(InvocableSoqlTest.initCondition('Not_A_Field__c', 'EQUALS', 'x'));
-		InvocableSoql.Query unknownParent = InvocableSoqlTest.initQuery('Contact', null);
-		unknownParent.conditions.add(InvocableSoqlTest.initCondition('Nope.Name', 'EQUALS', 'x'));
-		InvocableSoql.Query unknownOperator = InvocableSoqlTest.initQuery('Account', null);
-		unknownOperator.conditions.add(InvocableSoqlTest.initCondition('Name', 'SOUNDS_LIKE', 'x'));
-		InvocableSoql.Query unknownSlot = InvocableSoqlTest.initQuery('Account', null);
-		unknownSlot.conditions.add(InvocableSoqlTest.initSlotCondition('Name', 'EQUALS', 'text99'));
-		InvocableSoql.Query unknownSelectField = InvocableSoqlTest.initQuery(
-			'Account',
-			new List<String>{ 'Name, (SELECT Id FROM Contacts)' }
-		);
-		InvocableSoql.Query unknownSortField = InvocableSoqlTest.initQuery('Account', null);
-		InvocableSoql.SortOrder badSort = new InvocableSoql.SortOrder();
-		badSort.field = 'Nope__c';
-		unknownSortField.orderBy = new List<InvocableSoql.SortOrder>{ badSort };
-		InvocableSoql.Query malformedDateLiteral = InvocableSoqlTest.initQuery('Account', null);
-		InvocableSoql.Condition fakeLiteral = InvocableSoqlTest.initCondition('CreatedDate', 'EQUALS', null);
-		fakeLiteral.dateLiteral = 'FOO_BAR:3';
-		malformedDateLiteral.conditions.add(fakeLiteral);
+		InvocableSoqlTest.QueryBuilder unknownField = new InvocableSoqlTest.QueryBuilder('Account');
+		unknownField?.addCondition('Not_A_Field__c', 'EQUALS', 'x');
+		InvocableSoqlTest.QueryBuilder unknownParent = new InvocableSoqlTest.QueryBuilder('Contact');
+		unknownParent?.addCondition('Nope.Name', 'EQUALS', 'x');
+		InvocableSoqlTest.QueryBuilder unknownOperator = new InvocableSoqlTest.QueryBuilder('Account');
+		unknownOperator?.addCondition('Name', 'SOUNDS_LIKE', 'x');
+		InvocableSoqlTest.QueryBuilder unknownSlot = new InvocableSoqlTest.QueryBuilder('Account');
+		unknownSlot?.addSlotCondition('Name', 'EQUALS', 'text99');
+		InvocableSoqlTest.QueryBuilder unknownSelectField = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name, (SELECT Id FROM Contacts)');
+		InvocableSoqlTest.QueryBuilder unknownSortField = new InvocableSoqlTest.QueryBuilder('Account');
+		unknownSortField?.addOrderBy('Nope__c', null, null);
+		InvocableSoqlTest.QueryBuilder malformedDateLiteral = new InvocableSoqlTest.QueryBuilder('Account');
+		malformedDateLiteral?.addDateLiteralCondition('CreatedDate', 'EQUALS', 'FOO_BAR:3');
 		// Without TYPEOF, a polymorphic relationship only allows the Name object's fields:
-		InvocableSoql.Query polymorphicField = InvocableSoqlTest.initQuery('Task', new List<String>{ 'Who.Birthdate' });
-		InvocableSoql.Query unknownAllFields = InvocableSoqlTest.initQuery('Contact', new List<String>{ 'Nope.*' });
-		InvocableSoql.Query missingObject = InvocableSoqlTest.initQuery(null, null);
+		InvocableSoqlTest.QueryBuilder polymorphicField = new InvocableSoqlTest.QueryBuilder('Task')
+			?.addField('Who.Birthdate');
+		InvocableSoqlTest.QueryBuilder unknownAllFields = new InvocableSoqlTest.QueryBuilder('Contact')
+			?.addField('Nope.*');
+		InvocableSoqlTest.QueryBuilder missingObject = new InvocableSoqlTest.QueryBuilder(null);
 		InvocableSoql.Input missingDefinition = new InvocableSoql.Input();
 
 		Test.startTest();
 		List<Exception> errors = new List<Exception>{
-			InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(unknownField)),
-			InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(unknownParent)),
-			InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(unknownOperator)),
-			InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(unknownSlot)),
-			InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(unknownSelectField)),
-			InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(unknownSortField)),
-			InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(malformedDateLiteral)),
-			InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(polymorphicField)),
-			InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(unknownAllFields)),
-			InvocableSoqlTest.invokeAndCatch(InvocableSoqlTest.initInput(missingObject)),
+			unknownField?.invokeAndCatch(),
+			unknownParent?.invokeAndCatch(),
+			unknownOperator?.invokeAndCatch(),
+			unknownSlot?.invokeAndCatch(),
+			unknownSelectField?.invokeAndCatch(),
+			unknownSortField?.invokeAndCatch(),
+			malformedDateLiteral?.invokeAndCatch(),
+			polymorphicField?.invokeAndCatch(),
+			unknownAllFields?.invokeAndCatch(),
+			missingObject?.invokeAndCatch(),
 			InvocableSoqlTest.invokeAndCatch(missingDefinition)
 		};
 		Test.stopTest();
@@ -590,11 +583,11 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldBindBlankIdsAsNull() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(new List<SObject>{});
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Contact', null);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Contact');
 		// Flow's Blank Value is an empty string, which isn't an ID:
-		query.conditions.add(InvocableSoqlTest.initCondition('AccountId', 'EQUALS', ''));
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('AccountId', 'IN', 'textCollection1'));
-		InvocableSoql.Input input = InvocableSoqlTest.initInput(query);
+		query?.addCondition('AccountId', 'EQUALS', '');
+		query?.addSlotCondition('AccountId', 'IN', 'textCollection1');
+		InvocableSoql.Input input = query?.toInput();
 		input.textCollection1 = new List<String>{ '' };
 
 		Test.startTest();
@@ -609,10 +602,10 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldBindDateCollections() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(new List<SObject>{});
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Contact', null);
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Birthdate', 'IN', 'dateCollection1'));
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('LastModifiedDate', 'IN', 'dateTimeCollection1'));
-		InvocableSoql.Input input = InvocableSoqlTest.initInput(query);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Contact');
+		query?.addSlotCondition('Birthdate', 'IN', 'dateCollection1');
+		query?.addSlotCondition('LastModifiedDate', 'IN', 'dateTimeCollection1');
+		InvocableSoql.Input input = query?.toInput();
 		List<Date> dates = new List<Date>{ Date.newInstance(2000, 1, 15) };
 		input.dateCollection1 = dates;
 		List<DateTime> dateTimes = new List<DateTime>{ DateTime.newInstanceGmt(2000, 1, 1, 12, 30, 0) };
@@ -632,25 +625,18 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldCoerceStaticValues() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(new List<SObject>{});
 		Id accountId = MockRecord.initRecordId(Account.SObjectType);
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Contact', null);
-		query.conditions.add(InvocableSoqlTest.initCondition('Birthdate', 'EQUALS', '2000-01-15'));
-		query.conditions.add(InvocableSoqlTest.initCondition('Account.AnnualRevenue', 'EQUALS', '1000.50'));
-		query.conditions.add(InvocableSoqlTest.initCondition('Account.NumberOfEmployees', 'LESS_OR_EQUAL', '50'));
-		query.conditions.add(InvocableSoqlTest.initCondition('LastModifiedDate', 'LESS_THAN', '2999-01-01T00:00:00Z'));
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Contact');
+		query?.addCondition('Birthdate', 'EQUALS', '2000-01-15');
+		query?.addCondition('Account.AnnualRevenue', 'EQUALS', '1000.50');
+		query?.addCondition('Account.NumberOfEmployees', 'LESS_OR_EQUAL', '50');
+		query?.addCondition('LastModifiedDate', 'LESS_THAN', '2999-01-01T00:00:00Z');
 		// 15-character IDs work too:
-		query.conditions.add(
-			InvocableSoqlTest.initCondition('AccountId', 'EQUALS', String.valueOf(accountId).left(15))
-		);
-		InvocableSoql.Condition employeeCounts = InvocableSoqlTest.initCondition(
-			'Account.NumberOfEmployees',
-			'IN',
-			null
-		);
-		employeeCounts.values = new List<String>{ '50', '60' };
-		query.conditions.add(employeeCounts);
+		String shortId = String.valueOf(accountId).left(15);
+		query?.addCondition('AccountId', 'EQUALS', shortId);
+		query?.addValuesCondition('Account.NumberOfEmployees', 'IN', new List<String>{ '50', '60' });
 
 		Test.startTest();
-		InvocableSoql.Output output = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(query));
+		InvocableSoql.Output output = query?.invoke();
 		Test.stopTest();
 
 		// SOQL binds are strictly typed, so each value takes its field's type:
@@ -666,9 +652,9 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldRejectFractionsForWholeNumberFields() {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', null);
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('NumberOfEmployees', 'LESS_THAN', 'number1'));
-		InvocableSoql.Input input = InvocableSoqlTest.initInput(query);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account');
+		query?.addSlotCondition('NumberOfEmployees', 'LESS_THAN', 'number1');
+		InvocableSoql.Input input = query?.toInput();
 		input.number1 = 42.5;
 
 		Test.startTest();
@@ -680,12 +666,12 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldEscapeQuotesInQueryString() {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', null);
-		query.conditions.add(InvocableSoqlTest.initCondition('Name', 'NOT_EQUALS', 'O\'Brien'));
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Site', 'EQUALS', 'text1'));
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account');
+		query?.addCondition('Name', 'NOT_EQUALS', 'O\'Brien');
+		query?.addSlotCondition('Site', 'EQUALS', 'text1');
 
 		Test.startTest();
-		InvocableSoql.Output output = InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(query));
+		InvocableSoql.Output output = query?.invoke();
 		Test.stopTest();
 
 		Assert.areEqual(
@@ -716,14 +702,16 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldLabelObjectsMissingALabelByApiName() {
 		String missing = '__MISSING LABEL__ PropertyFile - val Payment not found in section StandardFeedLabel';
+		DescribeSObjectResult describe = Account.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED);
+		InvocableSoql.ObjectOption option = new InvocableSoql.ObjectOption(describe);
 
 		Test.startTest();
-		String fallback = InvocableSoql.initObjectLabel(missing, 'PaymentFeed');
-		String label = InvocableSoql.initObjectLabel('Account', 'Account');
+		String fallback = option.initLabel(missing);
+		String label = option.initLabel('Customer');
 		Test.stopTest();
 
-		Assert.areEqual('PaymentFeed', fallback, 'Did not label the object by its API name');
-		Assert.areEqual('Account', label, 'Changed a real label');
+		Assert.areEqual('Account', fallback, 'Did not label the object by its API name');
+		Assert.areEqual('Customer', label, 'Changed a real label');
 	}
 
 	@IsTest
@@ -780,11 +768,14 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldSelectAllFieldsOfTheObjectAndItsParents() {
-		List<String> fields = new List<String>{ '*', 'Account.Owner.*', 'Account.Name' };
-		String definition = InvocableSoqlTest.initDefinition('Contact', fields);
+		InvocableSoql.Input input = new InvocableSoqlTest.QueryBuilder('Contact')
+			?.addField('*')
+			?.addField('Account.Owner.*')
+			?.addField('Account.Name')
+			?.toInput();
 
 		Test.startTest();
-		InvocableSoql.Query query = InvocableSoql.parseQuery(definition);
+		InvocableSoql.Query query = input?.parseQuery();
 		Soql soql = query?.toSoql(InvocableSoqlTest.NO_VALUES, System.AccessLevel.SYSTEM_MODE);
 		String queryString = query?.toQueryString(InvocableSoqlTest.NO_VALUES, System.AccessLevel.SYSTEM_MODE);
 		Test.stopTest();
@@ -800,13 +791,14 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldIgnoreAConditionErrorTheEditorSaves() {
 		// The editor saves a row's slot error, so a reopened editor still flags it
 		String error = 'This action takes up to 5 resources of this type.';
-		String definition =
+		InvocableSoql.Input input = new InvocableSoql.Input();
+		input.queryDefinition =
 			'{"objectApiName":"Contact","conditions":[{"field":"LastName","operator":"EQUALS","error":"' +
 			error +
 			'"}]}';
 
 		Test.startTest();
-		InvocableSoql.Query query = InvocableSoql.parseQuery(definition);
+		InvocableSoql.Query query = input.parseQuery();
 		Test.stopTest();
 
 		Assert.areEqual('LastName', query?.conditions?.get(0)?.field, 'Did not parse the condition');
@@ -814,10 +806,10 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldLetPluginsAddConditionsToQueriesWithoutAny() {
-		String definition = InvocableSoqlTest.initDefinition('Account', new List<String>{ 'Name' });
+		InvocableSoql.Input input = new InvocableSoqlTest.QueryBuilder('Account')?.addField('Name')?.toInput();
 
 		Test.startTest();
-		InvocableSoql.Query query = InvocableSoql.parseQuery(definition);
+		InvocableSoql.Query query = input?.parseQuery();
 		Soql builder = query?.toSoql(InvocableSoqlTest.NO_VALUES, System.AccessLevel.SYSTEM_MODE);
 		// A SOQL plugin can add conditions to any query before it runs:
 		builder?.addWhere(Account.Name, Soql.EQUALS, 'Acme');
@@ -828,15 +820,14 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldGroupAnyConditionLogicApartFromAddedConditions() {
-		InvocableSoql.Query definition = InvocableSoqlTest.initQuery('Account', null);
-		definition.conditionLogic = 'OR';
-		definition.conditions.add(InvocableSoqlTest.initCondition('Name', 'EQUALS', 'Acme'));
-		definition.conditions.add(InvocableSoqlTest.initCondition('Name', 'EQUALS', 'Beta'));
-		String json = JSON.serialize(definition);
-		InvocableSoql.Input input = new InvocableSoql.Input();
+		InvocableSoqlTest.QueryBuilder definition = new InvocableSoqlTest.QueryBuilder('Account');
+		definition?.setConditionLogic('OR');
+		definition?.addCondition('Name', 'EQUALS', 'Acme');
+		definition?.addCondition('Name', 'EQUALS', 'Beta');
+		InvocableSoql.Input input = definition?.toInput();
 
 		Test.startTest();
-		InvocableSoql.Query query = InvocableSoql.parseQuery(json);
+		InvocableSoql.Query query = input?.parseQuery();
 		List<Object> values = query?.resolveValues(input);
 		Soql builder = query?.toSoql(values, System.AccessLevel.SYSTEM_MODE);
 		// A SOQL plugin's condition must apply to every record the logic finds, not just its last condition's:
@@ -849,13 +840,12 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldCheckNullsWithTrueOrFalseFromResources() {
-		InvocableSoql.Condition condition = InvocableSoqlTest.initSlotCondition('Phone', 'IS_NULL', 'boolean1');
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', new List<String>{ 'Name' });
-		query.conditions.add(condition);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')?.addField('Name');
+		query?.addSlotCondition('Phone', 'IS_NULL', 'boolean1');
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{};
 		// An unset resource checks for null, like a definition with no value
 		for (Boolean isNull : new List<Boolean>{ true, false, null }) {
-			InvocableSoql.Input input = InvocableSoqlTest.initInput(query);
+			InvocableSoql.Input input = query?.toInput();
 			input.boolean1 = isNull;
 			inputs.add(input);
 		}
@@ -874,10 +864,12 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldShareOneQueryForIdenticalInterviews() {
 		Account acme = InvocableSoqlTest.initAccount('Acme', null);
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(new List<SObject>{ acme });
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Name', 'EQUALS', 'text1');
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'EQUALS', 'text1');
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{};
 		for (Integer i = 0; i < 200; i++) {
-			inputs.add(InvocableSoqlTest.initTextInput(query, 'Acme'));
+			inputs.add(query?.toTextInput('Acme'));
 		}
 
 		Test.startTest();
@@ -894,11 +886,13 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldMergeVaryingEquals() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(InvocableSoqlTest.initAccounts());
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Name', 'EQUALS', 'text1');
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'EQUALS', 'text1');
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{};
 		// Text compares case-insensitively, like SOQL:
 		for (String name : new List<String>{ 'acme', 'Beta', 'Nope', 'ACME' }) {
-			inputs.add(InvocableSoqlTest.initTextInput(query, name));
+			inputs.add(query?.toTextInput(name));
 		}
 
 		Test.startTest();
@@ -920,11 +914,13 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldMergeVaryingCollections() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(InvocableSoqlTest.initAccounts());
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Name', 'IN', 'textCollection1');
-		InvocableSoql.Input first = InvocableSoqlTest.initInput(query);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'IN', 'textCollection1');
+		InvocableSoql.Input first = query?.toInput();
 		// A duplicate value doesn't duplicate its record:
 		first.textCollection1 = new List<String>{ 'Acme', 'Beta', 'acme' };
-		InvocableSoql.Input second = InvocableSoqlTest.initInput(query);
+		InvocableSoql.Input second = query?.toInput();
 		second.textCollection1 = new List<String>{ 'Beta', 'Gamma' };
 
 		Test.startTest();
@@ -948,11 +944,11 @@ private with sharing class InvocableSoqlTest {
 			new Contact(AccountId = accounts[1].Id, LastName = 'Beta Contact')
 		};
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(contacts);
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Contact', new List<String>{ 'LastName' });
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('AccountId', 'IN', 'recordCollection1'));
-		InvocableSoql.Input first = InvocableSoqlTest.initInput(query);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Contact')?.addField('LastName');
+		query?.addSlotCondition('AccountId', 'IN', 'recordCollection1');
+		InvocableSoql.Input first = query?.toInput();
 		first.recordCollection1 = new List<Account>{ accounts[0] };
-		InvocableSoql.Input second = InvocableSoqlTest.initInput(query);
+		InvocableSoql.Input second = query?.toInput();
 		second.recordCollection1 = new List<Account>{ accounts[1], accounts[2] };
 
 		Test.startTest();
@@ -976,11 +972,11 @@ private with sharing class InvocableSoqlTest {
 			new Contact(LastName = 'Orphan')
 		};
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(contacts);
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Contact', new List<String>{ 'LastName' });
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Account.Name', 'EQUALS', 'text1'));
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Contact')?.addField('LastName');
+		query?.addSlotCondition('Account.Name', 'EQUALS', 'text1');
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTextInput(query, 'Acme'),
-			InvocableSoqlTest.initTextInput(query, 'Beta')
+			query?.toTextInput('Acme'),
+			query?.toTextInput('Beta')
 		};
 
 		Test.startTest();
@@ -995,16 +991,20 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldMergeSimpleLikePatterns() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(InvocableSoqlTest.initAccounts());
-		InvocableSoql.Query likeQuery = InvocableSoqlTest.initSlotQuery('Name', 'LIKE', 'text1');
+		InvocableSoqlTest.QueryBuilder likeQuery = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'LIKE', 'text1');
 		List<InvocableSoql.Input> likeInputs = new List<InvocableSoql.Input>{};
 		for (String pattern : new List<String>{ '%CME', 'be%', '%amm%', 'gamma', '%' }) {
-			likeInputs.add(InvocableSoqlTest.initTextInput(likeQuery, pattern));
+			likeInputs.add(likeQuery?.toTextInput(pattern));
 		}
-		InvocableSoql.Query containsQuery = InvocableSoqlTest.initSlotQuery('Name', 'CONTAINS', 'text1');
+		InvocableSoqlTest.QueryBuilder containsQuery = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'CONTAINS', 'text1');
 		List<InvocableSoql.Input> containsInputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTextInput(containsQuery, 'et'),
-			InvocableSoqlTest.initTextInput(containsQuery, 'a_'),
-			InvocableSoqlTest.initTextInput(containsQuery, 'A')
+			containsQuery?.toTextInput('et'),
+			containsQuery?.toTextInput('a_'),
+			containsQuery?.toTextInput('A')
 		};
 
 		Test.startTest();
@@ -1030,10 +1030,12 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldMergeBlankPatternsAsBlankFields() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(InvocableSoqlTest.initAccounts());
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Site', 'CONTAINS', 'text1');
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Site', 'CONTAINS', 'text1');
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTextInput(query, 'as'),
-			InvocableSoqlTest.initTextInput(query, null)
+			query?.toTextInput('as'),
+			query?.toTextInput(null)
 		};
 
 		Test.startTest();
@@ -1049,14 +1051,14 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldBindEmptyTextPatternsAsNull() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(new List<SObject>{});
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', null);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account');
 		// Flow's Empty String is as blank as an unset resource, so it matches blank fields, not every value:
-		query.conditions.add(InvocableSoqlTest.initCondition('Site', 'CONTAINS', ''));
-		query.conditions.add(InvocableSoqlTest.initCondition('Site', 'STARTS_WITH', ''));
-		query.conditions.add(InvocableSoqlTest.initCondition('Site', 'ENDS_WITH', ''));
+		query?.addCondition('Site', 'CONTAINS', '');
+		query?.addCondition('Site', 'STARTS_WITH', '');
+		query?.addCondition('Site', 'ENDS_WITH', '');
 
 		Test.startTest();
-		InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(query));
+		query?.invoke();
 		Test.stopTest();
 
 		Map<String, Object> binds = spy.queries?.get(0)?.binds;
@@ -1068,12 +1070,14 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldRunComplexLikePatternsSeparately() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(InvocableSoqlTest.initAccounts());
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Name', 'LIKE', 'text1');
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'LIKE', 'text1');
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTextInput(query, 'A%e'),
-			InvocableSoqlTest.initTextInput(query, 'B_ta'),
-			InvocableSoqlTest.initTextInput(query, 'Gam\\%'),
-			InvocableSoqlTest.initTextInput(query, 'gamma')
+			query?.toTextInput('A%e'),
+			query?.toTextInput('B_ta'),
+			query?.toTextInput('Gam\\%'),
+			query?.toTextInput('gamma')
 		};
 
 		Test.startTest();
@@ -1091,18 +1095,22 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldMergeSeveralVaryingConditions() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(InvocableSoqlTest.initAccounts());
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Name', 'EQUALS', 'text1');
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Site', 'EQUALS', 'text2'));
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'EQUALS', 'text1');
+		query?.addSlotCondition('Site', 'EQUALS', 'text2');
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTwoTextInput(query, 'Acme', 'East'),
-			InvocableSoqlTest.initTwoTextInput(query, 'Beta', 'West'),
-			InvocableSoqlTest.initTwoTextInput(query, 'Acme', 'West')
+			query?.toTextInput('Acme', 'East'),
+			query?.toTextInput('Beta', 'West'),
+			query?.toTextInput('Acme', 'West')
 		};
-		InvocableSoql.Query prefixQuery = InvocableSoqlTest.initSlotQuery('Site', 'EQUALS', 'text1');
-		prefixQuery.conditions.add(InvocableSoqlTest.initSlotCondition('Name', 'STARTS_WITH', 'text2'));
+		InvocableSoqlTest.QueryBuilder prefixQuery = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Site', 'EQUALS', 'text1');
+		prefixQuery?.addSlotCondition('Name', 'STARTS_WITH', 'text2');
 		List<InvocableSoql.Input> prefixInputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTwoTextInput(prefixQuery, 'East', 'ac'),
-			InvocableSoqlTest.initTwoTextInput(prefixQuery, 'West', 'ga')
+			prefixQuery?.toTextInput('East', 'ac'),
+			prefixQuery?.toTextInput('West', 'ga')
 		};
 
 		Test.startTest();
@@ -1125,22 +1133,26 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldMergeAnyConditionLogic() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(InvocableSoqlTest.initAccounts());
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Name', 'EQUALS', 'text1');
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Site', 'EQUALS', 'text2'));
-		query.conditionLogic = 'OR';
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'EQUALS', 'text1');
+		query?.addSlotCondition('Site', 'EQUALS', 'text2');
+		query?.setConditionLogic('OR');
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTwoTextInput(query, 'Acme', 'West'),
-			InvocableSoqlTest.initTwoTextInput(query, 'Beta', 'West'),
-			InvocableSoqlTest.initTwoTextInput(query, 'Gamma', 'East')
+			query?.toTextInput('Acme', 'West'),
+			query?.toTextInput('Beta', 'West'),
+			query?.toTextInput('Gamma', 'East')
 		};
 		// A static condition under OR is checked in Apex too, since a row can match through another branch:
-		InvocableSoql.Query customQuery = InvocableSoqlTest.initSlotQuery('Name', 'EQUALS', 'text1');
-		customQuery.conditions.add(InvocableSoqlTest.initSlotCondition('Site', 'EQUALS', 'text2'));
-		customQuery.conditions.add(InvocableSoqlTest.initCondition('Name', 'EQUALS', 'Beta'));
-		customQuery.conditionLogic = '1 OR (2 AND NOT 3)';
+		InvocableSoqlTest.QueryBuilder customQuery = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'EQUALS', 'text1');
+		customQuery?.addSlotCondition('Site', 'EQUALS', 'text2');
+		customQuery?.addCondition('Name', 'EQUALS', 'Beta');
+		customQuery?.setConditionLogic('1 OR (2 AND NOT 3)');
 		List<InvocableSoql.Input> customInputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTwoTextInput(customQuery, 'Acme', 'West'),
-			InvocableSoqlTest.initTwoTextInput(customQuery, 'Gamma', 'East')
+			customQuery?.toTextInput('Acme', 'West'),
+			customQuery?.toTextInput('Gamma', 'East')
 		};
 
 		Test.startTest();
@@ -1168,15 +1180,17 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldCheckNestedLogicForEachInterview() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(InvocableSoqlTest.initAccounts());
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Site', 'EQUALS', 'text1');
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Name', 'CONTAINS', 'text2'));
-		query.conditions.add(InvocableSoqlTest.initCondition('Name', 'EQUALS', 'Gamma'));
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Name', 'NOT_EQUALS', 'text3'));
-		query.conditionLogic = '1 AND ((2 AND 4) OR 3)';
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Site', 'EQUALS', 'text1');
+		query?.addSlotCondition('Name', 'CONTAINS', 'text2');
+		query?.addCondition('Name', 'EQUALS', 'Gamma');
+		query?.addSlotCondition('Name', 'NOT_EQUALS', 'text3');
+		query?.setConditionLogic('1 AND ((2 AND 4) OR 3)');
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTwoTextInput(query, 'East', 'cm'),
-			InvocableSoqlTest.initTwoTextInput(query, 'West', 'et'),
-			InvocableSoqlTest.initTwoTextInput(query, '', 'zz')
+			query?.toTextInput('East', 'cm'),
+			query?.toTextInput('West', 'et'),
+			query?.toTextInput('', 'zz')
 		};
 		inputs[0].text3 = 'Zeta';
 		inputs[1].text3 = 'Beta';
@@ -1196,11 +1210,13 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldRunVaryingConditionsUnderNotSeparately() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(new List<SObject>{});
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Name', 'EQUALS', 'text1');
-		query.conditionLogic = 'NOT 1';
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'EQUALS', 'text1');
+		query?.setConditionLogic('NOT 1');
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTextInput(query, 'Acme'),
-			InvocableSoqlTest.initTextInput(query, 'Beta')
+			query?.toTextInput('Acme'),
+			query?.toTextInput('Beta')
 		};
 
 		Test.startTest();
@@ -1214,16 +1230,25 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldRunConditionsApexCannotCheckSeparately() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(new List<SObject>{});
-		InvocableSoql.Query anyQuery = InvocableSoqlTest.initDateLiteralQuery('OR');
-		InvocableSoql.Query allQuery = InvocableSoqlTest.initDateLiteralQuery('AND');
-		InvocableSoql.Query rangeQuery = InvocableSoqlTest.initSlotQuery('Name', 'GREATER_THAN', 'text1');
+		List<String> names = new List<String>{ 'Acme', 'Zeta' };
+		InvocableSoqlTest.QueryBuilder anyQuery = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'EQUALS', 'text1')
+			?.addDateLiteralCondition('CreatedDate', 'EQUALS', 'LAST_N_DAYS:30')
+			?.setConditionLogic('OR');
+		List<InvocableSoql.Input> anyInputs = anyQuery?.toTextInputs(names);
+		List<InvocableSoql.Input> allInputs = anyQuery?.copy()?.setConditionLogic('AND')?.toTextInputs(names);
+		List<InvocableSoql.Input> rangeInputs = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'GREATER_THAN', 'text1')
+			?.toTextInputs(names);
 
 		Test.startTest();
-		InvocableSoql.invoke(InvocableSoqlTest.initNameInputs(anyQuery));
+		InvocableSoql.invoke(anyInputs);
 		Integer anyQueries = spy.queries?.size();
-		InvocableSoql.invoke(InvocableSoqlTest.initNameInputs(allQuery));
+		InvocableSoql.invoke(allInputs);
 		Integer allQueries = spy.queries?.size() - anyQueries;
-		InvocableSoql.invoke(InvocableSoqlTest.initNameInputs(rangeQuery));
+		InvocableSoql.invoke(rangeInputs);
 		Integer rangeQueries = spy.queries?.size() - anyQueries - allQueries;
 		Test.stopTest();
 
@@ -1240,12 +1265,14 @@ private with sharing class InvocableSoqlTest {
 		accounts.add(InvocableSoqlTest.initAccount('Delta', 'East'));
 		accounts.add(InvocableSoqlTest.initAccount('Echo', 'East'));
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(accounts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Site', 'EQUALS', 'text1');
-		query.rowLimit = 1;
-		query.rowOffset = 1;
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Site', 'EQUALS', 'text1');
+		query?.setRowLimit(1);
+		query?.setRowOffset(1);
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTextInput(query, 'East'),
-			InvocableSoqlTest.initTextInput(query, 'West')
+			query?.toTextInput('East'),
+			query?.toTextInput('West')
 		};
 
 		Test.startTest();
@@ -1270,12 +1297,12 @@ private with sharing class InvocableSoqlTest {
 			new Contact(Id = MockRecord.initRecordId(Contact.SObjectType), AccountId = accounts[1].Id, LastName = 'C')
 		};
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(contacts);
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Contact', new List<String>{ 'LastName' });
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('AccountId', 'EQUALS', 'text1'));
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Id', 'NOT_EQUALS', 'text2'));
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Contact')?.addField('LastName');
+		query?.addSlotCondition('AccountId', 'EQUALS', 'text1');
+		query?.addSlotCondition('Id', 'NOT_EQUALS', 'text2');
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{};
 		for (Contact contact : contacts) {
-			InvocableSoql.Input input = InvocableSoqlTest.initTextInput(query, contact.AccountId);
+			InvocableSoql.Input input = query?.toTextInput(contact.AccountId);
 			input.text2 = contact.Id;
 			inputs.add(input);
 		}
@@ -1299,10 +1326,10 @@ private with sharing class InvocableSoqlTest {
 	// trigger batch of 200 interviews in one call, and a batch that ran one query each would exceed the SOQL limit
 	@IsTest
 	private static void shouldRunOneQueryForATriggerBatch() {
-		List<Contact> contacts = InvocableSoqlTest.initTriggerBatch(40);
-		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(contacts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSiblingQuery();
-		List<InvocableSoql.Input> inputs = InvocableSoqlTest.initTriggerInputs(query, contacts);
+		InvocableSoqlTest.TriggerBatch batch = new InvocableSoqlTest.TriggerBatch(40);
+		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(batch.contacts);
+		InvocableSoqlTest.QueryBuilder query = batch.initSiblingQuery();
+		List<InvocableSoql.Input> inputs = batch.toInputs(query);
 
 		Test.startTest();
 		List<InvocableSoql.Output> outputs = InvocableSoql.invoke(inputs);
@@ -1310,36 +1337,36 @@ private with sharing class InvocableSoqlTest {
 
 		// The contacts with no account merge too, as a blank among the accounts:
 		Assert.areEqual(1, spy.queries?.size(), 'Wrong # of queries');
-		Map<Id, List<SObject>> contactsByAccount = InvocableSoqlTest.groupByAccount(contacts);
-		for (Integer index = 0; index < contacts.size(); index++) {
-			List<SObject> siblings = contactsByAccount.get(contacts[index].AccountId);
+		Map<Id, List<SObject>> contactsByAccount = batch.groupByAccount();
+		for (Integer index = 0; index < batch.contacts.size(); index++) {
+			List<SObject> siblings = contactsByAccount.get(batch.contacts[index].AccountId);
 			Assert.areEqual(siblings, outputs[index].records, 'Wrong output for contact ' + index);
 		}
 	}
 
 	@IsTest
 	private static void shouldRunOneQueryForATriggerBatchExcludingEachRecord() {
-		List<Contact> contacts = InvocableSoqlTest.initTriggerBatch(40);
-		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(contacts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSiblingQuery();
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Id', 'NOT_EQUALS', 'text2'));
-		List<InvocableSoql.Input> inputs = InvocableSoqlTest.initTriggerInputs(query, contacts);
+		InvocableSoqlTest.TriggerBatch batch = new InvocableSoqlTest.TriggerBatch(40);
+		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(batch.contacts);
+		InvocableSoqlTest.QueryBuilder query = batch.initSiblingQuery();
+		query?.addSlotCondition('Id', 'NOT_EQUALS', 'text2');
+		List<InvocableSoql.Input> inputs = batch.toInputs(query);
 
 		Test.startTest();
 		List<InvocableSoql.Output> outputs = InvocableSoql.invoke(inputs);
 		Test.stopTest();
 
 		Assert.areEqual(1, spy.queries?.size(), 'Wrong # of queries');
-		InvocableSoqlTest.assertSiblingsExcludeSelf(contacts, outputs);
+		batch.assertSiblingsExcludeSelf(outputs);
 	}
 
 	@IsTest
 	private static void shouldRunOneQueryForATriggerBatchWithNoAccounts() {
-		List<Contact> contacts = InvocableSoqlTest.initTriggerBatch(0);
-		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(contacts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSiblingQuery();
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Id', 'NOT_EQUALS', 'text2'));
-		List<InvocableSoql.Input> inputs = InvocableSoqlTest.initTriggerInputs(query, contacts);
+		InvocableSoqlTest.TriggerBatch batch = new InvocableSoqlTest.TriggerBatch(0);
+		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(batch.contacts);
+		InvocableSoqlTest.QueryBuilder query = batch.initSiblingQuery();
+		query?.addSlotCondition('Id', 'NOT_EQUALS', 'text2');
+		List<InvocableSoql.Input> inputs = batch.toInputs(query);
 
 		Test.startTest();
 		List<InvocableSoql.Output> outputs = InvocableSoql.invoke(inputs);
@@ -1347,16 +1374,16 @@ private with sharing class InvocableSoqlTest {
 
 		// Every contact shares a blank account, so only their own IDs differ:
 		Assert.areEqual(1, spy.queries?.size(), 'Wrong # of queries');
-		InvocableSoqlTest.assertSiblingsExcludeSelf(contacts, outputs);
+		batch.assertSiblingsExcludeSelf(outputs);
 	}
 
 	@IsTest
 	private static void shouldRunOneQueryForATriggerBatchWithALimit() {
-		List<Contact> contacts = InvocableSoqlTest.initTriggerBatch(200);
-		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(contacts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSiblingQuery();
-		query.rowLimit = 1;
-		List<InvocableSoql.Input> inputs = InvocableSoqlTest.initTriggerInputs(query, contacts);
+		InvocableSoqlTest.TriggerBatch batch = new InvocableSoqlTest.TriggerBatch(200);
+		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(batch.contacts);
+		InvocableSoqlTest.QueryBuilder query = batch.initSiblingQuery();
+		query?.setRowLimit(1);
+		List<InvocableSoql.Input> inputs = batch.toInputs(query);
 
 		Test.startTest();
 		List<InvocableSoql.Output> outputs = InvocableSoql.invoke(inputs);
@@ -1364,9 +1391,9 @@ private with sharing class InvocableSoqlTest {
 
 		// Each contact gets its account's first contact, in query order:
 		Assert.areEqual(1, spy.queries?.size(), 'Wrong # of queries');
-		Map<Id, List<SObject>> contactsByAccount = InvocableSoqlTest.groupByAccount(contacts);
-		for (Integer index = 0; index < contacts.size(); index++) {
-			List<SObject> siblings = contactsByAccount.get(contacts[index].AccountId);
+		Map<Id, List<SObject>> contactsByAccount = batch.groupByAccount();
+		for (Integer index = 0; index < batch.contacts.size(); index++) {
+			List<SObject> siblings = contactsByAccount.get(batch.contacts[index].AccountId);
 			Assert.areEqual(
 				new List<SObject>{ siblings[0] },
 				outputs[index].records,
@@ -1380,8 +1407,10 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldRunOneQueryForATriggerBatchOfText() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(InvocableSoqlTest.initTextAccounts());
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Name', 'EQUALS', 'text1');
-		List<InvocableSoql.Input> inputs = InvocableSoqlTest.initTitleInputs(query);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'EQUALS', 'text1');
+		List<InvocableSoql.Input> inputs = query?.toTextInputs(InvocableSoqlTest.TITLES, 200);
 		Map<String, List<String>> expectedNames = new Map<String, List<String>>{
 			'acme corp' => new List<String>{ 'Acme Corp', 'ACME CORP' },
 			'ACME Corp' => new List<String>{ 'Acme Corp', 'ACME CORP' },
@@ -1413,8 +1442,10 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldMergeATriggerBatchOfTextPrefixes() {
 		List<Account> accounts = InvocableSoqlTest.initTextAccounts();
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(accounts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Name', 'STARTS_WITH', 'text1');
-		List<InvocableSoql.Input> inputs = InvocableSoqlTest.initTitleInputs(query);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'STARTS_WITH', 'text1');
+		List<InvocableSoql.Input> inputs = query?.toTextInputs(InvocableSoqlTest.TITLES, 200);
 		Map<String, List<String>> expectedNames = new Map<String, List<String>>{
 			'acme corp' => new List<String>{ 'Acme Corp', 'ACME CORP', 'Acme Corporation' },
 			'ACME Corp' => new List<String>{ 'Acme Corp', 'ACME CORP', 'Acme Corporation' },
@@ -1450,10 +1481,12 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldMergeWhenOnlyNotEqualsVaries() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(InvocableSoqlTest.initAccounts());
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Name', 'NOT_EQUALS', 'text1');
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'NOT_EQUALS', 'text1');
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTextInput(query, 'Acme'),
-			InvocableSoqlTest.initTextInput(query, 'beta')
+			query?.toTextInput('Acme'),
+			query?.toTextInput('beta')
 		};
 
 		Test.startTest();
@@ -1472,12 +1505,14 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldLimitAMergedQueryThatOnlyExcludesIds() {
 		List<Account> accounts = InvocableSoqlTest.initAccounts();
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(accounts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Id', 'NOT_EQUALS', 'text1');
-		query.rowLimit = 1;
-		query.rowOffset = 1;
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Id', 'NOT_EQUALS', 'text1');
+		query?.setRowLimit(1);
+		query?.setRowOffset(1);
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTextInput(query, accounts[0].Id),
-			InvocableSoqlTest.initTextInput(query, accounts[1].Id)
+			query?.toTextInput(accounts[0].Id),
+			query?.toTextInput(accounts[1].Id)
 		};
 
 		Test.startTest();
@@ -1497,11 +1532,13 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldLimitAMergedQueryByTheMostIdsAnyInterviewExcludes() {
 		List<Account> accounts = InvocableSoqlTest.initAccounts();
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(accounts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Id', 'NOT_IN', 'textCollection1');
-		query.rowLimit = 1;
-		InvocableSoql.Input first = InvocableSoqlTest.initInput(query);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Id', 'NOT_IN', 'textCollection1');
+		query?.setRowLimit(1);
+		InvocableSoql.Input first = query?.toInput();
 		first.textCollection1 = new List<String>{ accounts[0].Id, accounts[1].Id };
-		InvocableSoql.Input second = InvocableSoqlTest.initInput(query);
+		InvocableSoql.Input second = query?.toInput();
 		second.textCollection1 = new List<String>{ accounts[0].Id };
 
 		Test.startTest();
@@ -1520,11 +1557,13 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldNotLimitAMergedQueryThatExcludesOtherFields() {
 		List<Account> accounts = InvocableSoqlTest.initAccounts();
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(accounts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Name', 'NOT_EQUALS', 'text1');
-		query.rowLimit = 1;
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'NOT_EQUALS', 'text1');
+		query?.setRowLimit(1);
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTextInput(query, 'Acme'),
-			InvocableSoqlTest.initTextInput(query, 'Beta')
+			query?.toTextInput('Acme'),
+			query?.toTextInput('Beta')
 		};
 
 		Test.startTest();
@@ -1544,9 +1583,11 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldMergeLockedRowsByEquals() {
 		List<Account> accounts = InvocableSoqlTest.initAccounts();
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(accounts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Site', 'EQUALS', 'text1');
-		query.usage = 'FOR_UPDATE';
-		List<InvocableSoql.Input> inputs = InvocableSoqlTest.initSiteInputs(query);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Site', 'EQUALS', 'text1');
+		query?.setUsage('FOR_UPDATE');
+		List<InvocableSoql.Input> inputs = query?.toTextInputs(new List<String>{ 'East', 'West' });
 
 		Test.startTest();
 		List<InvocableSoql.Output> outputs = InvocableSoql.invoke(inputs);
@@ -1564,12 +1605,14 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldMergeLockedRowsByIdWithALimit() {
 		List<Account> accounts = InvocableSoqlTest.initAccounts();
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(accounts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Id', 'EQUALS', 'text1');
-		query.usage = 'FOR_UPDATE';
-		query.rowLimit = 1;
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Id', 'EQUALS', 'text1');
+		query?.setUsage('FOR_UPDATE');
+		query?.setRowLimit(1);
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTextInput(query, accounts[0].Id),
-			InvocableSoqlTest.initTextInput(query, accounts[1].Id)
+			query?.toTextInput(accounts[0].Id),
+			query?.toTextInput(accounts[1].Id)
 		};
 
 		Test.startTest();
@@ -1588,14 +1631,16 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldNotMergeLockedRowsByIdUnderOr() {
 		List<Account> accounts = InvocableSoqlTest.initAccounts();
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(accounts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Id', 'EQUALS', 'text1');
-		query.conditions.add(InvocableSoqlTest.initCondition('Site', 'EQUALS', 'East'));
-		query.conditionLogic = '1 OR 2';
-		query.usage = 'FOR_UPDATE';
-		query.rowLimit = 1;
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Id', 'EQUALS', 'text1');
+		query?.addCondition('Site', 'EQUALS', 'East');
+		query?.setConditionLogic('1 OR 2');
+		query?.setUsage('FOR_UPDATE');
+		query?.setRowLimit(1);
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTextInput(query, accounts[1].Id),
-			InvocableSoqlTest.initTextInput(query, accounts[2].Id)
+			query?.toTextInput(accounts[1].Id),
+			query?.toTextInput(accounts[2].Id)
 		};
 
 		Test.startTest();
@@ -1610,9 +1655,11 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldNotMergeLockedRowsByNotEquals() {
 		List<Account> accounts = InvocableSoqlTest.initAccounts();
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(accounts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Site', 'NOT_EQUALS', 'text1');
-		query.usage = 'FOR_UPDATE';
-		List<InvocableSoql.Input> inputs = InvocableSoqlTest.initSiteInputs(query);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Site', 'NOT_EQUALS', 'text1');
+		query?.setUsage('FOR_UPDATE');
+		List<InvocableSoql.Input> inputs = query?.toTextInputs(new List<String>{ 'East', 'West' });
 
 		Test.startTest();
 		InvocableSoql.invoke(inputs);
@@ -1626,10 +1673,12 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldNotMergeLockedRowsWithALimit() {
 		List<Account> accounts = InvocableSoqlTest.initAccounts();
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(accounts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Site', 'EQUALS', 'text1');
-		query.usage = 'FOR_UPDATE';
-		query.rowLimit = 1;
-		List<InvocableSoql.Input> inputs = InvocableSoqlTest.initSiteInputs(query);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Site', 'EQUALS', 'text1');
+		query?.setUsage('FOR_UPDATE');
+		query?.setRowLimit(1);
+		List<InvocableSoql.Input> inputs = query?.toTextInputs(new List<String>{ 'East', 'West' });
 
 		Test.startTest();
 		InvocableSoql.invoke(inputs);
@@ -1642,11 +1691,13 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldMergeVaryingTextNotEquals() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(InvocableSoqlTest.initAccounts());
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Site', 'EQUALS', 'text1');
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Name', 'NOT_EQUALS', 'text2'));
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Site', 'EQUALS', 'text1');
+		query?.addSlotCondition('Name', 'NOT_EQUALS', 'text2');
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTwoTextInput(query, 'East', 'acme'),
-			InvocableSoqlTest.initTwoTextInput(query, 'West', 'Gamma')
+			query?.toTextInput('East', 'acme'),
+			query?.toTextInput('West', 'Gamma')
 		};
 
 		Test.startTest();
@@ -1665,16 +1716,22 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldMergeVaryingNullChecksAndNotIn() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(InvocableSoqlTest.initAccounts());
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Site', 'IS_NULL', 'boolean1');
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Name', 'NOT_IN', 'textCollection1'));
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Site', 'IS_NULL', 'boolean2'));
-		query.conditionLogic = '1 AND 2 AND 3';
-		query.rowLimit = 1;
-		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initNullCheckInput(query, true, new List<String>{ 'Gamma' }),
-			InvocableSoqlTest.initNullCheckInput(query, false, new List<String>{ 'acme' }),
-			InvocableSoqlTest.initNullCheckInput(query, true, null)
-		};
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Site', 'IS_NULL', 'boolean1');
+		query?.addSlotCondition('Name', 'NOT_IN', 'textCollection1');
+		query?.addSlotCondition('Site', 'IS_NULL', 'boolean2');
+		query?.setConditionLogic('1 AND 2 AND 3');
+		query?.setRowLimit(1);
+		List<InvocableSoql.Input> inputs = query?.toInputs(3);
+		inputs[0].boolean1 = true;
+		inputs[0].boolean2 = true;
+		inputs[0].textCollection1 = new List<String>{ 'Gamma' };
+		inputs[1].boolean1 = false;
+		inputs[1].boolean2 = false;
+		inputs[1].textCollection1 = new List<String>{ 'acme' };
+		inputs[2].boolean1 = true;
+		inputs[2].boolean2 = true;
 
 		Test.startTest();
 		List<InvocableSoql.Output> outputs = InvocableSoql.invoke(inputs);
@@ -1694,14 +1751,14 @@ private with sharing class InvocableSoqlTest {
 			new Contact(Id = MockRecord.initRecordId(Contact.SObjectType))
 		};
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(contacts);
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Contact', null);
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Birthdate', 'GREATER_THAN', 'date1'));
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Contact');
+		query?.addSlotCondition('Birthdate', 'GREATER_THAN', 'date1');
 		// With a limit, the split drops each interview once it has its row:
-		query.rowLimit = 1;
+		query?.setRowLimit(1);
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initInput(query),
-			InvocableSoqlTest.initInput(query),
-			InvocableSoqlTest.initInput(query)
+			query?.toInput(),
+			query?.toInput(),
+			query?.toInput()
 		};
 		inputs[0].date1 = Date.newInstance(1995, 1, 1);
 		inputs[1].date1 = Date.newInstance(1990, 1, 1);
@@ -1726,12 +1783,14 @@ private with sharing class InvocableSoqlTest {
 		accounts[1].NumberOfEmployees = 1992;
 		accounts[2].NumberOfEmployees = 2005;
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(accounts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('NumberOfEmployees', 'GREATER_THAN', 'number1');
-		query.rowLimit = 2;
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('NumberOfEmployees', 'GREATER_THAN', 'number1');
+		query?.setRowLimit(2);
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initInput(query),
-			InvocableSoqlTest.initInput(query),
-			InvocableSoqlTest.initInput(query)
+			query?.toInput(),
+			query?.toInput(),
+			query?.toInput()
 		};
 		inputs[0].number1 = 2000;
 		inputs[1].number1 = 1995;
@@ -1764,28 +1823,19 @@ private with sharing class InvocableSoqlTest {
 			new Contact(Id = MockRecord.initRecordId(Contact.SObjectType), EmailBouncedDate = noon.addSeconds(-1))
 		};
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(accounts);
-		InvocableSoql.Condition numberRange = InvocableSoqlTest.initSlotCondition(
-			'NumberOfEmployees',
-			'LESS_OR_EQUAL',
-			'number1'
-		);
-		List<InvocableSoql.Input> numberInputs = InvocableSoqlTest.initRangeInputs('Account', numberRange);
+		List<InvocableSoql.Input> numberInputs = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addSlotCondition('NumberOfEmployees', 'LESS_OR_EQUAL', 'number1')
+			?.toInputs(2);
 		numberInputs[0].number1 = 15;
 		numberInputs[1].number1 = 20;
-		InvocableSoql.Condition timeRange = InvocableSoqlTest.initSlotCondition(
-			'MondayStartTime',
-			'LESS_THAN',
-			'time1'
-		);
-		List<InvocableSoql.Input> timeInputs = InvocableSoqlTest.initRangeInputs('BusinessHours', timeRange);
+		List<InvocableSoql.Input> timeInputs = new InvocableSoqlTest.QueryBuilder('BusinessHours')
+			?.addSlotCondition('MondayStartTime', 'LESS_THAN', 'time1')
+			?.toInputs(2);
 		timeInputs[0].time1 = Time.newInstance(9, 0, 0, 0);
 		timeInputs[1].time1 = Time.newInstance(11, 0, 0, 0);
-		InvocableSoql.Condition dateTimeRange = InvocableSoqlTest.initSlotCondition(
-			'EmailBouncedDate',
-			'GREATER_OR_EQUAL',
-			'dateTime1'
-		);
-		List<InvocableSoql.Input> dateTimeInputs = InvocableSoqlTest.initRangeInputs('Contact', dateTimeRange);
+		List<InvocableSoql.Input> dateTimeInputs = new InvocableSoqlTest.QueryBuilder('Contact')
+			?.addSlotCondition('EmailBouncedDate', 'GREATER_OR_EQUAL', 'dateTime1')
+			?.toInputs(2);
 		dateTimeInputs[0].dateTime1 = noon.addSeconds(-1);
 		dateTimeInputs[1].dateTime1 = DateTime.newInstance(noon.getTime() + 500);
 
@@ -1816,14 +1866,14 @@ private with sharing class InvocableSoqlTest {
 			new Contact(AccountId = accountIds[1], Birthdate = Date.newInstance(1990, 1, 1), LastName = 'Other')
 		};
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(contacts);
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Contact', new List<String>{ 'LastName' });
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('AccountId', 'EQUALS', 'text1'));
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Birthdate', 'LESS_THAN', 'date1'));
-		InvocableSoql.Input first = InvocableSoqlTest.initTextInput(query, accountIds[0]);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Contact')?.addField('LastName');
+		query?.addSlotCondition('AccountId', 'EQUALS', 'text1');
+		query?.addSlotCondition('Birthdate', 'LESS_THAN', 'date1');
+		InvocableSoql.Input first = query?.toTextInput(accountIds[0]);
 		first.date1 = Date.newInstance(1995, 1, 1);
-		InvocableSoql.Input second = InvocableSoqlTest.initTextInput(query, accountIds[1]);
+		InvocableSoql.Input second = query?.toTextInput(accountIds[1]);
 		second.date1 = Date.newInstance(2005, 1, 1);
-		InvocableSoql.Input blank = InvocableSoqlTest.initTextInput(query, accountIds[0]);
+		InvocableSoql.Input blank = query?.toTextInput(accountIds[0]);
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{ first, second, blank };
 
 		Test.startTest();
@@ -1845,14 +1895,18 @@ private with sharing class InvocableSoqlTest {
 		accounts[0].NumberOfEmployees = 10;
 		accounts[1].NumberOfEmployees = 1;
 		InvocableSoqlTest.mockRows(accounts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Name', 'EQUALS', 'text1');
-		query.conditions.add(InvocableSoqlTest.initCondition('NumberOfEmployees', 'GREATER_THAN', '5'));
-		query.conditions.add(InvocableSoqlTest.initCondition('Site', 'EQUALS', 'Nowhere'));
-		query.conditions.add(InvocableSoqlTest.initCondition('Site', 'NOT_EQUALS', 'Nowhere'));
-		query.conditionLogic = '1 OR NOT ((2 OR 3) AND 4)';
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'EQUALS', 'text1');
+		query?.addCondition('NumberOfEmployees', 'GREATER_THAN', '5');
+		query?.addCondition('Site', 'EQUALS', 'Nowhere');
+		query?.addCondition('Site', 'NOT_EQUALS', 'Nowhere');
+		query?.setConditionLogic('1 OR NOT ((2 OR 3) AND 4)');
 
 		Test.startTest();
-		List<InvocableSoql.Output> outputs = InvocableSoql.invoke(InvocableSoqlTest.initNameInputs(query));
+		List<InvocableSoql.Output> outputs = InvocableSoql.invoke(
+			query?.toTextInputs(new List<String>{ 'Acme', 'Zeta' })
+		);
 		Test.stopTest();
 
 		// Like SOQL, a range on a blank field is neither true nor false, so even NOT of it fails, ex: for Gamma:
@@ -1868,16 +1922,13 @@ private with sharing class InvocableSoqlTest {
 			new Account(Name = 'Range', NumberOfEmployees = 10),
 			new Account(Name = 'Range', NumberOfEmployees = 20)
 		};
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', new List<String>{ 'NumberOfEmployees' });
-		query.conditions.add(InvocableSoqlTest.initCondition('Name', 'EQUALS', 'Range'));
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('NumberOfEmployees', 'GREATER_OR_EQUAL', 'number1'));
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('CreatedDate', 'LESS_THAN', 'dateTime1'));
-		query.orderBy = new List<InvocableSoql.SortOrder>{ new InvocableSoql.SortOrder() };
-		query.orderBy[0].field = 'NumberOfEmployees';
-		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initInput(query),
-			InvocableSoqlTest.initInput(query)
-		};
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('NumberOfEmployees');
+		query?.addCondition('Name', 'EQUALS', 'Range');
+		query?.addSlotCondition('NumberOfEmployees', 'GREATER_OR_EQUAL', 'number1');
+		query?.addSlotCondition('CreatedDate', 'LESS_THAN', 'dateTime1');
+		query?.addOrderBy('NumberOfEmployees', null, null);
+		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{ query?.toInput(), query?.toInput() };
 		inputs[0].number1 = 15;
 		inputs[0].dateTime1 = DateTime.now().addDays(15);
 		inputs[1].number1 = 5;
@@ -1896,11 +1947,13 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldMergeNullValues() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(InvocableSoqlTest.initAccounts());
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Site', 'EQUALS', 'text1');
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Site', 'EQUALS', 'text1');
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTextInput(query, 'East'),
-			InvocableSoqlTest.initTextInput(query, 'West'),
-			InvocableSoqlTest.initInput(query)
+			query?.toTextInput('East'),
+			query?.toTextInput('West'),
+			query?.toInput()
 		};
 
 		Test.startTest();
@@ -1921,11 +1974,13 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldMergeEmptyTextAsBlank() {
 		// SOQL matches '' to null, so '' merges with other values, as a blank
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(InvocableSoqlTest.initAccounts());
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Site', 'EQUALS', 'text1');
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Site', 'EQUALS', 'text1');
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTextInput(query, 'East'),
-			InvocableSoqlTest.initTextInput(query, 'West'),
-			InvocableSoqlTest.initTextInput(query, '')
+			query?.toTextInput('East'),
+			query?.toTextInput('West'),
+			query?.toTextInput('')
 		};
 
 		Test.startTest();
@@ -1941,10 +1996,12 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldMergeCollectionsWithEmptyText() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(InvocableSoqlTest.initAccounts());
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Site', 'IN', 'textCollection1');
-		InvocableSoql.Input first = InvocableSoqlTest.initInput(query);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Site', 'IN', 'textCollection1');
+		InvocableSoql.Input first = query?.toInput();
 		first.textCollection1 = new List<String>{ 'East' };
-		InvocableSoql.Input second = InvocableSoqlTest.initInput(query);
+		InvocableSoql.Input second = query?.toInput();
 		second.textCollection1 = new List<String>{ 'West', '' };
 
 		Test.startTest();
@@ -1968,11 +2025,11 @@ private with sharing class InvocableSoqlTest {
 			new Opportunity(Name = 'Two Hundred', Probability = 200.5)
 		};
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(opportunities);
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Opportunity', new List<String>{ 'Name' });
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('Probability', 'EQUALS', 'number1'));
-		InvocableSoql.Input first = InvocableSoqlTest.initInput(query);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Opportunity')?.addField('Name');
+		query?.addSlotCondition('Probability', 'EQUALS', 'number1');
+		InvocableSoql.Input first = query?.toInput();
 		first.number1 = 100.00;
-		InvocableSoql.Input second = InvocableSoqlTest.initInput(query);
+		InvocableSoql.Input second = query?.toInput();
 		second.number1 = 200.50;
 
 		Test.startTest();
@@ -1988,10 +2045,12 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldMatchFifteenCharacterIds() {
 		List<Account> accounts = InvocableSoqlTest.initAccounts();
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(accounts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Id', 'EQUALS', 'text1');
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Id', 'EQUALS', 'text1');
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTextInput(query, String.valueOf(accounts[0].Id).left(15)),
-			InvocableSoqlTest.initTextInput(query, String.valueOf(accounts[1].Id))
+			query?.toTextInput(String.valueOf(accounts[0].Id).left(15)),
+			query?.toTextInput(String.valueOf(accounts[1].Id))
 		};
 
 		Test.startTest();
@@ -2007,12 +2066,14 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldMatchFifteenCharacterIdsInCollections() {
 		List<Account> accounts = InvocableSoqlTest.initAccounts();
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(accounts);
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Id', 'IN', 'textCollection1');
-		InvocableSoql.Input shortIds = InvocableSoqlTest.initInput(query);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Id', 'IN', 'textCollection1');
+		InvocableSoql.Input shortIds = query?.toInput();
 		shortIds.textCollection1 = new List<String>{ String.valueOf(accounts[0].Id).left(15) };
-		InvocableSoql.Input longIds = InvocableSoqlTest.initInput(query);
+		InvocableSoql.Input longIds = query?.toInput();
 		longIds.textCollection1 = new List<String>{ accounts[1].Id };
-		InvocableSoql.Input invalidIds = InvocableSoqlTest.initInput(query);
+		InvocableSoql.Input invalidIds = query?.toInput();
 		invalidIds.textCollection1 = new List<String>{ 'not-an-id' };
 
 		Test.startTest();
@@ -2036,14 +2097,13 @@ private with sharing class InvocableSoqlTest {
 				InvocableSoqlTest.initAccount('A1', 'East')
 			}
 		);
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Site', 'EQUALS', 'text1');
-		InvocableSoql.SortOrder byName = new InvocableSoql.SortOrder();
-		byName.field = 'Name';
-		byName.direction = 'DESCENDING';
-		query.orderBy = new List<InvocableSoql.SortOrder>{ byName };
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Site', 'EQUALS', 'text1');
+		query?.addOrderBy('Name', 'DESCENDING', null);
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTextInput(query, 'East'),
-			InvocableSoqlTest.initTextInput(query, 'West')
+			query?.toTextInput('East'),
+			query?.toTextInput('West')
 		};
 
 		Test.startTest();
@@ -2057,13 +2117,17 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldRunEachDefinitionAndAccessLevelSeparately() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(new List<SObject>{});
-		InvocableSoql.Query byName = InvocableSoqlTest.initSlotQuery('Name', 'EQUALS', 'text1');
-		InvocableSoql.Query bySite = InvocableSoqlTest.initSlotQuery('Site', 'EQUALS', 'text1');
-		InvocableSoql.Input systemMode = InvocableSoqlTest.initTextInput(byName, 'Beta');
+		InvocableSoqlTest.QueryBuilder byName = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'EQUALS', 'text1');
+		InvocableSoqlTest.QueryBuilder bySite = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Site', 'EQUALS', 'text1');
+		InvocableSoql.Input systemMode = byName?.toTextInput('Beta');
 		systemMode.accessLevel = 'SYSTEM_MODE';
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTextInput(byName, 'Acme'),
-			InvocableSoqlTest.initTextInput(bySite, 'West'),
+			byName?.toTextInput('Acme'),
+			bySite?.toTextInput('West'),
 			systemMode
 		};
 
@@ -2128,27 +2192,6 @@ private with sharing class InvocableSoqlTest {
 	}
 
 	// **** HELPERS **** //
-	private static void assertSiblingsExcludeSelf(List<Contact> contacts, List<InvocableSoql.Output> outputs) {
-		Map<Id, List<SObject>> contactsByAccount = InvocableSoqlTest.groupByAccount(contacts);
-		for (Integer index = 0; index < contacts.size(); index++) {
-			Contact contact = contacts[index];
-			List<SObject> siblings = contactsByAccount.get(contact.AccountId).clone();
-			Integer selfIndex = siblings.indexOf(contact);
-			siblings.remove(selfIndex);
-			Assert.areEqual(siblings, outputs[index].records, 'Wrong output for contact ' + index);
-		}
-	}
-
-	private static Map<Id, List<SObject>> groupByAccount(List<Contact> contacts) {
-		Map<Id, List<SObject>> contactsByAccount = new Map<Id, List<SObject>>{};
-		for (Contact contact : contacts) {
-			List<SObject> siblings = contactsByAccount.get(contact.AccountId) ?? new List<SObject>{};
-			siblings.add(contact);
-			contactsByAccount.put(contact.AccountId, siblings);
-		}
-		return contactsByAccount;
-	}
-
 	private static List<Id> initAccountIds(Integer count) {
 		List<Id> accountIds = new List<Id>{};
 		for (Integer index = 0; index < count; index++) {
@@ -2180,74 +2223,6 @@ private with sharing class InvocableSoqlTest {
 		return accounts;
 	}
 
-	private static List<InvocableSoql.Input> initTitleInputs(InvocableSoql.Query query) {
-		// Flow's trigger batch size, cycling through titles a user might type, ex: text1 = {!$Record.Title}
-		List<String> titles = new List<String>{
-			'acme corp',
-			'ACME Corp',
-			'Acme Corporation',
-			'café noir',
-			'O\'Brien & Sons',
-			'50% Off_Co',
-			'50% off_co',
-			'Back\\slash Ltd',
-			'No Match Inc',
-			null,
-			'Zeta',
-			'zeta',
-			'Acme',
-			'Ac%',
-			'50%',
-			'50_',
-			'Back\\',
-			'Caf',
-			'o\''
-		};
-		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{};
-		for (Integer index = 0; index < 200; index++) {
-			String title = titles[Math.mod(index, titles.size())];
-			inputs.add(InvocableSoqlTest.initTextInput(query, title));
-		}
-		return inputs;
-	}
-
-	private static InvocableSoql.Query initSiblingQuery() {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Contact', new List<String>{ 'LastName' });
-		query.conditions.add(InvocableSoqlTest.initSlotCondition('AccountId', 'EQUALS', 'text1'));
-		return query;
-	}
-
-	private static List<Contact> initTriggerBatch(Integer accountCount) {
-		// Flow's trigger batch size, spread across the accounts, with every tenth contact on none
-		List<Id> accountIds = InvocableSoqlTest.initAccountIds(accountCount);
-		List<Contact> contacts = new List<Contact>{};
-		for (Integer index = 0; index < 200; index++) {
-			Boolean hasAccount = accountCount > 0 && Math.mod(index, 10) != 9;
-			Id accountId = hasAccount ? accountIds[Math.mod(index, accountCount)] : null;
-			Id contactId = MockRecord.initRecordId(Contact.SObjectType);
-			contacts.add(new Contact(Id = contactId, AccountId = accountId, LastName = 'Contact ' + index));
-		}
-		return contacts;
-	}
-
-	private static List<InvocableSoql.Input> initTriggerInputs(InvocableSoql.Query query, List<Contact> contacts) {
-		// Each interview passes its record's fields, ex: text1 = {!$Record.AccountId}, text2 = {!$Record.Id}
-		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{};
-		for (Contact contact : contacts) {
-			InvocableSoql.Input input = InvocableSoqlTest.initTextInput(query, contact.AccountId);
-			input.text2 = contact.Id;
-			inputs.add(input);
-		}
-		return inputs;
-	}
-
-	private static List<InvocableSoql.Input> initSiteInputs(InvocableSoql.Query query) {
-		return new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTextInput(query, 'East'),
-			InvocableSoqlTest.initTextInput(query, 'West')
-		};
-	}
-
 	private static Account initAccount(String name, String site) {
 		Id accountId = MockRecord.initRecordId(Account.SObjectType);
 		return new Account(Id = accountId, Name = name, Site = site);
@@ -2261,91 +2236,12 @@ private with sharing class InvocableSoqlTest {
 		};
 	}
 
-	private static InvocableSoql.Condition initCondition(String field, String operator, String value) {
-		InvocableSoql.Condition condition = new InvocableSoql.Condition();
-		condition.field = field;
-		condition.operator = operator;
-		condition.value = value;
-		return condition;
-	}
-
-	private static String initDefinition(String objectApiName, List<String> fields) {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery(objectApiName, fields);
-		return JSON.serialize(query);
-	}
-
 	private static Map<String, InvocableSoql.FieldOption> indexFields(String objectApiName) {
 		Map<String, InvocableSoql.FieldOption> fieldsByName = new Map<String, InvocableSoql.FieldOption>{};
 		for (InvocableSoql.FieldOption option : InvocableSoql.getFields(objectApiName)) {
 			fieldsByName.put(option.apiName, option);
 		}
 		return fieldsByName;
-	}
-
-	private static InvocableSoql.Input initInput(InvocableSoql.Query query) {
-		InvocableSoql.Input input = new InvocableSoql.Input();
-		input.queryDefinition = JSON.serialize(query);
-		return input;
-	}
-
-	private static InvocableSoql.Query initQuery(String objectApiName, List<String> fields) {
-		InvocableSoql.Query query = new InvocableSoql.Query();
-		query.conditions = new List<InvocableSoql.Condition>{};
-		query.fields = fields;
-		query.objectApiName = objectApiName;
-		return query;
-	}
-
-	private static InvocableSoql.Condition initSlotCondition(String field, String operator, String slot) {
-		InvocableSoql.Condition condition = InvocableSoqlTest.initCondition(field, operator, null);
-		condition.slot = slot;
-		return condition;
-	}
-
-	private static InvocableSoql.Query initSlotQuery(String field, String operator, String slot) {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', new List<String>{ 'Name' });
-		query.conditions.add(InvocableSoqlTest.initSlotCondition(field, operator, slot));
-		return query;
-	}
-
-	private static InvocableSoql.Query initDateLiteralQuery(String logic) {
-		InvocableSoql.Query query = InvocableSoqlTest.initSlotQuery('Name', 'EQUALS', 'text1');
-		InvocableSoql.Condition recent = InvocableSoqlTest.initCondition('CreatedDate', 'EQUALS', null);
-		recent.dateLiteral = 'LAST_N_DAYS:30';
-		query.conditions.add(recent);
-		query.conditionLogic = logic;
-		return query;
-	}
-
-	private static List<InvocableSoql.Input> initNameInputs(InvocableSoql.Query query) {
-		return new List<InvocableSoql.Input>{
-			InvocableSoqlTest.initTextInput(query, 'Acme'),
-			InvocableSoqlTest.initTextInput(query, 'Zeta')
-		};
-	}
-
-	private static InvocableSoql.Input initNullCheckInput(
-		InvocableSoql.Query query,
-		Boolean isNull,
-		List<String> names
-	) {
-		InvocableSoql.Input input = InvocableSoqlTest.initInput(query);
-		input.boolean1 = isNull;
-		input.boolean2 = isNull;
-		input.textCollection1 = names;
-		return input;
-	}
-
-	private static List<InvocableSoql.Input> initRangeInputs(String objectApiName, InvocableSoql.Condition condition) {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery(objectApiName, new List<String>{ 'Name' });
-		query.conditions.add(condition);
-		return new List<InvocableSoql.Input>{ InvocableSoqlTest.initInput(query), InvocableSoqlTest.initInput(query) };
-	}
-
-	private static InvocableSoql.Input initTwoTextInput(InvocableSoql.Query query, String text1, String text2) {
-		InvocableSoql.Input input = InvocableSoqlTest.initTextInput(query, text1);
-		input.text2 = text2;
-		return input;
 	}
 
 	private static InvocableSoql.LikePatternIndex initPatternIndex(List<String> patterns) {
@@ -2355,12 +2251,6 @@ private with sharing class InvocableSoqlTest {
 			index.add(pattern, position);
 		}
 		return index;
-	}
-
-	private static InvocableSoql.Input initTextInput(InvocableSoql.Query query, String text1) {
-		InvocableSoql.Input input = InvocableSoqlTest.initInput(query);
-		input.text1 = text1;
-		return input;
 	}
 
 	private static List<String> getNames(InvocableSoql.Output output) {
@@ -2387,9 +2277,8 @@ private with sharing class InvocableSoqlTest {
 	}
 
 	private static InvocableSoql.Output invokeOnName(String operator, String value) {
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Account', new List<String>{ 'Name' });
-		query.conditions.add(InvocableSoqlTest.initCondition('Name', operator, value));
-		return InvocableSoqlTest.invoke(InvocableSoqlTest.initInput(query));
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')?.addField('Name');
+		return query?.addCondition('Name', operator, value)?.invoke();
 	}
 
 	private static List<InvocableSoql.Output> queryHiddenTask() {
@@ -2397,11 +2286,11 @@ private with sharing class InvocableSoqlTest {
 		DatabaseLayer.useRealSoql();
 		insert new Task(Subject = 'Hidden');
 		User viewer = DatabaseLayerTestUtils.insertUser('Standard User');
-		InvocableSoql.Query query = InvocableSoqlTest.initQuery('Task', null);
-		query.conditions.add(InvocableSoqlTest.initCondition('Subject', 'EQUALS', 'Hidden'));
-		InvocableSoql.Input systemMode = InvocableSoqlTest.initInput(query);
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Task');
+		query?.addCondition('Subject', 'EQUALS', 'Hidden');
+		InvocableSoql.Input systemMode = query?.toInput();
 		systemMode.accessLevel = 'SYSTEM_MODE';
-		InvocableSoql.Input userMode = InvocableSoqlTest.initInput(query);
+		InvocableSoql.Input userMode = query?.toInput();
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{ systemMode, userMode };
 		List<InvocableSoql.Output> outputs;
 		System.runAs(viewer) {
@@ -2417,6 +2306,353 @@ private with sharing class InvocableSoqlTest {
 	}
 
 	// **** INNER **** //
+	/** @description Builds a query definition as the action's editor saves it, and the inputs Flow passes for it **/
+	private class QueryBuilder {
+		private InvocableSoql.Query query;
+
+		/**
+		 * @description Starts a query that selects only Id, with no conditions
+		 * @param objectApiName The object to query, ex: "Account"
+		 */
+		private QueryBuilder(String objectApiName) {
+			this.query = new InvocableSoql.Query();
+			this.query.conditions = new List<InvocableSoql.Condition>{};
+			this.query.objectApiName = objectApiName;
+		}
+
+		/**
+		 * @description Adds a field to select
+		 * @param field The field, ex: "Account.Name", or "Account.*" for every field of the account
+		 * @return This builder
+		 */
+		private InvocableSoqlTest.QueryBuilder addField(String field) {
+			this.query.fields = this.query.fields ?? new List<String>{};
+			this.query.fields.add(field);
+			return this;
+		}
+
+		/**
+		 * @description Adds a condition on a value the definition holds as text
+		 * @param field The field, ex: "Account.Name"
+		 * @param operator The operator, ex: "EQUALS"
+		 * @param value The value, as the editor saves it
+		 * @return This builder
+		 */
+		private InvocableSoqlTest.QueryBuilder addCondition(String field, String operator, String value) {
+			InvocableSoql.Condition condition = this.initCondition(field, operator);
+			condition.value = value;
+			return this;
+		}
+
+		/**
+		 * @description Adds a condition on a slot's value, ex: a flow resource
+		 * @param field The field, ex: "Account.Name"
+		 * @param operator The operator, ex: "EQUALS"
+		 * @param slot The slot, ex: "text1"
+		 * @return This builder
+		 */
+		private InvocableSoqlTest.QueryBuilder addSlotCondition(String field, String operator, String slot) {
+			InvocableSoql.Condition condition = this.initCondition(field, operator);
+			condition.slot = slot;
+			return this;
+		}
+
+		/**
+		 * @description Adds a condition on values the definition holds, ex: for IN or INCLUDES
+		 * @param field The field, ex: "Name"
+		 * @param operator The operator, ex: "IN"
+		 * @param values The values, as the editor saves them
+		 * @return This builder
+		 */
+		private InvocableSoqlTest.QueryBuilder addValuesCondition(String field, String operator, List<String> values) {
+			InvocableSoql.Condition condition = this.initCondition(field, operator);
+			condition.values = values;
+			return this;
+		}
+
+		/**
+		 * @description Adds a condition on a date literal
+		 * @param field The field, ex: "CreatedDate"
+		 * @param operator The operator, ex: "GREATER_THAN"
+		 * @param dateLiteral The literal, ex: "LAST_N_DAYS:30"
+		 * @return This builder
+		 */
+		private InvocableSoqlTest.QueryBuilder addDateLiteralCondition(
+			String field,
+			String operator,
+			String dateLiteral
+		) {
+			InvocableSoql.Condition condition = this.initCondition(field, operator);
+			condition.dateLiteral = dateLiteral;
+			return this;
+		}
+
+		/**
+		 * @description Adds an ORDER BY field
+		 * @param field The field, ex: "Name"
+		 * @param direction ASCENDING or DESCENDING; blank is ASCENDING
+		 * @param nullOrder NULLS_FIRST or NULLS_LAST; blank is NULLS_FIRST
+		 * @return This builder
+		 */
+		private InvocableSoqlTest.QueryBuilder addOrderBy(String field, String direction, String nullOrder) {
+			InvocableSoql.SortOrder sortOrder = new InvocableSoql.SortOrder();
+			sortOrder.direction = direction;
+			sortOrder.field = field;
+			sortOrder.nullOrder = nullOrder;
+			this.query.orderBy = this.query.orderBy ?? new List<InvocableSoql.SortOrder>{};
+			this.query.orderBy.add(sortOrder);
+			return this;
+		}
+
+		/**
+		 * @description Sets the condition logic
+		 * @param conditionLogic AND, OR, or custom, ex: "1 OR (2 AND 3)"
+		 * @return This builder
+		 */
+		private InvocableSoqlTest.QueryBuilder setConditionLogic(String conditionLogic) {
+			this.query.conditionLogic = conditionLogic;
+			return this;
+		}
+
+		/**
+		 * @description Sets LIMIT
+		 * @param rowLimit The limit
+		 * @return This builder
+		 */
+		private InvocableSoqlTest.QueryBuilder setRowLimit(Integer rowLimit) {
+			this.query.rowLimit = rowLimit;
+			return this;
+		}
+
+		/**
+		 * @description Sets OFFSET
+		 * @param rowOffset The offset
+		 * @return This builder
+		 */
+		private InvocableSoqlTest.QueryBuilder setRowOffset(Integer rowOffset) {
+			this.query.rowOffset = rowOffset;
+			return this;
+		}
+
+		/**
+		 * @description Sets ALL ROWS or FOR UPDATE
+		 * @param usage A `Soql.Usage` name, ex: "ALL_ROWS"
+		 * @return This builder
+		 */
+		private InvocableSoqlTest.QueryBuilder setUsage(String usage) {
+			this.query.usage = usage;
+			return this;
+		}
+
+		/**
+		 * @description Copies the query, so a test can change the copy alone
+		 * @return A builder for the copy
+		 */
+		private InvocableSoqlTest.QueryBuilder copy() {
+			String definition = this.toDefinition();
+			Type queryType = InvocableSoql.Query.class;
+			InvocableSoqlTest.QueryBuilder builder = new InvocableSoqlTest.QueryBuilder(null);
+			builder.query = (InvocableSoql.Query) JSON.deserialize(definition, queryType);
+			return builder;
+		}
+
+		/**
+		 * @description Runs the query for one interview, with no slot values
+		 * @return The interview's output
+		 */
+		private InvocableSoql.Output invoke() {
+			InvocableSoql.Input input = this.toInput();
+			return InvocableSoqlTest.invoke(input);
+		}
+
+		/**
+		 * @description Runs the query for one interview, with no slot values, for tests that expect it to fail
+		 * @return The error, or null
+		 */
+		private Exception invokeAndCatch() {
+			InvocableSoql.Input input = this.toInput();
+			return InvocableSoqlTest.invokeAndCatch(input);
+		}
+
+		/**
+		 * @description Builds an interview's input, with no slot values
+		 * @return The input
+		 */
+		private InvocableSoql.Input toInput() {
+			InvocableSoql.Input input = new InvocableSoql.Input();
+			input.queryDefinition = this.toDefinition();
+			return input;
+		}
+
+		/**
+		 * @description Builds inputs for several interviews, for tests that set each one's slots
+		 * @param count The number of interviews
+		 * @return The inputs
+		 */
+		private List<InvocableSoql.Input> toInputs(Integer count) {
+			List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{};
+			for (Integer index = 0; index < count; index++) {
+				InvocableSoql.Input input = this.toInput();
+				inputs.add(input);
+			}
+			return inputs;
+		}
+
+		/**
+		 * @description Builds an interview's input, with a text slot set
+		 * @param text1 The interview's value for text1
+		 * @return The input
+		 */
+		private InvocableSoql.Input toTextInput(String text1) {
+			return this.toTextInput(text1, null);
+		}
+
+		/**
+		 * @description Builds an interview's input, with two text slots set
+		 * @param text1 The interview's value for text1
+		 * @param text2 The interview's value for text2
+		 * @return The input
+		 */
+		private InvocableSoql.Input toTextInput(String text1, String text2) {
+			InvocableSoql.Input input = this.toInput();
+			input.text1 = text1;
+			input.text2 = text2;
+			return input;
+		}
+
+		/**
+		 * @description Builds one input per text, ex: a bulk run of interviews that each pass a name
+		 * @param texts Each interview's value for text1
+		 * @return The inputs
+		 */
+		private List<InvocableSoql.Input> toTextInputs(List<String> texts) {
+			return this.toTextInputs(texts, texts.size());
+		}
+
+		/**
+		 * @description Builds inputs that cycle through texts, ex: a trigger batch of 200 interviews
+		 * @param texts The values for text1, repeated in order
+		 * @param count The number of interviews
+		 * @return The inputs
+		 */
+		private List<InvocableSoql.Input> toTextInputs(List<String> texts, Integer count) {
+			List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{};
+			for (Integer index = 0; index < count; index++) {
+				String text = texts[Math.mod(index, texts.size())];
+				InvocableSoql.Input input = this.toTextInput(text);
+				inputs.add(input);
+			}
+			return inputs;
+		}
+
+		/**
+		 * @description Adds a condition, for the caller to give its value
+		 * @param field The field
+		 * @param operator The operator
+		 * @return The condition
+		 */
+		private InvocableSoql.Condition initCondition(String field, String operator) {
+			InvocableSoql.Condition condition = new InvocableSoql.Condition();
+			condition.field = field;
+			condition.operator = operator;
+			this.query.conditions.add(condition);
+			return condition;
+		}
+
+		/**
+		 * @description Serializes the query, as the editor saves it
+		 * @return The definition, as JSON
+		 */
+		private String toDefinition() {
+			return JSON.serialize(this.query);
+		}
+	}
+
+	/**
+	 * @description A record-triggered flow on Contact that gets each contact's siblings, a common bulk run
+	 * Flow's trigger batch size of contacts, spread across accounts, with every tenth contact on none
+	 */
+	private class TriggerBatch {
+		private List<Contact> contacts;
+
+		/**
+		 * @description Spreads the contacts across mock accounts
+		 * @param accountCount The number of accounts; 0 leaves every contact on none
+		 */
+		private TriggerBatch(Integer accountCount) {
+			this.contacts = this.initContacts(accountCount);
+		}
+
+		/**
+		 * @description The query each interview runs, matching contacts on its contact's account
+		 * @return The query
+		 */
+		private InvocableSoqlTest.QueryBuilder initSiblingQuery() {
+			InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Contact')?.addField('LastName');
+			return query?.addSlotCondition('AccountId', 'EQUALS', 'text1');
+		}
+
+		/**
+		 * @description Each interview passes its record's fields: text1 = {!$Record.AccountId}, text2 = {!$Record.Id}
+		 * @param query The query each interview runs
+		 * @return One input per contact
+		 */
+		private List<InvocableSoql.Input> toInputs(InvocableSoqlTest.QueryBuilder query) {
+			List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{};
+			for (Contact contact : this.contacts) {
+				InvocableSoql.Input input = query?.toTextInput(contact.AccountId, contact.Id);
+				inputs.add(input);
+			}
+			return inputs;
+		}
+
+		/**
+		 * @description Groups the contacts by account, in batch order
+		 * @return Each account's contacts, including the blank account's
+		 */
+		private Map<Id, List<SObject>> groupByAccount() {
+			Map<Id, List<SObject>> contactsByAccount = new Map<Id, List<SObject>>{};
+			for (Contact contact : this.contacts) {
+				List<SObject> siblings = contactsByAccount.get(contact.AccountId) ?? new List<SObject>{};
+				siblings.add(contact);
+				contactsByAccount.put(contact.AccountId, siblings);
+			}
+			return contactsByAccount;
+		}
+
+		/**
+		 * @description Asserts each contact got its account's other contacts, without itself
+		 * @param outputs One output per contact, in batch order
+		 */
+		private void assertSiblingsExcludeSelf(List<InvocableSoql.Output> outputs) {
+			Map<Id, List<SObject>> contactsByAccount = this.groupByAccount();
+			for (Integer index = 0; index < this.contacts.size(); index++) {
+				Contact contact = this.contacts[index];
+				List<SObject> siblings = contactsByAccount.get(contact.AccountId).clone();
+				Integer selfIndex = siblings.indexOf(contact);
+				siblings.remove(selfIndex);
+				Assert.areEqual(siblings, outputs[index].records, 'Wrong output for contact ' + index);
+			}
+		}
+
+		/**
+		 * @description Builds the contacts
+		 * @param accountCount The number of accounts
+		 * @return Flow's trigger batch size of contacts
+		 */
+		private List<Contact> initContacts(Integer accountCount) {
+			List<Id> accountIds = InvocableSoqlTest.initAccountIds(accountCount);
+			List<Contact> batch = new List<Contact>{};
+			for (Integer index = 0; index < 200; index++) {
+				Boolean hasAccount = accountCount > 0 && Math.mod(index, 10) != 9;
+				Id accountId = hasAccount ? accountIds[Math.mod(index, accountCount)] : null;
+				Id contactId = MockRecord.initRecordId(Contact.SObjectType);
+				batch.add(new Contact(Id = contactId, AccountId = accountId, LastName = 'Contact ' + index));
+			}
+			return batch;
+		}
+	}
+
 	/** @description Answers every query with the same rows, and records each one so tests can check how it was built **/
 	private class QuerySpy implements MockSoql.Simulator {
 		private List<Soql> queries = new List<Soql>{};

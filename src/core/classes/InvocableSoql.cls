@@ -149,82 +149,6 @@ public inherited sharing class InvocableSoql {
 		return options;
 	}
 
-	// **** PRIVATE **** //
-	/**
-	 * @description Labels an object for the editor's list, using its API name when Salesforce has no label for it
-	 * @param label The object's describe label
-	 * @param apiName The object's API name, ex: "PaymentFeed"
-	 * @return The label to show
-	 */
-	@TestVisible
-	private static String initObjectLabel(String label, String apiName) {
-		return label?.startsWith(InvocableSoql.MISSING_LABEL_PREFIX) == true ? apiName : label;
-	}
-
-	/**
-	 * @description Parses and checks a query from the action's editor, describing its object and condition fields
-	 * @param definition The query, as JSON
-	 * @return The parsed query
-	 * @throws System.IllegalArgumentException When the definition is blank, or names an unknown field or operator
-	 */
-	@TestVisible
-	private static InvocableSoql.Query parseQuery(String definition) {
-		if (String.isBlank(definition)) {
-			throw new IllegalArgumentException('Missing query definition');
-		}
-		InvocableSoql.Query query = (InvocableSoql.Query) JSON.deserialize(definition, InvocableSoql.Query.class);
-		return query?.describe();
-	}
-
-	/**
-	 * @description Renders a value as a SOQL literal, for the query string Flow's debug panel shows; queries bind
-	 * values. Dates format directly, not via a DateTime, which would shift them a day in time zones ahead of GMT
-	 * @param value A value, or a collection of values
-	 * @return The literal
-	 */
-	private static String toLiteral(Object value) {
-		String literal;
-		if (value == null) {
-			literal = 'null';
-		} else if (value instanceof Iterable<Object>) {
-			literal = InvocableSoql.toListLiteral((Iterable<Object>) value);
-		} else if (value instanceof Date) {
-			// Checked before DateTime, since a Date is also an instanceof DateTime
-			literal = String.valueOf((Date) value);
-		} else if (value instanceof DateTime) {
-			literal = ((DateTime) value)?.formatGmt('yyyy-MM-dd\'T\'HH:mm:ss\'Z\'');
-		} else if (value instanceof String) {
-			literal = '\'' + String.escapeSingleQuotes((String) value) + '\'';
-		} else {
-			literal = String.valueOf(value);
-		}
-		return literal;
-	}
-
-	/**
-	 * @description Renders a collection as a SOQL list, ex: `('a', 'b')`
-	 * @param values The values
-	 * @return The list
-	 */
-	private static String toListLiteral(Iterable<Object> values) {
-		List<String> literals = new List<String>{};
-		for (Object value : values) {
-			String literal = InvocableSoql.toLiteral(value);
-			literals?.add(literal);
-		}
-		return '(' + String.join(literals, ', ') + ')';
-	}
-
-	/**
-	 * @description Renders a LIKE pattern, escaping only quotes, since its backslashes are LIKE escapes, ex: `\%`
-	 * @param value The pattern
-	 * @return The literal
-	 */
-	private static String toPatternLiteral(Object value) {
-		String pattern = String.valueOf(value)?.replace('\'', '\\\'');
-		return (value == null) ? 'null' : '\'' + pattern + '\'';
-	}
-
 	// **** INNER **** //
 	/** @description A field the editor offers, with what it needs to build conditions on it **/
 	public class FieldOption {
@@ -312,10 +236,22 @@ public inherited sharing class InvocableSoql {
 		 * @description Copies the describe details the editor needs
 		 * @param describe The object's describe
 		 */
+		@TestVisible
 		private ObjectOption(DescribeSObjectResult describe) {
 			this.apiName = describe?.getName();
 			String describeLabel = describe?.getLabel();
-			this.label = InvocableSoql.initObjectLabel(describeLabel, this.apiName);
+			this.label = this.initLabel(describeLabel);
+		}
+
+		/**
+		 * @description Labels the object for the editor's list, using its API name when Salesforce has no label for it
+		 * @param describeLabel The object's describe label
+		 * @return The label to show
+		 */
+		@TestVisible
+		private String initLabel(String describeLabel) {
+			Boolean isMissing = describeLabel?.startsWith(InvocableSoql.MISSING_LABEL_PREFIX) == true;
+			return isMissing ? this.apiName : describeLabel;
 		}
 	}
 
@@ -713,6 +649,21 @@ public inherited sharing class InvocableSoql {
 		public List<SObject> recordCollection5;
 
 		/**
+		 * @description Parses and checks the query from the action's editor, describing its object and condition fields
+		 * @return The parsed query
+		 * @throws System.IllegalArgumentException When the definition is blank, or names an unknown field or operator
+		 */
+		@TestVisible
+		private InvocableSoql.Query parseQuery() {
+			if (String.isBlank(this.queryDefinition)) {
+				throw new IllegalArgumentException('Missing query definition');
+			}
+			Type queryType = InvocableSoql.Query.class;
+			InvocableSoql.Query query = (InvocableSoql.Query) JSON.deserialize(this.queryDefinition, queryType);
+			return query?.describe();
+		}
+
+		/**
 		 * @description Lists every slot by name, since Apex can't read a field by name. Built for each interview, since
 		 * an Apex caller can change a slot and invoke the same input again
 		 * @return Each slot's value, by name
@@ -1028,13 +979,19 @@ public inherited sharing class InvocableSoql {
 		 * @return The query, with `WHERE_PLACEHOLDER` as its WHERE clause, or none when there are no conditions
 		 */
 		private String getQueryTemplate(System.AccessLevel accessLevel) {
-			String template = this.queryTemplatesByAccessLevel?.get(accessLevel);
-			if (template == null) {
-				InvocableSoql.Placeholder whereClause = new InvocableSoql.Placeholder();
-				template = this.initSoql(whereClause, accessLevel)?.toString();
-				this.queryTemplatesByAccessLevel?.put(accessLevel, template);
-			}
+			String template = this.queryTemplatesByAccessLevel?.get(accessLevel) ?? this.renderTemplate(accessLevel);
+			this.queryTemplatesByAccessLevel?.put(accessLevel, template);
 			return template;
+		}
+
+		/**
+		 * @description Renders the query with a placeholder for the WHERE clause
+		 * @param accessLevel The access level to query in
+		 * @return The query, with `WHERE_PLACEHOLDER` as its WHERE clause, or none when there are no conditions
+		 */
+		private String renderTemplate(System.AccessLevel accessLevel) {
+			InvocableSoql.Placeholder whereClause = new InvocableSoql.Placeholder();
+			return this.initSoql(whereClause, accessLevel)?.toString();
 		}
 
 		/**
@@ -1294,7 +1251,7 @@ public inherited sharing class InvocableSoql {
 		 * @throws System.IllegalArgumentException When a record has no ID
 		 */
 		private List<Id> getRecordIds(List<SObject> records) {
-			Map<Id, SObject> recordsById = new Map<Id, SObject>();
+			Map<Id, SObject> recordsById = new Map<Id, SObject>{};
 			recordsById?.putAll(records);
 			// After putAll from a typed list, ex: List<Account>, containsKey(null) misses null; keySet() finds it
 			if (recordsById?.keySet()?.contains(null) == true) {
@@ -1469,13 +1426,13 @@ public inherited sharing class InvocableSoql {
 			} else if (String.isNotBlank(this.dateLiteral)) {
 				operand = this.dateLiteral;
 			} else if (InvocableSoql.LITERAL_OPERATORS?.contains(this.operator) == true) {
-				operand = InvocableSoql.toLiteral(this.values);
+				operand = new InvocableSoql.Literal(this.values)?.render();
 			} else if (isLiteral == false) {
 				operand = ':' + InvocableSoql.BIND_PREFIX + index;
 			} else if (this.isPattern()) {
-				operand = InvocableSoql.toPatternLiteral(value);
+				operand = new InvocableSoql.Literal(value)?.renderPattern();
 			} else {
-				operand = InvocableSoql.toLiteral(value);
+				operand = new InvocableSoql.Literal(value)?.render();
 			}
 			return operand;
 		}
@@ -1529,6 +1486,67 @@ public inherited sharing class InvocableSoql {
 			Soql.NullOrder nullOrderType = Soql.NullOrder.valueOf(nullOrderName);
 			Soql.SortOrder order = new Soql.SortOrder(this.field, sortDirection);
 			return order?.setNullOrder(nullOrderType);
+		}
+	}
+
+	/**
+	 * @description A value as SOQL text, for the query string Flow's debug panel shows; queries bind values
+	 * Dates format directly, not via a DateTime, which would shift them a day in time zones ahead of GMT
+	 */
+	private class Literal {
+		private Object value;
+
+		/**
+		 * @description Holds the value to render
+		 * @param value A value, or a collection of values
+		 */
+		private Literal(Object value) {
+			this.value = value;
+		}
+
+		/**
+		 * @description Renders the value as a SOQL literal
+		 * @return The literal
+		 */
+		private String render() {
+			String literal;
+			if (this.value == null) {
+				literal = 'null';
+			} else if (this.value instanceof Iterable<Object>) {
+				literal = this.renderList();
+			} else if (this.value instanceof Date) {
+				// Checked before DateTime, since a Date is also an instanceof DateTime
+				literal = String.valueOf((Date) this.value);
+			} else if (this.value instanceof DateTime) {
+				literal = ((DateTime) this.value)?.formatGmt('yyyy-MM-dd\'T\'HH:mm:ss\'Z\'');
+			} else if (this.value instanceof String) {
+				literal = '\'' + String.escapeSingleQuotes((String) this.value) + '\'';
+			} else {
+				literal = String.valueOf(this.value);
+			}
+			return literal;
+		}
+
+		/**
+		 * @description Escapes only quotes, since a LIKE pattern's backslashes are LIKE escapes, ex: `\%`
+		 * @return The literal
+		 */
+		private String renderPattern() {
+			String pattern = String.valueOf(this.value)?.replace('\'', '\\\'');
+			return (this.value == null) ? 'null' : '\'' + pattern + '\'';
+		}
+
+		/**
+		 * @description Renders a collection as a SOQL list, ex: `('a', 'b')`
+		 * @return The list
+		 */
+		private String renderList() {
+			List<String> literals = new List<String>{};
+			for (Object element : (Iterable<Object>) this.value) {
+				String literal = new InvocableSoql.Literal(element)?.render();
+				literals?.add(literal);
+			}
+			return '(' + String.join(literals, ', ') + ')';
 		}
 	}
 
@@ -1844,7 +1862,7 @@ public inherited sharing class InvocableSoql {
 		 */
 		private Batch(InvocableSoql.Input input, System.AccessLevel accessLevel) {
 			this.accessLevel = accessLevel;
-			this.query = InvocableSoql.parseQuery(input?.queryDefinition);
+			this.query = input?.parseQuery();
 		}
 
 		/**
