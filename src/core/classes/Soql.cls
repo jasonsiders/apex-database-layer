@@ -157,19 +157,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		return this.buildQueryString(countClause);
 	}
 
-	/**
-	 * @description Finds the lookups a relationship path names from an object
-	 * @param entity The object, ex: 'Case'
-	 * @param relationshipPath Relationship names joined by dots, in any case, ex: 'Contact.Account'
-	 * @return The lookups, or null for a blank path, which selectAll rejects
-	 * @throws System.IllegalArgumentException When a relationship doesn't exist
-	 */
-	private static Soql.ParentField toLookupField(String entity, String relationshipPath) {
-		DescribeSObjectResult objectDescribe = DatabaseLayer.Utils.Schema.describeObject(entity);
-		List<SObjectField> lookups = DatabaseLayer.Utils.Schema.findLookups(objectDescribe, relationshipPath);
-		return (lookups?.isEmpty() == false) ? new Soql.ParentField(lookups) : null;
-	}
-
 	// **** ENUMS *** //
 	/**
 	 * @description SOQL aggregate and date functions available for use in SELECT clauses.
@@ -782,8 +769,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @throws System.IllegalArgumentException When the path is blank, or a relationship doesn't exist
 		 */
 		global Soql.Builder selectAll(String relationshipPath) {
-			Soql.ParentField lookupField = Soql.toLookupField(this.entity, relationshipPath);
-			this.getPendingSelectAll()?.addParent(lookupField, relationshipPath);
+			this.getPendingSelectAll()?.addPath(this.entity, relationshipPath);
 			return this;
 		}
 
@@ -2251,6 +2237,18 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		}
 
 		/**
+		 * @description Requests every field of the parent at the end of a relationship path
+		 * Checks the path against the queried object now; the expansion follows it from the query's object then
+		 * @param entity The queried object, ex: 'Case'
+		 * @param relationshipPath The path, ex: 'Contact.Account'
+		 * @throws System.IllegalArgumentException When the path is blank, or a relationship doesn't exist
+		 */
+		public void addPath(String entity, String relationshipPath) {
+			Soql.ParentField lookupField = this.toLookupField(entity, relationshipPath);
+			this.addParent(lookupField, relationshipPath);
+		}
+
+		/**
 		 * @description Expands every request into SELECT clauses
 		 * @param entity The queried object
 		 * @param accessLevel The query's access level
@@ -2308,7 +2306,20 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			String relationshipPath = this.lookupPaths?.get(index);
 			return (relationshipPath == null)
 				? this.lookupFields?.get(index)
-				: Soql.toLookupField(entity, relationshipPath);
+				: this.toLookupField(entity, relationshipPath);
+		}
+
+		/**
+		 * @description Finds the lookups a relationship path names from an object
+		 * @param entity The object, ex: 'Case'
+		 * @param relationshipPath Relationship names joined by dots, in any case, ex: 'Contact.Account'
+		 * @return The lookups, or null for a blank path, which validateLookups rejects
+		 * @throws System.IllegalArgumentException When a relationship doesn't exist
+		 */
+		private Soql.ParentField toLookupField(String entity, String relationshipPath) {
+			DescribeSObjectResult objectDescribe = DatabaseLayer.Utils.Schema.describeObject(entity);
+			List<SObjectField> lookups = DatabaseLayer.Utils.Schema.findLookups(objectDescribe, relationshipPath);
+			return (lookups?.isEmpty() == false) ? new Soql.ParentField(lookups) : null;
 		}
 
 		/**
