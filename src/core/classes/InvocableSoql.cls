@@ -155,7 +155,7 @@ public inherited sharing class InvocableSoql {
 		/** @description The field's API name **/
 		@AuraEnabled
 		public String apiName;
-		/** @description Conditions can only use filterable fields; never compound address or location fields **/
+		/** @description Conditions can only use filterable fields **/
 		@AuraEnabled
 		public Boolean isFilterable;
 		/** @description A lookup to several objects, or that SOQL resolves to Name, ex: Task.WhoId, takes any records **/
