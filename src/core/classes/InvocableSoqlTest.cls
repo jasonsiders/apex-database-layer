@@ -746,6 +746,9 @@ private with sharing class InvocableSoqlTest {
 		Assert.isTrue(lastName?.isFilterable, 'LastName is filterable');
 		Assert.isTrue(lastName?.isSortable, 'LastName is sortable');
 		Assert.isNull(lastName?.relationshipName, 'LastName is not a lookup');
+		// Describe calls compound address fields filterable, but SOQL filters them only with DISTANCE():
+		InvocableSoql.FieldOption mailingAddress = fieldsByName.get('MailingAddress');
+		Assert.isFalse(mailingAddress?.isFilterable, 'Offered an address field for conditions');
 		InvocableSoql.FieldOption leadSource = fieldsByName.get('LeadSource');
 		Assert.areEqual('PICKLIST', leadSource?.type, 'Wrong type');
 		Assert.isFalse(leadSource?.picklistValues?.isEmpty(), 'Missing picklist values');
