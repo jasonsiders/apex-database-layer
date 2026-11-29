@@ -17,7 +17,7 @@ import {
 	toSlotNames,
 	toValueField,
 	validateRange
-} from "c/soqlQueryDefinition";
+} from "./soqlQueryDefinition";
 
 const USER_MODE_HELP = "User Mode gets only the records and fields the running user can see.";
 /**
@@ -28,36 +28,40 @@ const USER_MODE_HELP = "User Mode gets only the records and fields the running u
  */
 const describeDisabledMode = (mode, value) =>
 	`${mode} is off in this org: to enable it, in Setup > Custom Metadata Types, create or edit the InvocableSoqlSystemModeWithoutSharing Database Layer Parameter and set its Value to ${value}.`;
+/**
+ * @description Builds a System Mode's Access Level options and help, once, so a re-read that finds the same mode
+ * leaves the combobox as it is
+ * @param {String} label System Mode's label, ex: "System Mode With Sharing"
+ * @param {String} help The Access Level help
+ * @returns {Object} The combobox `options` and `help`
+ */
+const initSystemMode = (label, help) => ({
+	help,
+	options: ACCESS_LEVELS.map((level) => ({ ...level, label: level.value === "SYSTEM_MODE" ? label : level.label }))
+});
 // System Mode's label and help by whether the InvocableSoqlSystemModeWithoutSharing parameter makes it ignore sharing;
 // the help names only the mode the org allows, and how to enable the other
 const SYSTEM_MODES = new Map([
 	[
 		true,
-		{
-			label: "System Mode Without Sharing",
-			help: `${USER_MODE_HELP} System Mode Without Sharing ignores object and field permissions and sharing, so it gets every record. ${describeDisabledMode("System Mode With Sharing", "false")}`
-		}
+		initSystemMode(
+			"System Mode Without Sharing",
+			`${USER_MODE_HELP} System Mode Without Sharing ignores object and field permissions and sharing, so it gets every record. ${describeDisabledMode("System Mode With Sharing", "false")}`
+		)
 	],
 	[
 		false,
-		{
-			label: "System Mode With Sharing",
-			help: `${USER_MODE_HELP} System Mode With Sharing ignores object and field permissions, but gets only records the user can see. ${describeDisabledMode("System Mode Without Sharing, which gets every record,", "true")}`
-		}
+		initSystemMode(
+			"System Mode With Sharing",
+			`${USER_MODE_HELP} System Mode With Sharing ignores object and field permissions, but gets only records the user can see. ${describeDisabledMode("System Mode Without Sharing, which gets every record,", "true")}`
+		)
 	]
 ]);
 // Until the parameter is read, or if it can't be, since guessing would mislabel SYSTEM_MODE
-const UNKNOWN_SYSTEM_MODE = {
-	label: "System Mode",
-	help: `${USER_MODE_HELP} System Mode ignores object and field permissions; the InvocableSoqlSystemModeWithoutSharing Database Layer Parameter decides whether it also ignores sharing.`
-};
-/**
- * @description Labels the access levels, with System Mode's label for the org's sharing
- * @param {String} systemModeLabel System Mode's label, ex: "System Mode With Sharing"
- * @returns {Array} The combobox options
- */
-const initAccessLevels = (systemModeLabel) =>
-	ACCESS_LEVELS.map((level) => ({ ...level, label: level.value === "SYSTEM_MODE" ? systemModeLabel : level.label }));
+const UNKNOWN_SYSTEM_MODE = initSystemMode(
+	"System Mode",
+	`${USER_MODE_HELP} System Mode ignores object and field permissions; the InvocableSoqlSystemModeWithoutSharing Database Layer Parameter decides whether it also ignores sharing.`
+);
 const CUSTOM = "CUSTOM";
 // Condition Requirements for a query without a WHERE clause
 const NO_FILTER = "NONE";
@@ -146,7 +150,7 @@ const OPERATOR_OPTIONS = Object.fromEntries(
 	])
 );
 const RECORD_SLOTS = toSlotNames(RECORD_SLOT_PREFIX);
-// The Limit and Offset inputs' bounds, which they show but don't enforce; SOQL rejects an offset over 2,000
+// The Limit and Offset inputs' bounds, whose errors replace the inputs' own; SOQL rejects an offset over 2,000
 const ROW_LIMIT_RANGE = { min: 1, max: 50000, errorString: "Enter a whole-number limit from 1 to 50,000." };
 const ROW_OFFSET_RANGE = {
 	min: 0,
@@ -167,7 +171,7 @@ const USAGES = [
  */
 export default class SoqlQueryEditor extends FlowPropertyEditor {
 	accessLevelHelp = UNKNOWN_SYSTEM_MODE.help;
-	accessLevels = ACCESS_LEVELS;
+	accessLevels = UNKNOWN_SYSTEM_MODE.options;
 	rowLimitRange = ROW_LIMIT_RANGE;
 	rowOffsetRange = ROW_OFFSET_RANGE;
 	usages = USAGES;
@@ -186,6 +190,19 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 */
 	connectedCallback() {
 		this._labelSystemMode();
+	}
+
+	/**
+	 * @description Shows each input's error in the input itself, styled and announced like Flow Builder's own;
+	 * condition rows show theirs below the row, since one error can cover its three inputs
+	 */
+	renderedCallback() {
+		const inputs = this.template.querySelectorAll("[data-error]");
+		inputs.forEach((input) => {
+			const message = this._errors[input.dataset.error] ?? "";
+			input.setCustomValidity(message);
+			input.reportValidity();
+		});
 	}
 
 	// **** GETTERS **** //
@@ -655,10 +672,10 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 
 	/**
 	 * @description Shows System Mode's label and the Access Level help for the org's sharing
-	 * @param {Object} systemMode The label and help, from `SYSTEM_MODES` or `UNKNOWN_SYSTEM_MODE`
+	 * @param {Object} systemMode The options and help, from `SYSTEM_MODES` or `UNKNOWN_SYSTEM_MODE`
 	 */
 	_applySystemMode(systemMode) {
-		this.accessLevels = initAccessLevels(systemMode.label);
+		this.accessLevels = systemMode.options;
 		this.accessLevelHelp = systemMode.help;
 	}
 

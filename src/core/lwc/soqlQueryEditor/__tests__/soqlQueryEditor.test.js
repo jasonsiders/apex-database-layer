@@ -864,9 +864,13 @@ describe("c-soql-query-editor", () => {
 			usage: "FOR_UPDATE"
 		});
 
+		const usage = element.shadowRoot.querySelector('[data-name="usage"]');
+		usage.setCustomValidity = jest.fn();
 		expect(element.validate().map((error) => error.key)).toEqual(["usage"]);
 		await flush();
-		expect(element.shadowRoot.textContent).toContain("can't sort the records it locks");
+		expect(usage.setCustomValidity).toHaveBeenLastCalledWith(
+			expect.stringContaining("can't sort the records it locks")
+		);
 	});
 
 	it("flags an offset with For Update, since SOQL can't skip the records it locks", async () => {
@@ -879,9 +883,13 @@ describe("c-soql-query-editor", () => {
 			usage: "FOR_UPDATE"
 		});
 
+		const usage = element.shadowRoot.querySelector('[data-name="usage"]');
+		usage.setCustomValidity = jest.fn();
 		expect(element.validate().map((error) => error.key)).toEqual(["usage"]);
 		await flush();
-		expect(element.shadowRoot.textContent).toContain("can't skip the records it locks");
+		expect(usage.setCustomValidity).toHaveBeenLastCalledWith(
+			expect.stringContaining("can't skip the records it locks")
+		);
 	});
 
 	it("flags a fraction for a whole-number field, which Apex rejects on every run", async () => {
@@ -913,9 +921,11 @@ describe("c-soql-query-editor", () => {
 			rowOffset: 2001
 		});
 
+		const offset = element.shadowRoot.querySelector('[data-name="rowOffset"]');
+		offset.setCustomValidity = jest.fn();
 		expect(element.validate().map((error) => error.key)).toEqual(["rowLimit", "rowOffset"]);
 		await flush();
-		expect(element.shadowRoot.textContent).toContain("Enter a whole-number offset from 0 to 2,000");
+		expect(offset.setCustomValidity).toHaveBeenLastCalledWith(expect.stringContaining("from 0 to 2,000"));
 		await fire(element.shadowRoot.querySelector('[data-name="rowLimit"]'), { value: "50000" });
 		await fire(element.shadowRoot.querySelector('[data-name="rowOffset"]'), { value: "2000" });
 		expect(element.validate()).toEqual([]);

@@ -470,10 +470,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	global abstract class Builder {
 		// Backing state for selectClauses, which callers can edit in place
 		private transient Set<String> selectables;
-		// The selectAll requests, expanded into selectables at the next read after they or the query change
+		// The selectAll requests since selectClauses was last read, which expands them
 		private transient Soql.SelectAll pendingSelectAll;
-		// The selectAll fields now in selectables, swapped out when the requests expand again
-		private transient List<String> appliedSelectAll;
 		/**
 		 * @description The configured access level for the query execution.
 		 */
@@ -513,17 +511,16 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 */
 		global Soql.Scope scope { get; protected set; }
 		/**
-		 * @description Set of SELECT clause field names. Changes to it change the query. {@link selectAll} expands
-		 * at the current object and access level, and keeps fields removed from this set out.
+		 * @description Set of SELECT clause field names. Changes to it change the query. Reading it expands pending
+		 * {@link selectAll} requests at the query's object and access level then.
 		 */
 		global Set<String> selectClauses {
 			get {
-				this.applySelectAll();
+				this.resolveSelectAll();
 				return this.selectables;
 			}
 			protected set {
 				this.pendingSelectAll = null;
-				this.appliedSelectAll = null;
 				this.selectables = value?.clone() ?? new Set<String>{};
 			}
 		}
@@ -602,7 +599,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return This Builder instance for method chaining
 		 */
 		global Soql.Builder setAccessLevel(System.AccessLevel accessLevel) {
-			this.excludeRemovedFields();
 			this.accessLevel = accessLevel;
 			return this;
 		}
@@ -800,45 +796,28 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @throws System.IllegalArgumentException When a field in the chain isn't a lookup
 		 */
 		global Soql.Builder selectAll(Soql.ParentField lookupField) {
-			this.getPendingSelectAll()?.addParent(lookupField);
+			this.getPendingSelectAll()?.addParent(lookupField, null);
 			return this;
 		}
 
 		/**
-		 * @description Gets the {@link selectAll} requests, adding them to the SELECT clause at the first request
+		 * @description Gets the {@link selectAll} requests since selectClauses was last read
 		 * @return The pending requests
 		 */
 		private Soql.SelectAll getPendingSelectAll() {
-			this.excludeRemovedFields();
-			this.pendingSelectAll = this.pendingSelectAll ?? new Soql.SelectAll(this);
+			this.pendingSelectAll = this.pendingSelectAll ?? new Soql.SelectAll();
 			return this.pendingSelectAll;
 		}
 
 		/**
-		 * @description Swaps the {@link selectAll} fields in the SELECT clause for a new expansion, when the requests,
-		 * object, or access level changed since the last one
+		 * @description Adds the pending {@link selectAll} requests' fields to the SELECT clause, at the query's object
+		 * and access level
 		 */
-		private void applySelectAll() {
-			List<String> expanded = this.pendingSelectAll?.expand();
-			// SelectAll returns the same list until something changes, so a reference check skips unchanged reads
-			if (expanded !== this.appliedSelectAll) {
-				List<String> applied = this.appliedSelectAll ?? new List<String>{};
-				this.selectables?.removeAll(applied);
-				this.selectables?.addAll(expanded ?? new List<String>{});
-				this.appliedSelectAll = expanded;
-			}
-		}
-
-		/**
-		 * @description Excludes {@link selectAll} fields that callers removed from selectClauses, so they stay out of
-		 * the next expansion. Runs before each change that expands again, so a later request can select them again
-		 */
-		private void excludeRemovedFields() {
-			for (String clause : this.appliedSelectAll ?? new List<String>{}) {
-				if (this.selectables?.contains(clause) == false) {
-					this.pendingSelectAll?.exclude(clause);
-				}
-			}
+		private void resolveSelectAll() {
+			Soql.SelectAll requests = this.pendingSelectAll;
+			this.pendingSelectAll = null;
+			List<String> clauses = requests?.expand(this.entity, this.accessLevel) ?? new List<String>{};
+			this.selectables?.addAll(clauses);
 		}
 
 		/**
@@ -850,7 +829,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		global Soql.Builder addSelect(String fieldName, String alias) {
 			String clause = String.join(new List<String>{ fieldName, alias }, ' ')?.trim();
 			this.selectables?.add(clause);
-			// A field added back after a deselect stays, though selectAll expands again
+			// A field added back after a deselect stays when pending selectAll requests expand
 			this.pendingSelectAll?.include(clause);
 			return this;
 		}
@@ -1059,13 +1038,12 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		global Soql.Builder deselectAll() {
 			// Remove all SELECT fields from the current query
 			this.pendingSelectAll = null;
-			this.appliedSelectAll = null;
 			this.selectables?.clear();
 			return this;
 		}
 
 		/**
-		 * @description Removes a specific field from the SELECT clause, including from earlier {@link selectAll}
+		 * @description Removes a specific field from the SELECT clause, including from pending {@link selectAll}
 		 * requests. A later selectAll request selects it again.
 		 * @param fieldName The field name to remove
 		 * @return This Builder instance for method chaining
@@ -1111,7 +1089,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return This Builder instance for method chaining
 		 */
 		global Soql.Builder setFrom(String entityName) {
-			this.excludeRemovedFields();
 			this.entity = entityName;
 			return this;
 		}
@@ -2216,17 +2193,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	 * the entire query rather than dropping inaccessible fields from the results.
 	 */
 	private class SelectAll {
-		// The query, read at each expansion for its object and access level
-		private Soql.Builder builder;
 		// Clauses deselected after these requests
 		private Set<String> exclusions;
-		// The last expansion, reused while the object, access level, and requests stay the same, since logging plugins
-		// read the query several times per run
-		// shortcut: ignores the running user, so a builder read on both sides of System.runAs reuses stale USER_MODE
-		// fields; add UserInfo.getUserId() to the check if that comes up outside tests
-		private System.AccessLevel expandedAccessLevel;
-		private List<String> expandedClauses;
-		private String expandedEntity;
 		private Boolean includesQueriedObject;
 		private List<Soql.ParentField> lookupFields;
 		// Each request's relationship path, or null for a request by lookup field
@@ -2234,10 +2202,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 
 		/**
 		 * @description Starts with no requests
-		 * @param builder The query, whose object and access level decide the fields at each expansion
 		 */
-		public SelectAll(Soql.Builder builder) {
-			this.builder = builder;
+		public SelectAll() {
 			this.exclusions = new Set<String>{};
 			this.includesQueriedObject = false;
 			this.lookupFields = new List<Soql.ParentField>{};
@@ -2245,14 +2211,11 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		}
 
 		/**
-		 * @description Leaves a clause out of every expansion
+		 * @description Leaves a clause out of the expansion
 		 * @param clause The clause, ex: `Name` or `Contact.Account.Name`
 		 */
 		public void exclude(String clause) {
-			// Keeps the last expansion when the clause was already left out, so repeat calls don't describe again
-			if (this.exclusions?.add(clause) == true) {
-				this.expandedClauses = null;
-			}
+			this.exclusions?.add(clause);
 		}
 
 		/**
@@ -2260,9 +2223,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param clause The clause, ex: `Name` or `Contact.Account.Name`
 		 */
 		public void include(String clause) {
-			if (this.exclusions?.remove(clause) == true) {
-				this.expandedClauses = null;
-			}
+			this.exclusions?.remove(clause);
 		}
 
 		/**
@@ -2271,23 +2232,13 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		public void addQueriedObject() {
 			this.includesQueriedObject = true;
 			this.reinclude('');
-			this.expandedClauses = null;
 		}
 
 		/**
-		 * @description Requests every field of the parent at the end of a chain of lookups
+		 * @description Requests every field of the parent at the end of a chain of lookups, or of a relationship path,
+		 * which the expansion follows from the query's object then, since setFrom can change it after this request
 		 * @param lookupField The lookups from the queried object to the parent, ex: Case.ContactId, then
 		 * Contact.AccountId
-		 * @throws System.IllegalArgumentException When a field in the chain isn't a lookup
-		 */
-		public void addParent(Soql.ParentField lookupField) {
-			this.addParent(lookupField, null);
-		}
-
-		/**
-		 * @description Requests every field of the parent at the end of a relationship path, which each expansion
-		 * follows from the query's current object, since setFrom can change the object after this request
-		 * @param lookupField The lookups the path names from the query's object now
 		 * @param relationshipPath The path, ex: 'Contact.Account', or null to keep the lookups as given
 		 * @throws System.IllegalArgumentException When a field in the chain isn't a lookup
 		 */
@@ -2297,36 +2248,20 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			this.lookupPaths?.add(relationshipPath);
 			String prefix = lookupField?.getRelationshipName() + '.';
 			this.reinclude(prefix);
-			this.expandedClauses = null;
-		}
-
-		/**
-		 * @description Expands every request into SELECT clauses, at the query's current access level
-		 * @return The clauses, ex: `Name` or `Contact.Account.Name`
-		 */
-		public List<String> expand() {
-			System.AccessLevel accessLevel = this.builder?.accessLevel;
-			String entity = this.builder?.entity;
-			Boolean isStale = this.expandedAccessLevel != accessLevel || this.expandedEntity != entity;
-			if (this.expandedClauses == null || isStale) {
-				this.expandedClauses = this.expandRequests(accessLevel);
-				this.expandedAccessLevel = accessLevel;
-				this.expandedEntity = entity;
-			}
-			return this.expandedClauses;
 		}
 
 		/**
 		 * @description Expands every request into SELECT clauses
-		 * @param accessLevel The access level to expand at
-		 * @return The clauses
+		 * @param entity The queried object
+		 * @param accessLevel The query's access level
+		 * @return The clauses, ex: `Name` or `Contact.Account.Name`
 		 */
-		private List<String> expandRequests(System.AccessLevel accessLevel) {
+		public List<String> expand(String entity, System.AccessLevel accessLevel) {
 			Boolean isSystemMode = accessLevel == System.AccessLevel.SYSTEM_MODE;
 			List<String> clauses = this.includesQueriedObject
-				? this.expandObject(this.builder?.entity, '', isSystemMode)
+				? this.expandObject(entity, '', isSystemMode)
 				: new List<String>{};
-			List<String> parentClauses = this.expandParents(isSystemMode);
+			List<String> parentClauses = this.expandParents(entity, isSystemMode);
 			clauses?.addAll(parentClauses);
 			return clauses;
 		}
@@ -2348,13 +2283,14 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 
 		/**
 		 * @description Expands each requested parent into SELECT clauses
+		 * @param entity The queried object
 		 * @param isSystemMode Whether the query ignores field-level security
 		 * @return The parents' clauses
 		 */
-		private List<String> expandParents(Boolean isSystemMode) {
+		private List<String> expandParents(String entity, Boolean isSystemMode) {
 			List<String> clauses = new List<String>{};
 			for (Integer index = 0; index < this.lookupFields?.size(); index++) {
-				Soql.ParentField lookupField = this.resolveLookupField(index);
+				Soql.ParentField lookupField = this.resolveLookupField(index, entity);
 				List<String> parentClauses = this.expandParent(lookupField, isSystemMode);
 				clauses?.addAll(parentClauses);
 			}
@@ -2362,16 +2298,17 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		}
 
 		/**
-		 * @description Finds a request's lookups, following a relationship path from the query's current object
+		 * @description Finds a request's lookups, following a relationship path from the queried object
 		 * @param index The request
+		 * @param entity The queried object
 		 * @return The lookups to the parent
-		 * @throws System.IllegalArgumentException When the current object has no such relationship
+		 * @throws System.IllegalArgumentException When the object has no such relationship
 		 */
-		private Soql.ParentField resolveLookupField(Integer index) {
+		private Soql.ParentField resolveLookupField(Integer index, String entity) {
 			String relationshipPath = this.lookupPaths?.get(index);
 			return (relationshipPath == null)
 				? this.lookupFields?.get(index)
-				: Soql.toLookupField(this.builder?.entity, relationshipPath);
+				: Soql.toLookupField(entity, relationshipPath);
 		}
 
 		/**
