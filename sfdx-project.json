@@ -4,8 +4,8 @@
 			"path": "src/core",
 			"default": true,
 			"package": "apex-database-layer",
-			"versionName": "v4.2.0",
-			"versionNumber": "4.2.0.NEXT"
+			"versionName": "v4.1.6",
+			"versionNumber": "4.1.6.NEXT"
 		},
 		{
 			"versionName": "v1.1.0",
@@ -45,6 +45,7 @@
 		"apex-database-layer@4.1.2-1": "04tDn000000nHlkIAE",
 		"apex-database-layer@4.1.3-1": "04tDn000000nHluIAE",
 		"apex-database-layer@4.1.4-1": "04tDn000000aSuvIAE",
-		"apex-database-layer@4.1.5-1": "04tDn000000aSv0IAE"
+		"apex-database-layer@4.1.5-1": "04tDn000000aSv0IAE",
+		"apex-database-layer@4.1.6-1": "04tHq000001AE2pIAG"
 	}
 }
