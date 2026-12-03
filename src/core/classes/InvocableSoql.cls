@@ -3,7 +3,7 @@
  * fields, the access level, and values from flow resources. See `InvocableSoql.Planner` for how a bulk run shares
  * queries
  */
-@SuppressWarnings('PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.NcssCount')
+@SuppressWarnings('PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.ExcessiveClassLength,PMD.NcssCount')
 public inherited sharing class InvocableSoql {
 	// **** CONSTANTS **** //
 	/** @description Ends a stored field that selects every field of its object, ex: "*" or "Account.Owner.*" **/
