@@ -1,0 +1,63 @@
+@import "c/flowEditorStyles";
+
+/* Shared sizes: the gap between a row's columns, and a remove button or input's height */
+:host {
+	--editor-row-gap: var(--slds-g-spacing-2, 0.5rem);
+	--editor-button-width: var(--slds-g-sizing-9, 2rem);
+}
+
+/* Like Get Records, the fixed Id row spans a stored field's input and remove button */
+.id-field {
+	max-width: calc(var(--editor-input-width) + var(--editor-row-gap) + var(--editor-button-width));
+}
+
+/* A condition, sort field, or stored field on one line, like Get Records: prefix, inputs, then remove button */
+.editor-row {
+	gap: var(--editor-row-gap);
+}
+
+/* Lets the inputs shrink below their content's width, so long values don't push the remove button out */
+.editor-row-inputs {
+	min-width: 0;
+}
+
+/* Columns keep their place when a row has no operator or value yet, so rows line up; SLDS has no grid utility */
+.editor-row-columns {
+	align-items: start;
+	display: grid;
+	gap: var(--editor-row-gap);
+}
+
+/* Get Records' proportions: Field, Operator, Value */
+.condition-columns {
+	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 3fr);
+}
+
+/* Get Records' order: Sort Order, then Sort By, then the Blank values last checkbox */
+.sort-columns {
+	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+}
+
+/* As tall as an input below the aside padding, so the checkbox centers on it */
+.blank-order-checkbox {
+	box-sizing: content-box;
+	height: var(--editor-button-width);
+}
+
+/* Not Sorted's warning fills the Sort By and checkbox columns */
+.unsorted-warning {
+	grid-column: 2 / -1;
+}
+
+/* Prefix, remove button, and asides sit level with the inputs, below their 1.75rem labels */
+.editor-row-aside,
+.editor-row-prefix,
+.editor-row-remove {
+	padding-top: 1.75rem;
+}
+
+/* As tall as an input, so the prefix's text centers on it */
+.editor-row-prefix {
+	line-height: var(--editor-button-width);
+	min-width: var(--editor-button-width);
+}

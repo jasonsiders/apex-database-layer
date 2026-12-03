@@ -1,9 +1,11 @@
+@import "c/flowEditorStyles";
+
 :host {
 	display: block;
 }
 
 .slds-form-element__control {
-	max-width: 23rem;
+	max-width: var(--editor-input-width);
 }
 
 /* Spacing and colors below match Flow Builder's own resource menu */
