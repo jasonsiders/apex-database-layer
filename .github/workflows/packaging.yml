@@ -131,10 +131,11 @@ jobs:
                 jq -r '[(.result // [])[] | .] | sort_by(.MajorVersion, .MinorVersion, .PatchVersion, .BuildNumber) | last')
             fi
 
+            PROJECT_VERSION=$(jq -r --arg pkg "$PACKAGE" \
+              '.packageDirectories[] | select(.package == $pkg) | .versionNumber' \
+              sfdx-project.json)
             if [[ -z "$LATEST" || "$LATEST" == "null" ]]; then
-              VERSION_NUMBER=$(jq -r --arg pkg "$PACKAGE" \
-                '.packageDirectories[] | select(.package == $pkg) | .versionNumber' \
-                sfdx-project.json)
+              VERSION_NUMBER="$PROJECT_VERSION"
               echo "No existing versions found; using sfdx-project.json: $VERSION_NUMBER"
             else
               MAJOR=$(echo "$LATEST" | jq -r '.MajorVersion')
@@ -144,8 +145,11 @@ jobs:
               if [[ "$IS_RELEASED" == "true" ]]; then
                 PATCH=$((PATCH + 1))
               fi
-              VERSION_NUMBER="${MAJOR}.${MINOR}.${PATCH}.NEXT"
-              echo "Computed version from Salesforce: $VERSION_NUMBER (IsReleased=${IS_RELEASED})"
+              COMPUTED_VERSION="${MAJOR}.${MINOR}.${PATCH}"
+              # A manual bump in sfdx-project.json (e.g. a minor release) wins over the computed patch bump:
+              HIGHEST_VERSION=$(printf '%s\n%s\n' "$COMPUTED_VERSION" "${PROJECT_VERSION%.*}" | sort -V | tail -n 1)
+              VERSION_NUMBER="${HIGHEST_VERSION}.NEXT"
+              echo "Computed version: $VERSION_NUMBER (Salesforce: $COMPUTED_VERSION, IsReleased=${IS_RELEASED}; sfdx-project.json: $PROJECT_VERSION)"
             fi
           fi
           VERSION_NAME="v${VERSION_NUMBER%.NEXT}"

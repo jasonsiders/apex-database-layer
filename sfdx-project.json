@@ -45,6 +45,9 @@
 		"apex-database-layer@4.1.2-1": "04tDn000000nHlkIAE",
 		"apex-database-layer@4.1.3-1": "04tDn000000nHluIAE",
 		"apex-database-layer@4.1.4-1": "04tDn000000aSuvIAE",
-		"apex-database-layer@4.1.5-1": "04tDn000000aSv0IAE"
+		"apex-database-layer@4.1.5-1": "04tDn000000aSv0IAE",
+		"apex-database-layer@4.1.6-1": "04tHq000001AE2pIAG",
+		"apex-database-layer@4.1.6-2": "04tHq000001AE2uIAG",
+		"apex-database-layer@4.2.0-1": "04tHq000001AE34IAG"
 	}
 }
