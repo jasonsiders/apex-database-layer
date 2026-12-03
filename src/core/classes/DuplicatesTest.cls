@@ -40,6 +40,8 @@ private class DuplicatesTest {
 		// Bypass the duplicate rules on insert:
 		Database.DmlOptions options = new Database.DmlOptions();
 		options.DuplicateRuleHeader.allowSave = true;
+		// DmlOptions default to partial success; fail setup loudly if the subscriber org rejects the fixture:
+		options.OptAllOrNone = true;
 		Database.insert(new List<Account>{ account, duplicate }, options);
 	}
 
