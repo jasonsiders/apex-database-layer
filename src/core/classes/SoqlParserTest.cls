@@ -487,6 +487,19 @@ private class SoqlParserTest {
 	}
 
 	@IsTest
+	private static void shouldRoundTripRawLikeThatLooksLikeDateTime() {
+		DatabaseLayer.useMocks();
+		String queryStr = 'SELECT Id FROM Account WHERE Name LIKE \'2025-01-01 Ticket_%\'';
+		Soql soql = DatabaseLayer.newSoql(queryStr);
+
+		Test.startTest();
+		String result = soql?.toString();
+		Test.stopTest();
+
+		Assert.areEqual(queryStr, result, 'A LIKE pattern should stay quoted');
+	}
+
+	@IsTest
 	private static void shouldRoundTripNotLikeOperator() {
 		DatabaseLayer.useMocks();
 		String queryStr = 'SELECT Id FROM Account WHERE Name NOT LIKE \'%Test%\'';

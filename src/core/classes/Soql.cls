@@ -1574,15 +1574,24 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		}
 
 		private String processString(String value) {
-			// Allow special modifiers (bind variables, inner queries, & relative date literals) to pass through unmodified
-			Boolean isDateLiteral = DatabaseLayer.Utils.isDateLiteral(value);
-			if (value?.startsWith(':') == true || value?.startsWith('(') == true || isDateLiteral) {
-				return value;
-			}
-			if (value != null && value.length() >= 19 && value.contains('T') && this.isValidDateTimePrefix(value)) {
+			// Allow special modifiers (bind variables, inner queries, & relative date literals) to pass through unmodified;
+			// LIKE compares text, so it only allows bind variables
+			Boolean isBind = value?.startsWith(':') == true;
+			Boolean isLike = this.operator?.toString()?.endsWith('LIKE') == true;
+			if (isBind || (isLike == false && this.isUnquotedLiteral(value))) {
 				return value;
 			}
 			return this.operator?.processStringValue(value);
+		}
+
+		private Boolean isUnquotedLiteral(String value) {
+			Boolean isDateLiteral = DatabaseLayer.Utils.isDateLiteral(value);
+			Boolean isDateTime =
+				value != null &&
+				value.length() >= 19 &&
+				value.contains('T') &&
+				this.isValidDateTimePrefix(value);
+			return value?.startsWith('(') == true || isDateLiteral || isDateTime;
 		}
 
 		private Boolean isValidDateTimePrefix(String value) {
