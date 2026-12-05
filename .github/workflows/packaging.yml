@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       version:
-        description: Version number (#.#.#). If omitted, uses value from sfdx-project.json
+        description: Version number (#.#.#). If omitted, uses sfdx-project.json's, or the next patch if that's released
         required: false
         type: string
       promote:
@@ -40,7 +40,7 @@ on:
         required: true
         type: string
       version:
-        description: Version number (#.#.#). If omitted, uses value from sfdx-project.json
+        description: Version number (#.#.#). If omitted, uses sfdx-project.json's, or the next patch if that's released
         required: false
         type: string
       promote:
@@ -65,6 +65,11 @@ jobs:
     outputs:
       version-id: ${{ steps.create-package.outputs.version-id }}
       version-name: ${{ steps.get-version.outputs.version-name }}
+    # One packaging job per package at a time. A newer queued run replacing an older one loses nothing: it packages
+    # the newer commit, which includes the older one's changes.
+    concurrency:
+      group: packaging-${{ inputs.package }}
+      cancel-in-progress: false
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -73,7 +78,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: main
+          # A push packages its own commit, so a later push landing mid-run can't slip into this version:
+          ref: ${{ github.event_name == 'push' && github.sha || 'main' }}
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -110,51 +116,7 @@ jobs:
           PACKAGE: ${{ inputs.package }}
           INPUT_VERSION: ${{ inputs.version }}
         shell: bash
-        run: |
-          if [[ -n "$INPUT_VERSION" ]]; then
-            VERSION_NUMBER="${INPUT_VERSION}.NEXT"
-            echo "Using specified version number: $VERSION_NUMBER"
-          else
-            # Resolve the 0Ho package ID from packageAliases (required by sf package version list).
-            # packageDirectories.package may not match the alias key directly (e.g. "Apex Database
-            # Layer" vs "apex-database-layer"), so try exact match first, then normalize.
-            PACKAGE_ID=$(jq -r --arg pkg "$PACKAGE" '.packageAliases[$pkg] // empty' sfdx-project.json)
-            if [[ -z "$PACKAGE_ID" ]]; then
-              NORM=$(echo "$PACKAGE" | tr '[:upper:]' '[:lower:]' | tr ' ' '-')
-              PACKAGE_ID=$(jq -r --arg key "$NORM" '.packageAliases[$key] // empty' sfdx-project.json)
-            fi
-
-            LATEST="null"
-            if [[ -n "$PACKAGE_ID" ]]; then
-              SF_RESULT=$(sf package version list --packages "$PACKAGE_ID" --json 2>&1 || true)
-              LATEST=$(echo "$SF_RESULT" | \
-                jq -r '[(.result // [])[] | .] | sort_by(.MajorVersion, .MinorVersion, .PatchVersion, .BuildNumber) | last')
-            fi
-
-            PROJECT_VERSION=$(jq -r --arg pkg "$PACKAGE" \
-              '.packageDirectories[] | select(.package == $pkg) | .versionNumber' \
-              sfdx-project.json)
-            if [[ -z "$LATEST" || "$LATEST" == "null" ]]; then
-              VERSION_NUMBER="$PROJECT_VERSION"
-              echo "No existing versions found; using sfdx-project.json: $VERSION_NUMBER"
-            else
-              MAJOR=$(echo "$LATEST" | jq -r '.MajorVersion')
-              MINOR=$(echo "$LATEST" | jq -r '.MinorVersion')
-              PATCH=$(echo "$LATEST" | jq -r '.PatchVersion')
-              IS_RELEASED=$(echo "$LATEST" | jq -r '.IsReleased')
-              if [[ "$IS_RELEASED" == "true" ]]; then
-                PATCH=$((PATCH + 1))
-              fi
-              COMPUTED_VERSION="${MAJOR}.${MINOR}.${PATCH}"
-              # A manual bump in sfdx-project.json (e.g. a minor release) wins over the computed patch bump:
-              HIGHEST_VERSION=$(printf '%s\n%s\n' "$COMPUTED_VERSION" "${PROJECT_VERSION%.*}" | sort -V | tail -n 1)
-              VERSION_NUMBER="${HIGHEST_VERSION}.NEXT"
-              echo "Computed version: $VERSION_NUMBER (Salesforce: $COMPUTED_VERSION, IsReleased=${IS_RELEASED}; sfdx-project.json: $PROJECT_VERSION)"
-            fi
-          fi
-          VERSION_NAME="v${VERSION_NUMBER%.NEXT}"
-          echo "version-number=$VERSION_NUMBER" >> "$GITHUB_OUTPUT"
-          echo "version-name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+        run: bash .github/scripts/get_version.sh
 
       - name: Update Package Version
         shell: bash
@@ -201,27 +163,14 @@ jobs:
           sf package version promote --package "$VERSION_ID" --no-prompt
           echo "Promoted $PACKAGE $VERSION_NAME - $VERSION_ID"
 
-      - name: Run Prettier
+      - name: Record Version on Main
+        id: record-version
+        env:
+          PACKAGE: ${{ inputs.package }}
+          VERSION_NUMBER: ${{ steps.get-version.outputs.version-number }}
+          VERSION_NAME: ${{ steps.get-version.outputs.version-name }}
         shell: bash
-        run: npx prettier -w sfdx-project.json
-
-      - name: Pull Latest Changes
-        shell: bash
-        run: |
-          git fetch origin main
-          git rebase --autostash origin/main || {
-            echo "Rebase failed, trying merge strategy"
-            git rebase --abort 2>/dev/null || true
-            git stash
-            git pull --no-rebase origin main
-            git stash pop || true
-          }
-
-      - name: Tag & Commit Changes
-        uses: "stefanzweifel/git-auto-commit-action@v6"
-        with:
-          commit_message: "Packaged ${{ inputs.package }} version ${{ steps.get-version.outputs.version-name }}"
-          skip_dirty_check: true
+        run: bash .github/scripts/record_version.sh
 
       - name: Compute Release Metadata
         id: release-meta
@@ -252,4 +201,5 @@ jobs:
           generate_release_notes: true
           make_latest: ${{ steps.release-meta.outputs.make-latest }}
           tag_name: ${{ steps.release-meta.outputs.tag }}
+          target_commitish: ${{ steps.record-version.outputs.release-sha }}
           token: ${{ secrets.GITHUB_TOKEN }}
