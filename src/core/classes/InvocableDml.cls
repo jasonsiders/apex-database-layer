@@ -191,9 +191,9 @@ public abstract inherited sharing class InvocableDml {
 		 * @return True for SYSTEM_MODE, when the `InvocableDmlSystemModeWithoutSharing` parameter is "true"
 		 */
 		public Boolean isWithoutSharing() {
-			Boolean isSystemMode = this.getAccessLevel() == System.AccessLevel.SYSTEM_MODE;
+			// The parameter first, so orgs that don't opt in never parse an access level that Empty Recycle Bin ignores
 			String parameter = DatabaseLayer.Utils?.getParameter(InvocableDml.WITHOUT_SHARING_PARAMETER);
-			return isSystemMode && parameter == 'true';
+			return parameter == 'true' && this.getAccessLevel() == System.AccessLevel.SYSTEM_MODE;
 		}
 
 		/**
