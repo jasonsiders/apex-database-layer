@@ -24,11 +24,6 @@ on:
         default: false
         type: boolean
 
-concurrency:
-  # Queue releases to prevent version collisions - don't cancel, let them run sequentially
-  group: release-${{ github.repository }}
-  cancel-in-progress: false
-
 jobs:
   detect-changes:
     name: Detect Changed Packages
@@ -40,35 +35,33 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: Detect Changed Package Directories
         id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
         shell: bash
         run: |
-          PACKAGES='[]'
+          set -euo pipefail
 
-          while IFS= read -r entry; do
-            PKG_ALIAS=$(echo "$entry" | jq -r '.package')
-            PKG_PATH=$(echo "$entry" | jq -r '.path')
-
-            # Include package if: workflow_dispatch (run all), or files changed under its path
-            if [[ "${{ github.event_name }}" == "workflow_dispatch" ]] || \
-               git diff --name-only HEAD~1 HEAD | grep -q "^${PKG_PATH}/"; then
-
-              PACKAGES=$(echo "$PACKAGES" | jq \
-                --arg pkg "$PKG_ALIAS" \
-                '. + [{"package": $pkg}]')
-              echo "Detected changes in $PKG_ALIAS"
+          # Prints every file the push changed, across all its commits. Prints "*" (every package) on a manual run,
+          # or when the push's before commit is unknown: a new branch's all-zero SHA, or history a force push replaced.
+          list_changed_files() {
+            if [[ "$EVENT_NAME" == "push" ]] && git cat-file -e "${BEFORE_SHA}^{commit}" 2> /dev/null; then
+              git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA"
+            else
+              echo "*"
             fi
-          done < <(jq -c '.packageDirectories[] | select(.package != null)' sfdx-project.json)
+          }
 
+          CHANGED_FILES=$(list_changed_files)
+          PACKAGES=$(jq -c --arg files "$CHANGED_FILES" '($files | split("\n")) as $changed |
+            [.packageDirectories[] | select(.package != null) | .path as $path |
+              select($changed | any(. == "*" or startswith($path + "/"))) | {package}]' sfdx-project.json)
           echo "Changed packages: $PACKAGES"
-          {
-            echo 'packages<<EOF'
-            echo "$PACKAGES"
-            echo 'EOF'
-          } >> "$GITHUB_OUTPUT"
+          echo "packages=$PACKAGES" >> "$GITHUB_OUTPUT"
 
   create-package-versions:
     name: Create Package Version

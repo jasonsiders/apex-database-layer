@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       version:
-        description: Version number (#.#.#). If omitted, uses value from sfdx-project.json
+        description: Version number (#.#.#). If omitted, uses sfdx-project.json's, or the next patch if that's released
         required: false
         type: string
       promote:
@@ -40,7 +40,7 @@ on:
         required: true
         type: string
       version:
-        description: Version number (#.#.#). If omitted, uses value from sfdx-project.json
+        description: Version number (#.#.#). If omitted, uses sfdx-project.json's, or the next patch if that's released
         required: false
         type: string
       promote:
@@ -65,6 +65,11 @@ jobs:
     outputs:
       version-id: ${{ steps.create-package.outputs.version-id }}
       version-name: ${{ steps.get-version.outputs.version-name }}
+    # One packaging job per package at a time. A newer queued run replacing an older one loses nothing: it packages
+    # the newer commit, which includes the older one's changes.
+    concurrency:
+      group: packaging-${{ inputs.package }}
+      cancel-in-progress: false
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -73,8 +78,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: main
-          fetch-depth: 0
+          # A push packages its own commit, so a later push landing mid-run can't slip into this version:
+          ref: ${{ github.event_name == 'push' && github.sha || 'main' }}
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -110,78 +115,8 @@ jobs:
         env:
           PACKAGE: ${{ inputs.package }}
           INPUT_VERSION: ${{ inputs.version }}
-          BEFORE_SHA: ${{ github.event_name == 'push' && github.event.before || '' }}
         shell: bash
-        run: |
-          set -euo pipefail
-          # Functions run in $(...) subshells; without this, a failed command inside one wouldn't stop the step:
-          shopt -s inherit_errexit
-
-          # Reads the package's #.#.# version from the sfdx-project.json piped to stdin:
-          read_version() {
-            jq -r --arg pkg "$PACKAGE" \
-              '.packageDirectories[] | select(.package == $pkg) | .versionNumber | sub("\\.NEXT$"; "")'
-          }
-
-          # Increments the patch number of a #.#.# version:
-          bump_patch() {
-            IFS=. read -r major minor patch <<< "$1"
-            echo "${major}.${minor}.$((patch + 1))"
-          }
-
-          # Prints the version at the push's before commit; nothing outside a push or for a new branch's all-zero SHA:
-          read_before_version() {
-            if [[ -n "$BEFORE_SHA" ]]; then
-              git show "${BEFORE_SHA}:sfdx-project.json" 2>/dev/null | read_version || true
-            fi
-          }
-
-          # Prints the highest released version in the Dev Hub; nothing for a package with none:
-          latest_released_version() {
-            local package_id
-            package_id=$(jq -r --arg pkg "$PACKAGE" '.packageAliases[$pkg] // empty' sfdx-project.json)
-            if [[ -n "$package_id" ]]; then
-              sf package version list --packages "$package_id" --released --json | \
-                jq -r '[.result[]?] | sort_by(.MajorVersion, .MinorVersion, .PatchVersion) | last // empty |
-                  "\(.MajorVersion).\(.MinorVersion).\(.PatchVersion)"'
-            fi
-          }
-
-          # Prints the version this run asks for: the input, a version the push itself changed, or the next patch:
-          requested_version() {
-            local project_version before_version
-            project_version=$(read_version < sfdx-project.json)
-            before_version=$(read_before_version)
-            if [[ -n "$INPUT_VERSION" ]]; then
-              echo "Using specified version: $INPUT_VERSION" >&2
-              echo "$INPUT_VERSION"
-            elif [[ -n "$before_version" && "$project_version" != "$before_version" ]]; then
-              echo "Push changed the version ($before_version -> $project_version)" >&2
-              echo "$project_version"
-            else
-              echo "Bumping the patch of sfdx-project.json version $project_version" >&2
-              bump_patch "$project_version"
-            fi
-          }
-
-          # Raises a version to at least one patch above the latest release, so a stale sfdx-project.json can't reuse one:
-          apply_release_floor() {
-            local released floor
-            released=$(latest_released_version)
-            if [[ -n "$released" ]]; then
-              floor=$(bump_patch "$released")
-              echo "Latest released: $released" >&2
-              printf '%s\n%s\n' "$1" "$floor" | sort -V | tail -n 1
-            else
-              echo "$1"
-            fi
-          }
-
-          REQUESTED_VERSION=$(requested_version)
-          VERSION=$(apply_release_floor "$REQUESTED_VERSION")
-          echo "Using version $VERSION"
-          echo "version-number=${VERSION}.NEXT" >> "$GITHUB_OUTPUT"
-          echo "version-name=v${VERSION}" >> "$GITHUB_OUTPUT"
+        run: bash .github/scripts/get_version.sh
 
       - name: Update Package Version
         shell: bash
@@ -228,27 +163,14 @@ jobs:
           sf package version promote --package "$VERSION_ID" --no-prompt
           echo "Promoted $PACKAGE $VERSION_NAME - $VERSION_ID"
 
-      - name: Run Prettier
+      - name: Record Version on Main
+        id: record-version
+        env:
+          PACKAGE: ${{ inputs.package }}
+          VERSION_NUMBER: ${{ steps.get-version.outputs.version-number }}
+          VERSION_NAME: ${{ steps.get-version.outputs.version-name }}
         shell: bash
-        run: npx prettier -w sfdx-project.json
-
-      - name: Pull Latest Changes
-        shell: bash
-        run: |
-          git fetch origin main
-          git rebase --autostash origin/main || {
-            echo "Rebase failed, trying merge strategy"
-            git rebase --abort 2>/dev/null || true
-            git stash
-            git pull --no-rebase origin main
-            git stash pop || true
-          }
-
-      - name: Tag & Commit Changes
-        uses: "stefanzweifel/git-auto-commit-action@v6"
-        with:
-          commit_message: "Packaged ${{ inputs.package }} version ${{ steps.get-version.outputs.version-name }}"
-          skip_dirty_check: true
+        run: bash .github/scripts/record_version.sh
 
       - name: Compute Release Metadata
         id: release-meta
@@ -279,4 +201,5 @@ jobs:
           generate_release_notes: true
           make_latest: ${{ steps.release-meta.outputs.make-latest }}
           tag_name: ${{ steps.release-meta.outputs.tag }}
+          target_commitish: ${{ steps.record-version.outputs.release-sha }}
           token: ${{ secrets.GITHUB_TOKEN }}

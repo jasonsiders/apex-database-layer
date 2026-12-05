@@ -198,3 +198,22 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Run Tests
         run: npm run test:unit
+
+  run-script-tests:
+    name: Run Script Tests
+    if: ${{ !github.event.pull_request.draft && !contains(github.actor, '[bot]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: Install Dependencies
+        # Skip husky's git hooks, which CI doesn't need
+        run: npm ci --ignore-scripts
+      - name: Run Tests
+        run: bash .github/scripts/test_scripts.sh
