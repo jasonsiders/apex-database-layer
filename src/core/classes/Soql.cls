@@ -1584,6 +1584,11 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			return this.operator?.processStringValue(value);
 		}
 
+		/**
+		 * @description Inner queries, date literals, and DateTimes go into SOQL as is, without quotes
+		 * @param value The string value
+		 * @return True when the value is one of them
+		 */
 		private Boolean isUnquotedLiteral(String value) {
 			Boolean isDateLiteral = DatabaseLayer.Utils.isDateLiteral(value);
 			Boolean isDateTime =
