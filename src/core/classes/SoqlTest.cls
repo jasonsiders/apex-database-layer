@@ -1753,6 +1753,51 @@ private class SoqlTest {
 	}
 
 	@IsTest
+	private static void shouldEscapeWildcardsInLikeValues() {
+		// Escaped, a value's % and _ match only themselves, not any characters
+		String value = '50%_off';
+
+		Test.startTest();
+		String startsWith = Soql.STARTS_WITH?.processStringValue(value);
+		String endsWith = Soql.ENDS_WITH?.processStringValue(value);
+		String contains = Soql.CONTAINS?.processStringValue(value);
+		Test.stopTest();
+
+		Assert.areEqual('\'50\\%\\_off%\'', startsWith, 'Wrong STARTS_WITH value');
+		Assert.areEqual('\'%50\\%\\_off\'', endsWith, 'Wrong ENDS_WITH value');
+		Assert.areEqual('\'%50\\%\\_off%\'', contains, 'Wrong CONTAINS value');
+	}
+
+	@IsTest
+	private static void shouldEscapeBackslashBeforeWildcardsInLikeValues() {
+		String value = 'a\\%';
+
+		Test.startTest();
+		String result = Soql.CONTAINS?.processStringValue(value);
+		Test.stopTest();
+
+		Assert.areEqual('\'%a\\\\\\%%\'', result, 'Backslash and wildcard should each be escaped once');
+	}
+
+	@IsTest
+	private static void shouldQuoteLikeValuesThatLookLikeOtherLiterals() {
+		// LIKE compares text, so only a bind variable skips quoting, not what looks like an inner query or a date
+		Soql.Condition parenthesized = new Soql.Condition(Account.Name, Soql.CONTAINS, '(50% off)');
+		Soql.Condition dateLiteral = new Soql.Condition(Account.Name, Soql.STARTS_WITH, 'TODAY');
+		Soql.Condition bound = new Soql.Condition(Account.Name, Soql.STARTS_WITH, ':pattern');
+
+		Test.startTest();
+		String parenthesizedOutput = parenthesized?.toString();
+		String dateLiteralOutput = dateLiteral?.toString();
+		String boundOutput = bound?.toString();
+		Test.stopTest();
+
+		Assert.areEqual('Name LIKE \'%(50\\% off)%\'', parenthesizedOutput, 'Parenthesized text was not quoted');
+		Assert.areEqual('Name LIKE \'TODAY%\'', dateLiteralOutput, 'Date literal text was not quoted');
+		Assert.areEqual('Name LIKE :pattern', boundOutput, 'Bind variable was quoted');
+	}
+
+	@IsTest
 	private static void shouldOutputReferenceToParentFields() {
 		// SOQL supports querying objects up to 5 relationships away from the FROM object
 		Soql.Selectable field1 = new Soql.ParentField(OpportunityContactRole.OpportunityId, Opportunity.AccountId);

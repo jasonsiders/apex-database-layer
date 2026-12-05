@@ -1574,15 +1574,29 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		}
 
 		private String processString(String value) {
-			// Allow special modifiers (bind variables, inner queries, & relative date literals) to pass through unmodified
-			Boolean isDateLiteral = DatabaseLayer.Utils.isDateLiteral(value);
-			if (value?.startsWith(':') == true || value?.startsWith('(') == true || isDateLiteral) {
-				return value;
-			}
-			if (value != null && value.length() >= 19 && value.contains('T') && this.isValidDateTimePrefix(value)) {
+			// Allow special modifiers (bind variables, inner queries, & relative date literals) to pass through unmodified;
+			// LIKE compares text, so it only allows bind variables
+			Boolean isBind = value?.startsWith(':') == true;
+			Boolean isLike = this.operator?.toString()?.endsWith('LIKE') == true;
+			if (isBind || (isLike == false && this.isUnquotedLiteral(value))) {
 				return value;
 			}
 			return this.operator?.processStringValue(value);
+		}
+
+		/**
+		 * @description Inner queries, date literals, and DateTimes go into SOQL as is, without quotes
+		 * @param value The string value
+		 * @return True when the value is one of them
+		 */
+		private Boolean isUnquotedLiteral(String value) {
+			Boolean isDateLiteral = DatabaseLayer.Utils.isDateLiteral(value);
+			Boolean isDateTime =
+				value != null &&
+				value.length() >= 19 &&
+				value.contains('T') &&
+				this.isValidDateTimePrefix(value);
+			return value?.startsWith('(') == true || isDateLiteral || isDateTime;
 		}
 
 		private Boolean isValidDateTimePrefix(String value) {
@@ -1720,7 +1734,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return The processed string value with wildcards
 		 */
 		public override String processStringValue(String value) {
-			return '\'%' + String.escapeSingleQuotes(value) + '%\'';
+			return '\'%' + this.escapeLikeValue(value) + '%\'';
 		}
 	}
 
@@ -1792,7 +1806,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return The processed string value with prefix wildcard
 		 */
 		public override String processStringValue(String value) {
-			return '\'%' + String.escapeSingleQuotes(value) + '\'';
+			return '\'%' + this.escapeLikeValue(value) + '\'';
 		}
 	}
 
@@ -1858,6 +1872,15 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 */
 		public virtual String processStringValue(String value) {
 			return '\'' + String.escapeSingleQuotes(value) + '\'';
+		}
+
+		/**
+		 * @description Escapes a value for a LIKE pattern, so its `%` and `_` match only themselves, not any characters
+		 * @param value The string value to escape
+		 * @return The value with its quotes, backslashes, and wildcards escaped
+		 */
+		protected String escapeLikeValue(String value) {
+			return String.escapeSingleQuotes(value)?.replace('%', '\\%')?.replace('_', '\\_');
 		}
 
 		global override String toString() {
@@ -2540,7 +2563,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return The processed string value with suffix wildcard
 		 */
 		public override String processStringValue(String value) {
-			return '\'' + String.escapeSingleQuotes(value) + '%\'';
+			return '\'' + this.escapeLikeValue(value) + '%\'';
 		}
 	}
 

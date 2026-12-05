@@ -36,3 +36,5 @@ Soql query = DatabaseLayer.Soql.newQuery(User.SObjectType)
     <tr><td><code>Soql.NOT_CONTAINS</code></td><td>NOT LIKE</td></tr>
   </tbody>
 </table>
+
+`STARTS_WITH`, `ENDS_WITH`, and `CONTAINS` match their value as literal text: they escape its `%` and `_`, so `new Soql.Condition(Account.Name, Soql.STARTS_WITH, '50%')` matches names that start with `50%`. To use your own wildcards, bind the whole pattern, ex: `new Soql.Condition(Account.Name, Soql.STARTS_WITH, ':pattern')` renders `Name LIKE :pattern`.
