@@ -48,26 +48,41 @@ private class InvocableDmlConvertLeadTest {
 	}
 
 	@IsTest
-	private static void shouldConvertInSystemModeWithoutSharingWhenConfigured() {
+	private static void shouldApplySharingInSystemModeByDefault() {
+		List<InvocableDmlConvertLead.Input> inputs = InvocableDmlConvertLeadTest.initHiddenLeadInputs();
+		User viewer = DatabaseLayerTestUtils.insertUser('Standard User');
+		List<InvocableDmlConvertLead.Output> outputs;
+
+		Test.startTest();
+		System.runAs(viewer) {
+			outputs = InvocableDmlConvertLead.invoke(inputs);
+		}
+		Test.stopTest();
+
+		InvocableDmlResult result = outputs?.get(0)?.result;
+		Assert.isFalse(result?.isSuccess, 'SYSTEM_MODE ignored sharing without the parameter');
+	}
+
+	@IsTest
+	private static void shouldIgnoreSharingInSystemModeWhenConfigured() {
 		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
 			DeveloperName = 'InvocableDmlSystemModeWithoutSharing',
 			Value__c = 'true'
 		);
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
 		DatabaseLayer.Utils.Plugins.init();
-		Lead hidden = new Lead(Company = 'Hidden', LastName = 'Test');
-		insert hidden;
-		InvocableDmlConvertLead.Input input = InvocableDmlConvertLeadTest.initInput(hidden?.Id);
-		input.accessLevel = 'SYSTEM_MODE';
-		input.allOrNone = false;
-		List<InvocableDmlConvertLead.Input> inputs = new List<InvocableDmlConvertLead.Input>{ input };
+		List<InvocableDmlConvertLead.Input> inputs = InvocableDmlConvertLeadTest.initHiddenLeadInputs();
+		User viewer = DatabaseLayerTestUtils.insertUser('Standard User');
+		List<InvocableDmlConvertLead.Output> outputs;
 
 		Test.startTest();
-		List<InvocableDmlConvertLead.Output> outputs = InvocableDmlConvertLead.invoke(inputs);
+		System.runAs(viewer) {
+			outputs = InvocableDmlConvertLead.invoke(inputs);
+		}
 		Test.stopTest();
 
 		InvocableDmlResult result = outputs?.get(0)?.result;
-		Assert.isTrue(result?.isSuccess, 'Lead was not converted: ' + result?.errors);
+		Assert.isTrue(result?.isSuccess, 'SYSTEM_MODE applied sharing: ' + result?.errors);
 	}
 
 	@IsTest
@@ -157,6 +172,20 @@ private class InvocableDmlConvertLeadTest {
 	}
 
 	// **** HELPER **** //
+	/**
+	 * @description With private lead sharing, as in the scratch org definition, another user can't see this lead
+	 * unless sharing is ignored
+	 * @return A SYSTEM_MODE, partial-success input that converts the lead
+	 */
+	private static List<InvocableDmlConvertLead.Input> initHiddenLeadInputs() {
+		Lead hidden = new Lead(Company = 'Hidden', LastName = 'Test');
+		insert hidden;
+		InvocableDmlConvertLead.Input input = InvocableDmlConvertLeadTest.initInput(hidden?.Id);
+		input.accessLevel = 'SYSTEM_MODE';
+		input.allOrNone = false;
+		return new List<InvocableDmlConvertLead.Input>{ input };
+	}
+
 	private static InvocableDmlConvertLead.Input initInput(Id leadId) {
 		InvocableDmlConvertLead.Input input = new InvocableDmlConvertLead.Input();
 		input.convertedStatus = CONVERTED_STATUS;

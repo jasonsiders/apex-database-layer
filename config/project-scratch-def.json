@@ -9,5 +9,10 @@
 		"mobileSettings": {
 			"enableS1EncryptedStoragePref2": false
 		}
+	},
+	"objectSettings": {
+		"lead": {
+			"sharingModel": "private"
+		}
 	}
 }
