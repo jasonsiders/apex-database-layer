@@ -42,7 +42,8 @@ public inherited sharing class InvocableDmlConvertLead {
 	}
 
 	/**
-	 * @description Goes through DatabaseLayer.Dml, so plugins and MockDml apply to flows too
+	 * @description Goes through DatabaseLayer.Dml, so plugins and MockDml apply to flows too; without sharing when the
+	 * first input's settings call for it
 	 * @param inputs One input per flow interview; the first one's settings apply to all
 	 * @return One result per input, in the same order
 	 */
@@ -51,7 +52,9 @@ public inherited sharing class InvocableDmlConvertLead {
 		InvocableDml.Input settings = inputs?.get(0)?.toSettings();
 		Database.DmlOptions options = settings?.initDmlOptions();
 		System.AccessLevel accessLevel = settings?.getAccessLevel();
-		return DatabaseLayer.Dml?.doConvert(leadsToConvert, options, accessLevel);
+		return settings?.isWithoutSharing() == true
+			? new InvocableDmlConvertLead.SystemModeRunner().run(leadsToConvert, options, accessLevel)
+			: DatabaseLayer.Dml?.doConvert(leadsToConvert, options, accessLevel);
 	}
 
 	/**
@@ -88,7 +91,7 @@ public inherited sharing class InvocableDmlConvertLead {
 		/** @description Text, not an enum, since Flow can't pass System.AccessLevel **/
 		@InvocableVariable(
 			label='Access Level'
-			description='USER_MODE (default) enforces the running user\'s object permissions, field-level security, and sharing rules. SYSTEM_MODE ignores object permissions and field-level security, but sharing rules still apply.'
+			description='USER_MODE (default) enforces the running user\'s object permissions, field-level security, and sharing rules. SYSTEM_MODE ignores object permissions and field-level security, but sharing rules still apply unless the InvocableDmlSystemModeWithoutSharing Database Layer Parameter is true.'
 		)
 		public String accessLevel;
 
@@ -243,6 +246,24 @@ public inherited sharing class InvocableDmlConvertLead {
 			this.contactId = result?.getContactId();
 			this.opportunityId = result?.getOpportunityId();
 			this.result = new InvocableDmlResult(result);
+		}
+	}
+
+	/** @description Converts leads without sharing, which `Dml` inherits, since it's `inherited sharing` **/
+	private without sharing class SystemModeRunner {
+		/**
+		 * @description Converts the leads
+		 * @param leadsToConvert One lead to convert per input, in the same order
+		 * @param options The first input's DML options
+		 * @param accessLevel SYSTEM_MODE
+		 * @return One result per input, in the same order
+		 */
+		private List<Database.LeadConvertResult> run(
+			List<Database.LeadConvert> leadsToConvert,
+			Database.DmlOptions options,
+			System.AccessLevel accessLevel
+		) {
+			return DatabaseLayer.Dml?.doConvert(leadsToConvert, options, accessLevel);
 		}
 	}
 }
