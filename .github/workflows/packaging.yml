@@ -74,6 +74,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: main
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -109,52 +110,58 @@ jobs:
         env:
           PACKAGE: ${{ inputs.package }}
           INPUT_VERSION: ${{ inputs.version }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+          IS_PUSH: ${{ github.event_name == 'push' }}
         shell: bash
         run: |
+          set -euo pipefail
+
+          # Reads the package's #.#.# version from the sfdx-project.json piped to stdin:
+          read_version() {
+            jq -r --arg pkg "$PACKAGE" \
+              '.packageDirectories[] | select(.package == $pkg) | .versionNumber | sub("\\.NEXT$"; "")'
+          }
+
+          bump_patch() {
+            IFS=. read -r major minor patch <<< "$1"
+            echo "${major}.${minor}.$((patch + 1))"
+          }
+
+          # The highest released version in the Dev Hub, so a stale sfdx-project.json can't reuse a released number:
+          latest_released_version() {
+            local package_id
+            package_id=$(jq -r --arg pkg "$PACKAGE" '.packageAliases[$pkg] // empty' sfdx-project.json)
+            [[ -n "$package_id" ]] || return 0
+            sf package version list --packages "$package_id" --released --json | \
+              jq -r '[.result[]?] | sort_by(.MajorVersion, .MinorVersion, .PatchVersion) | last // empty |
+                "\(.MajorVersion).\(.MinorVersion).\(.PatchVersion)"'
+          }
+
+          PROJECT_VERSION=$(read_version < sfdx-project.json)
+          AFTER_VERSION=$(git show "${AFTER_SHA}:sfdx-project.json" | read_version)
+          BEFORE_VERSION=$(git show "${BEFORE_SHA}:sfdx-project.json" 2>/dev/null | read_version || true)
+
           if [[ -n "$INPUT_VERSION" ]]; then
-            VERSION_NUMBER="${INPUT_VERSION}.NEXT"
-            echo "Using specified version number: $VERSION_NUMBER"
+            VERSION="$INPUT_VERSION"
+            echo "Using specified version: $VERSION"
+          elif [[ "$IS_PUSH" == "true" && -n "$BEFORE_VERSION" && "$AFTER_VERSION" != "$BEFORE_VERSION" ]]; then
+            VERSION="$PROJECT_VERSION"
+            echo "Push changed the version ($BEFORE_VERSION -> $AFTER_VERSION); using sfdx-project.json: $VERSION"
           else
-            # Resolve the 0Ho package ID from packageAliases (required by sf package version list).
-            # packageDirectories.package may not match the alias key directly (e.g. "Apex Database
-            # Layer" vs "apex-database-layer"), so try exact match first, then normalize.
-            PACKAGE_ID=$(jq -r --arg pkg "$PACKAGE" '.packageAliases[$pkg] // empty' sfdx-project.json)
-            if [[ -z "$PACKAGE_ID" ]]; then
-              NORM=$(echo "$PACKAGE" | tr '[:upper:]' '[:lower:]' | tr ' ' '-')
-              PACKAGE_ID=$(jq -r --arg key "$NORM" '.packageAliases[$key] // empty' sfdx-project.json)
-            fi
-
-            LATEST="null"
-            if [[ -n "$PACKAGE_ID" ]]; then
-              SF_RESULT=$(sf package version list --packages "$PACKAGE_ID" --json 2>&1 || true)
-              LATEST=$(echo "$SF_RESULT" | \
-                jq -r '[(.result // [])[] | .] | sort_by(.MajorVersion, .MinorVersion, .PatchVersion, .BuildNumber) | last')
-            fi
-
-            PROJECT_VERSION=$(jq -r --arg pkg "$PACKAGE" \
-              '.packageDirectories[] | select(.package == $pkg) | .versionNumber' \
-              sfdx-project.json)
-            if [[ -z "$LATEST" || "$LATEST" == "null" ]]; then
-              VERSION_NUMBER="$PROJECT_VERSION"
-              echo "No existing versions found; using sfdx-project.json: $VERSION_NUMBER"
-            else
-              MAJOR=$(echo "$LATEST" | jq -r '.MajorVersion')
-              MINOR=$(echo "$LATEST" | jq -r '.MinorVersion')
-              PATCH=$(echo "$LATEST" | jq -r '.PatchVersion')
-              IS_RELEASED=$(echo "$LATEST" | jq -r '.IsReleased')
-              if [[ "$IS_RELEASED" == "true" ]]; then
-                PATCH=$((PATCH + 1))
-              fi
-              COMPUTED_VERSION="${MAJOR}.${MINOR}.${PATCH}"
-              # A manual bump in sfdx-project.json (e.g. a minor release) wins over the computed patch bump:
-              HIGHEST_VERSION=$(printf '%s\n%s\n' "$COMPUTED_VERSION" "${PROJECT_VERSION%.*}" | sort -V | tail -n 1)
-              VERSION_NUMBER="${HIGHEST_VERSION}.NEXT"
-              echo "Computed version: $VERSION_NUMBER (Salesforce: $COMPUTED_VERSION, IsReleased=${IS_RELEASED}; sfdx-project.json: $PROJECT_VERSION)"
-            fi
+            VERSION=$(bump_patch "$PROJECT_VERSION")
+            echo "Bumped sfdx-project.json version $PROJECT_VERSION -> $VERSION"
           fi
-          VERSION_NAME="v${VERSION_NUMBER%.NEXT}"
-          echo "version-number=$VERSION_NUMBER" >> "$GITHUB_OUTPUT"
-          echo "version-name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+
+          RELEASED=$(latest_released_version)
+          if [[ -n "$RELEASED" ]]; then
+            FLOOR=$(bump_patch "$RELEASED")
+            VERSION=$(printf '%s\n%s\n' "$VERSION" "$FLOOR" | sort -V | tail -n 1)
+            echo "Latest released: $RELEASED; using $VERSION"
+          fi
+
+          echo "version-number=${VERSION}.NEXT" >> "$GITHUB_OUTPUT"
+          echo "version-name=v${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Update Package Version
         shell: bash
