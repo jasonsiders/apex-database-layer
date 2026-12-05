@@ -1720,7 +1720,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return The processed string value with wildcards
 		 */
 		public override String processStringValue(String value) {
-			return '\'%' + String.escapeSingleQuotes(value) + '%\'';
+			return '\'%' + this.escapeLikeValue(value) + '%\'';
 		}
 	}
 
@@ -1792,7 +1792,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return The processed string value with prefix wildcard
 		 */
 		public override String processStringValue(String value) {
-			return '\'%' + String.escapeSingleQuotes(value) + '\'';
+			return '\'%' + this.escapeLikeValue(value) + '\'';
 		}
 	}
 
@@ -1858,6 +1858,15 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 */
 		public virtual String processStringValue(String value) {
 			return '\'' + String.escapeSingleQuotes(value) + '\'';
+		}
+
+		/**
+		 * @description Escapes a value for a LIKE pattern, so its `%` and `_` match only themselves, not any characters
+		 * @param value The string value to escape
+		 * @return The value with its quotes, backslashes, and wildcards escaped
+		 */
+		protected String escapeLikeValue(String value) {
+			return String.escapeSingleQuotes(value)?.replace('%', '\\%')?.replace('_', '\\_');
 		}
 
 		global override String toString() {
@@ -2540,7 +2549,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return The processed string value with suffix wildcard
 		 */
 		public override String processStringValue(String value) {
-			return '\'' + String.escapeSingleQuotes(value) + '%\'';
+			return '\'' + this.escapeLikeValue(value) + '%\'';
 		}
 	}
 

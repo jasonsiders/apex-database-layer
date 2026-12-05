@@ -461,6 +461,32 @@ private class SoqlParserTest {
 	}
 
 	@IsTest
+	private static void shouldRoundTripLikeWithInnerWildcards() {
+		DatabaseLayer.useMocks();
+		String queryStr = 'SELECT Id FROM Account WHERE Name LIKE \'%a_b%c%\'';
+		Soql soql = DatabaseLayer.newSoql(queryStr);
+
+		Test.startTest();
+		String result = soql?.toString();
+		Test.stopTest();
+
+		Assert.areEqual(queryStr, result, 'Inner wildcards should stay wildcards');
+	}
+
+	@IsTest
+	private static void shouldRoundTripLikeWithEscapedWildcards() {
+		DatabaseLayer.useMocks();
+		String queryStr = 'SELECT Id FROM Account WHERE Name LIKE \'50\\%%\'';
+		Soql soql = DatabaseLayer.newSoql(queryStr);
+
+		Test.startTest();
+		String result = soql?.toString();
+		Test.stopTest();
+
+		Assert.areEqual(queryStr, result, 'Escaped wildcards should stay escaped once');
+	}
+
+	@IsTest
 	private static void shouldRoundTripNotLikeOperator() {
 		DatabaseLayer.useMocks();
 		String queryStr = 'SELECT Id FROM Account WHERE Name NOT LIKE \'%Test%\'';

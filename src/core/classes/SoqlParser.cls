@@ -334,15 +334,18 @@ public class SoqlParser {
 			String value = (String) parsed;
 			Boolean leadingWild = value?.startsWith('%') == true;
 			Boolean trailingWild = value?.endsWith('%') == true;
-			if (leadingWild && trailingWild) {
+			String body = value?.removeStart('%')?.removeEnd('%');
+			// Those operators escape the body, so a wildcard or escape in it only keeps its meaning in a raw pattern
+			Boolean isSimple = body?.containsNone('%_\\') == true;
+			if (isSimple && leadingWild && trailingWild) {
 				Soql.Operator operator = negated ? Soql.NOT_CONTAINS : Soql.CONTAINS;
-				return new Soql.Condition(fieldName, operator, value.substring(1, value.length() - 1));
-			} else if (trailingWild) {
+				return new Soql.Condition(fieldName, operator, body);
+			} else if (isSimple && trailingWild) {
 				Soql.Operator operator = negated ? Soql.NOT_STARTS_WITH : Soql.STARTS_WITH;
-				return new Soql.Condition(fieldName, operator, value.substring(0, value.length() - 1));
-			} else if (leadingWild) {
+				return new Soql.Condition(fieldName, operator, body);
+			} else if (isSimple && leadingWild) {
 				Soql.Operator operator = negated ? Soql.NOT_ENDS_WITH : Soql.ENDS_WITH;
-				return new Soql.Condition(fieldName, operator, value.substring(1));
+				return new Soql.Condition(fieldName, operator, body);
 			}
 		}
 		return new Soql.Condition(fieldName, new SoqlParser.RawLikeOperator(op), parsed);
@@ -1041,6 +1044,15 @@ public class SoqlParser {
 	private class RawLikeOperator extends Soql.Operator {
 		private RawLikeOperator(String token) {
 			super(token);
+		}
+
+		/**
+		 * @description Quotes the pattern as parsed, which keeps its escapes, ex: `\\%`; parsing only unescapes quotes
+		 * @param value The pattern
+		 * @return The quoted pattern
+		 */
+		public override String processStringValue(String value) {
+			return '\'' + value?.replace('\'', '\\\'') + '\'';
 		}
 	}
 }

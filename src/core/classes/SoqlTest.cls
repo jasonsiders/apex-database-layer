@@ -1753,6 +1753,33 @@ private class SoqlTest {
 	}
 
 	@IsTest
+	private static void shouldEscapeWildcardsInLikeValues() {
+		// Escaped, a value's % and _ match only themselves, not any characters
+		String value = '50%_off';
+
+		Test.startTest();
+		String startsWith = Soql.STARTS_WITH?.processStringValue(value);
+		String endsWith = Soql.ENDS_WITH?.processStringValue(value);
+		String contains = Soql.CONTAINS?.processStringValue(value);
+		Test.stopTest();
+
+		Assert.areEqual('\'50\\%\\_off%\'', startsWith, 'Wrong STARTS_WITH value');
+		Assert.areEqual('\'%50\\%\\_off\'', endsWith, 'Wrong ENDS_WITH value');
+		Assert.areEqual('\'%50\\%\\_off%\'', contains, 'Wrong CONTAINS value');
+	}
+
+	@IsTest
+	private static void shouldEscapeBackslashBeforeWildcardsInLikeValues() {
+		String value = 'a\\%';
+
+		Test.startTest();
+		String result = Soql.CONTAINS?.processStringValue(value);
+		Test.stopTest();
+
+		Assert.areEqual('\'%a\\\\\\%%\'', result, 'Backslash and wildcard should each be escaped once');
+	}
+
+	@IsTest
 	private static void shouldOutputReferenceToParentFields() {
 		// SOQL supports querying objects up to 5 relationships away from the FROM object
 		Soql.Selectable field1 = new Soql.ParentField(OpportunityContactRole.OpportunityId, Opportunity.AccountId);
