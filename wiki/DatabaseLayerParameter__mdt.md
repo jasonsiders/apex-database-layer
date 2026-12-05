@@ -45,6 +45,16 @@ See [Plugin: Soql.PreAndPostProcessor](./Plugin:-Soql.PreAndPostProcessor) for f
 
 > _**Warning**: Anyone with access to the `InvocableSoql` Apex class can call the action through the REST API and choose the query. With this parameter on, they can read any record in the org._
 
+### `InvocableDmlSystemModeWithoutSharing`
+
+|                   |                                                                                                                               |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| **Purpose**       | Makes the [DML flow actions](./Performing-DML-in-Flow)' `SYSTEM_MODE` ignore sharing, like Create, Update, and Delete Records |
+| **Value**         | `true` to ignore sharing. Any other value, or no record, applies sharing                                                      |
+| **Example Value** | `true`                                                                                                                        |
+
+> _**Warning**: Anyone with access to an `InvocableDml` Apex class can call its action through the REST API and choose the records. With this parameter on, they can change any record in the org._
+
 ## How Parameters Are Loaded
 
 Parameters are read at runtime using `DatabaseLayerParameter__mdt.getInstance()` — no SOQL is consumed. The framework caches the results for the duration of the transaction.
