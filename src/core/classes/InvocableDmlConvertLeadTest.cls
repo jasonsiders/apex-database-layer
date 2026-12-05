@@ -48,6 +48,29 @@ private class InvocableDmlConvertLeadTest {
 	}
 
 	@IsTest
+	private static void shouldConvertInSystemModeWithoutSharingWhenConfigured() {
+		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
+			DeveloperName = 'InvocableDmlSystemModeWithoutSharing',
+			Value__c = 'true'
+		);
+		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
+		DatabaseLayer.Utils.Plugins.init();
+		Lead hidden = new Lead(Company = 'Hidden', LastName = 'Test');
+		insert hidden;
+		InvocableDmlConvertLead.Input input = InvocableDmlConvertLeadTest.initInput(hidden?.Id);
+		input.accessLevel = 'SYSTEM_MODE';
+		input.allOrNone = false;
+		List<InvocableDmlConvertLead.Input> inputs = new List<InvocableDmlConvertLead.Input>{ input };
+
+		Test.startTest();
+		List<InvocableDmlConvertLead.Output> outputs = InvocableDmlConvertLead.invoke(inputs);
+		Test.stopTest();
+
+		InvocableDmlResult result = outputs?.get(0)?.result;
+		Assert.isTrue(result?.isSuccess, 'Lead was not converted: ' + result?.errors);
+	}
+
+	@IsTest
 	private static void shouldApplyAllOptions() {
 		DatabaseLayer.useMockDml();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());

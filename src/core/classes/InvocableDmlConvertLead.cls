@@ -42,13 +42,28 @@ public inherited sharing class InvocableDmlConvertLead {
 	}
 
 	/**
-	 * @description Goes through DatabaseLayer.Dml, so plugins and MockDml apply to flows too
+	 * @description Converts every input's lead, without sharing when the first input's settings call for it
 	 * @param inputs One input per flow interview; the first one's settings apply to all
 	 * @return One result per input, in the same order
 	 */
 	private List<Database.LeadConvertResult> convertLeads(List<InvocableDmlConvertLead.Input> inputs) {
 		List<Database.LeadConvert> leadsToConvert = this.initLeadConverts(inputs);
 		InvocableDml.Input settings = inputs?.get(0)?.toSettings();
+		return settings?.isWithoutSharing() == true
+			? new InvocableDmlConvertLead.SystemModeRunner().run(this, leadsToConvert, settings)
+			: this.doConvert(leadsToConvert, settings);
+	}
+
+	/**
+	 * @description Goes through DatabaseLayer.Dml, so plugins and MockDml apply to flows too
+	 * @param leadsToConvert One lead to convert per input, in the same order
+	 * @param settings The first input's settings, which apply to all
+	 * @return One result per input, in the same order
+	 */
+	private List<Database.LeadConvertResult> doConvert(
+		List<Database.LeadConvert> leadsToConvert,
+		InvocableDml.Input settings
+	) {
 		Database.DmlOptions options = settings?.initDmlOptions();
 		System.AccessLevel accessLevel = settings?.getAccessLevel();
 		return DatabaseLayer.Dml?.doConvert(leadsToConvert, options, accessLevel);
@@ -243,6 +258,24 @@ public inherited sharing class InvocableDmlConvertLead {
 			this.contactId = result?.getContactId();
 			this.opportunityId = result?.getOpportunityId();
 			this.result = new InvocableDmlResult(result);
+		}
+	}
+
+	/** @description Converts leads without sharing, which `Dml` inherits, since it's `inherited sharing` **/
+	private without sharing class SystemModeRunner {
+		/**
+		 * @description Runs the action's conversion
+		 * @param action The convert lead action
+		 * @param leadsToConvert One lead to convert per input, in the same order
+		 * @param settings A SYSTEM_MODE input, whose settings apply to all
+		 * @return One result per input, in the same order
+		 */
+		private List<Database.LeadConvertResult> run(
+			InvocableDmlConvertLead action,
+			List<Database.LeadConvert> leadsToConvert,
+			InvocableDml.Input settings
+		) {
+			return action?.doConvert(leadsToConvert, settings);
 		}
 	}
 }

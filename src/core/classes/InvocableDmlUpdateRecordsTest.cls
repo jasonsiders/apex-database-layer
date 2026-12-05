@@ -79,9 +79,62 @@ private class InvocableDmlUpdateRecordsTest {
 		Assert.areEqual(1, MockDml.UPDATED?.getRecords(Account.SObjectType)?.size(), 'Wrong # of updated records');
 	}
 
+	@IsTest
+	private static void shouldApplySharingInSystemModeByDefault() {
+		InvocableDml.Input input = InvocableDmlUpdateRecordsTest.initHiddenTaskInput();
+		User viewer = DatabaseLayerTestUtils.insertUser('Standard User');
+		InvocableDml.Output output;
+
+		Test.startTest();
+		System.runAs(viewer) {
+			output = InvocableDmlUpdateRecordsTest.invoke(input);
+		}
+		Test.stopTest();
+
+		InvocableDmlResult result = output?.resultCollection?.get(0);
+		Assert.isFalse(result?.isSuccess, 'SYSTEM_MODE ignored sharing without the parameter');
+	}
+
+	@IsTest
+	private static void shouldIgnoreSharingInSystemModeWhenConfigured() {
+		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
+			DeveloperName = 'InvocableDmlSystemModeWithoutSharing',
+			Value__c = 'true'
+		);
+		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
+		DatabaseLayer.Utils.Plugins.init();
+		InvocableDml.Input input = InvocableDmlUpdateRecordsTest.initHiddenTaskInput();
+		User viewer = DatabaseLayerTestUtils.insertUser('Standard User');
+		InvocableDml.Output output;
+
+		Test.startTest();
+		System.runAs(viewer) {
+			output = InvocableDmlUpdateRecordsTest.invoke(input);
+		}
+		Test.stopTest();
+
+		InvocableDmlResult result = output?.resultCollection?.get(0);
+		Assert.isTrue(result?.isSuccess, 'SYSTEM_MODE applied sharing: ' + result?.errors);
+	}
+
 	// **** HELPER **** //
 	private static InvocableDml.Output invoke(InvocableDml.Input input) {
 		List<InvocableDml.Input> inputs = new List<InvocableDml.Input>{ input };
 		return InvocableDmlUpdateRecords.invoke(inputs)?.get(0);
+	}
+
+	/**
+	 * @description Activities are private by default, so another user can't see this task unless sharing is ignored
+	 * @return A SYSTEM_MODE, partial-success input that renames the task
+	 */
+	private static InvocableDml.Input initHiddenTaskInput() {
+		Task hidden = new Task(Subject = 'Hidden');
+		insert hidden;
+		hidden.Subject = 'Renamed';
+		InvocableDml.Input input = new InvocableDml.Input();
+		input.accessLevel = 'SYSTEM_MODE';
+		input.allOrNone = false;
+		input.recordCollection = new List<Task>{ hidden };
+		return input;
 	}
 }

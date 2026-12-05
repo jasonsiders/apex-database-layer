@@ -3,6 +3,9 @@
  * operation, via `doDml`
  */
 public abstract inherited sharing class InvocableDml {
+	/** @description Opts the org into SYSTEM_MODE without sharing; off by default, see `Input.isWithoutSharing` **/
+	private static final String WITHOUT_SHARING_PARAMETER = 'InvocableDmlSystemModeWithoutSharing';
+
 	// **** PUBLIC **** //
 	/**
 	 * @description Flow bulkifies interviews into one call; they share one DML operation, so a bulk run can't exhaust
@@ -15,7 +18,9 @@ public abstract inherited sharing class InvocableDml {
 		List<SObject> records = this.collectRecords(outputs);
 		if (records?.isEmpty() == false) {
 			InvocableDml.Input settings = inputs?.get(0);
-			List<InvocableDmlResult> results = this.doDml(records, settings);
+			List<InvocableDmlResult> results = settings?.isWithoutSharing() == true
+				? new InvocableDml.SystemModeRunner().run(this, records, settings)
+				: this.doDml(records, settings);
 			this.distributeResults(outputs, results);
 		}
 		return outputs;
@@ -180,6 +185,18 @@ public abstract inherited sharing class InvocableDml {
 		}
 
 		/**
+		 * @description SYSTEM_MODE ignores sharing, like Create Records in a flow that runs in system context, only when
+		 * the org opts in: anyone with access to an action's class can call it through the REST API, and choose the
+		 * records it changes. Otherwise `Dml` inherits sharing from its caller, and Flow calls the action with none
+		 * @return True for SYSTEM_MODE, when the `InvocableDmlSystemModeWithoutSharing` parameter is "true"
+		 */
+		public Boolean isWithoutSharing() {
+			Boolean isSystemMode = this.getAccessLevel() == System.AccessLevel.SYSTEM_MODE;
+			String parameter = DatabaseLayer.Utils?.getParameter(InvocableDml.WITHOUT_SHARING_PARAMETER);
+			return isSystemMode && parameter == 'true';
+		}
+
+		/**
 		 * @description Unset booleans default to false, matching a new Database.DmlOptions, except OptAllOrNone
 		 * @return The DML options
 		 */
@@ -256,6 +273,20 @@ public abstract inherited sharing class InvocableDml {
 				this.resultCollection?.add(result);
 			}
 			this.result = this.resultCollection?.isEmpty() == false ? this.resultCollection?.get(0) : null;
+		}
+	}
+
+	/** @description Runs DML without sharing, which `Dml` inherits, since it's `inherited sharing` **/
+	private without sharing class SystemModeRunner {
+		/**
+		 * @description Runs the action's DML operation
+		 * @param action The DML action
+		 * @param records Every input's records
+		 * @param settings A SYSTEM_MODE input, whose settings apply to the operation
+		 * @return The results, in record order
+		 */
+		private List<InvocableDmlResult> run(InvocableDml action, List<SObject> records, InvocableDml.Input settings) {
+			return action?.doDml(records, settings);
 		}
 	}
 }
