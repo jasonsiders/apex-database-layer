@@ -332,18 +332,18 @@ public class SoqlParser {
 		Object parsed = this.parseValue(rawValue);
 		if (parsed instanceof String) {
 			String value = (String) parsed;
-			Boolean leadingWild = value?.startsWith('%') == true;
-			Boolean trailingWild = value?.endsWith('%') == true;
 			String body = value?.removeStart('%')?.removeEnd('%');
 			// Those operators escape the body, so a wildcard or escape in it only keeps its meaning in a raw pattern
 			Boolean isSimple = body?.containsNone('%_\\') == true;
-			if (isSimple && leadingWild && trailingWild) {
+			Boolean leadingWild = isSimple && value?.startsWith('%') == true;
+			Boolean trailingWild = isSimple && value?.endsWith('%') == true;
+			if (leadingWild && trailingWild) {
 				Soql.Operator operator = negated ? Soql.NOT_CONTAINS : Soql.CONTAINS;
 				return new Soql.Condition(fieldName, operator, body);
-			} else if (isSimple && trailingWild) {
+			} else if (trailingWild) {
 				Soql.Operator operator = negated ? Soql.NOT_STARTS_WITH : Soql.STARTS_WITH;
 				return new Soql.Condition(fieldName, operator, body);
-			} else if (isSimple && leadingWild) {
+			} else if (leadingWild) {
 				Soql.Operator operator = negated ? Soql.NOT_ENDS_WITH : Soql.ENDS_WITH;
 				return new Soql.Condition(fieldName, operator, body);
 			}
