@@ -84,6 +84,6 @@ jobs:
     secrets: inherit
     with:
       package: ${{ matrix.pkg.package }}
-      promote: ${{ inputs.promote || github.event_name == 'push' }}
+      promote: ${{ inputs.promote == true || github.event_name == 'push' }}
       create-release: ${{ inputs.create-release == true || github.event_name == 'push' }}
       skip-validation: ${{ inputs.skip-validation || false }}

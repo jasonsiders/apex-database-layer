@@ -110,9 +110,7 @@ jobs:
         env:
           PACKAGE: ${{ inputs.package }}
           INPUT_VERSION: ${{ inputs.version }}
-          BEFORE_SHA: ${{ github.event.before }}
-          AFTER_SHA: ${{ github.sha }}
-          IS_PUSH: ${{ github.event_name == 'push' }}
+          BEFORE_SHA: ${{ github.event_name == 'push' && github.event.before || '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -139,15 +137,15 @@ jobs:
           }
 
           PROJECT_VERSION=$(read_version < sfdx-project.json)
-          AFTER_VERSION=$(git show "${AFTER_SHA}:sfdx-project.json" | read_version)
-          BEFORE_VERSION=$(git show "${BEFORE_SHA}:sfdx-project.json" 2>/dev/null | read_version || true)
+          # Empty unless this is a push whose before commit exists (not the all-zero SHA of a new branch):
+          BEFORE_VERSION=$( [[ -n "$BEFORE_SHA" ]] && git show "${BEFORE_SHA}:sfdx-project.json" 2>/dev/null | read_version || true)
 
           if [[ -n "$INPUT_VERSION" ]]; then
             VERSION="$INPUT_VERSION"
             echo "Using specified version: $VERSION"
-          elif [[ "$IS_PUSH" == "true" && -n "$BEFORE_VERSION" && "$AFTER_VERSION" != "$BEFORE_VERSION" ]]; then
+          elif [[ -n "$BEFORE_VERSION" && "$PROJECT_VERSION" != "$BEFORE_VERSION" ]]; then
             VERSION="$PROJECT_VERSION"
-            echo "Push changed the version ($BEFORE_VERSION -> $AFTER_VERSION); using sfdx-project.json: $VERSION"
+            echo "Push changed the version ($BEFORE_VERSION -> $PROJECT_VERSION); using sfdx-project.json: $VERSION"
           else
             VERSION=$(bump_patch "$PROJECT_VERSION")
             echo "Bumped sfdx-project.json version $PROJECT_VERSION -> $VERSION"
