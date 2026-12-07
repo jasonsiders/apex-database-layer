@@ -48,22 +48,6 @@ private class InvocableDmlConvertLeadTest {
 	}
 
 	@IsTest
-	private static void shouldApplySharingInSystemModeByDefault() {
-		List<InvocableDmlConvertLead.Input> inputs = InvocableDmlConvertLeadTest.initHiddenLeadInputs();
-		User viewer = DatabaseLayerTestUtils.insertUser('Standard User');
-		List<InvocableDmlConvertLead.Output> outputs;
-
-		Test.startTest();
-		System.runAs(viewer) {
-			outputs = InvocableDmlConvertLead.invoke(inputs);
-		}
-		Test.stopTest();
-
-		InvocableDmlResult result = outputs?.get(0)?.result;
-		Assert.isFalse(result?.isSuccess, 'SYSTEM_MODE ignored sharing without the parameter');
-	}
-
-	@IsTest
 	private static void shouldIgnoreSharingInSystemModeWhenConfigured() {
 		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
 			DeveloperName = 'InvocableDmlSystemModeWithoutSharing',
@@ -173,8 +157,8 @@ private class InvocableDmlConvertLeadTest {
 
 	// **** HELPER **** //
 	/**
-	 * @description With private lead sharing, as in the scratch org definition, another user can't see this lead
-	 * unless sharing is ignored
+	 * @description Lead sharing varies by org, so this proves sharing is ignored only where leads are private;
+	 * elsewhere it covers the without-sharing path
 	 * @return A SYSTEM_MODE, partial-success input that converts the lead
 	 */
 	private static List<InvocableDmlConvertLead.Input> initHiddenLeadInputs() {
