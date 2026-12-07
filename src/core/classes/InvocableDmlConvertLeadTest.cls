@@ -48,6 +48,28 @@ private class InvocableDmlConvertLeadTest {
 	}
 
 	@IsTest
+	private static void shouldIgnoreSharingInSystemModeWhenConfigured() {
+		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
+			DeveloperName = 'InvocableDmlSystemModeWithoutSharing',
+			Value__c = 'true'
+		);
+		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
+		DatabaseLayer.Utils.Plugins.init();
+		List<InvocableDmlConvertLead.Input> inputs = InvocableDmlConvertLeadTest.initHiddenLeadInputs();
+		User viewer = DatabaseLayerTestUtils.insertUser('Standard User');
+		List<InvocableDmlConvertLead.Output> outputs;
+
+		Test.startTest();
+		System.runAs(viewer) {
+			outputs = InvocableDmlConvertLead.invoke(inputs);
+		}
+		Test.stopTest();
+
+		InvocableDmlResult result = outputs?.get(0)?.result;
+		Assert.isTrue(result?.isSuccess, 'SYSTEM_MODE applied sharing: ' + result?.errors);
+	}
+
+	@IsTest
 	private static void shouldApplyAllOptions() {
 		DatabaseLayer.useMockDml();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
@@ -134,6 +156,20 @@ private class InvocableDmlConvertLeadTest {
 	}
 
 	// **** HELPER **** //
+	/**
+	 * @description Lead sharing varies by org, so this proves sharing is ignored only where leads are private;
+	 * elsewhere it covers the without-sharing path
+	 * @return A SYSTEM_MODE, partial-success input that converts the lead
+	 */
+	private static List<InvocableDmlConvertLead.Input> initHiddenLeadInputs() {
+		Lead hidden = new Lead(Company = 'Hidden', LastName = 'Test');
+		insert hidden;
+		InvocableDmlConvertLead.Input input = InvocableDmlConvertLeadTest.initInput(hidden?.Id);
+		input.accessLevel = 'SYSTEM_MODE';
+		input.allOrNone = false;
+		return new List<InvocableDmlConvertLead.Input>{ input };
+	}
+
 	private static InvocableDmlConvertLead.Input initInput(Id leadId) {
 		InvocableDmlConvertLead.Input input = new InvocableDmlConvertLead.Input();
 		input.convertedStatus = CONVERTED_STATUS;
