@@ -21,6 +21,8 @@ private class InvocableDmlConvertLeadTest {
 	private static void shouldConvertLeadsAndReportErrors() {
 		Lead validLead = DatabaseLayerTestUtils.initLead();
 		Lead invalidLead = DatabaseLayerTestUtils.initLead();
+		// A distinct email, so a subscriber org's unique or duplicate checks on Email don't reject the second lead:
+		invalidLead.Email = 'invalid@tharsis.inc.invalid';
 		List<Lead> leads = new List<Lead>{ validLead, invalidLead };
 		insert as system leads;
 		InvocableDmlConvertLead.Input valid = InvocableDmlConvertLeadTest.initInput(leads?.get(0)?.Id);
