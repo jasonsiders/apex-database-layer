@@ -20,11 +20,13 @@ private class InvocableDmlConvertLeadTest {
 	@IsTest
 	private static void shouldConvertLeadsAndReportErrors() {
 		List<Lead> leads = new List<Lead>{
-			new Lead(Company = 'Valid', LastName = 'Test'),
-			new Lead(Company = 'Invalid', LastName = 'Test')
+			InvocableDmlConvertLeadTest.initLead('Valid'),
+			InvocableDmlConvertLeadTest.initLead('Invalid')
 		};
-		insert leads;
+		insert as system leads;
 		InvocableDmlConvertLead.Input valid = InvocableDmlConvertLeadTest.initInput(leads?.get(0)?.Id);
+		// Converting in user mode would depend on the running user's FLS on Account, Contact, and Opportunity:
+		valid.accessLevel = 'SYSTEM_MODE';
 		valid.allOrNone = false;
 		InvocableDmlConvertLead.Input invalid = InvocableDmlConvertLeadTest.initInput(leads?.get(1)?.Id);
 		invalid.convertedStatus = 'Not a real status';
@@ -162,12 +164,21 @@ private class InvocableDmlConvertLeadTest {
 	 * @return A SYSTEM_MODE, partial-success input that converts the lead
 	 */
 	private static List<InvocableDmlConvertLead.Input> initHiddenLeadInputs() {
-		Lead hidden = new Lead(Company = 'Hidden', LastName = 'Test');
-		insert hidden;
+		Lead hidden = InvocableDmlConvertLeadTest.initLead('Hidden');
+		insert as system hidden;
 		InvocableDmlConvertLead.Input input = InvocableDmlConvertLeadTest.initInput(hidden?.Id);
 		input.accessLevel = 'SYSTEM_MODE';
 		input.allOrNone = false;
 		return new List<InvocableDmlConvertLead.Input>{ input };
+	}
+
+	/**
+	 * @description Some subscriber orgs require an email on every lead, ex: with a validation rule
+	 * @param company The lead's company
+	 * @return An unsaved lead
+	 */
+	private static Lead initLead(String company) {
+		return new Lead(Company = company, Email = 'test@example.com.invalid', LastName = 'Test');
 	}
 
 	private static InvocableDmlConvertLead.Input initInput(Id leadId) {

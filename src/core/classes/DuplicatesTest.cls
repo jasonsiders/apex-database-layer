@@ -42,7 +42,8 @@ private class DuplicatesTest {
 		options.DuplicateRuleHeader.allowSave = true;
 		// DmlOptions default to partial success; fail setup loudly if the subscriber org rejects the fixture:
 		options.OptAllOrNone = true;
-		Database.insert(new List<Account>{ account, duplicate }, options);
+		// From API 67.0 DML defaults to user mode, so system mode keeps the running user's FLS out of it:
+		Database.insert(new List<Account>{ account, duplicate }, options, System.AccessLevel.SYSTEM_MODE);
 	}
 
 	@IsTest
