@@ -19,7 +19,9 @@ private class InvocableDmlConvertLeadTest {
 	// **** TESTS **** //
 	@IsTest
 	private static void shouldConvertLeadsAndReportErrors() {
-		List<Lead> leads = new List<Lead>{ DatabaseLayerTestUtils.initLead(), DatabaseLayerTestUtils.initLead() };
+		Lead validLead = DatabaseLayerTestUtils.initLead();
+		Lead invalidLead = DatabaseLayerTestUtils.initLead();
+		List<Lead> leads = new List<Lead>{ validLead, invalidLead };
 		insert as system leads;
 		InvocableDmlConvertLead.Input valid = InvocableDmlConvertLeadTest.initInput(leads?.get(0)?.Id);
 		// Converting in user mode would depend on the running user's FLS on Account, Contact, and Opportunity:
