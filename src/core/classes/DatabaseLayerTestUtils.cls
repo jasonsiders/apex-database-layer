@@ -30,6 +30,19 @@ global class DatabaseLayerTestUtils {
 	}
 
 	/**
+	 * @description Builds a lead with an Email, for subscriber orgs whose validation rules require one
+	 * @return An unsaved lead
+	 */
+	public static Lead initLead() {
+		return new Lead(
+			Company = 'Tharsis Inc.',
+			Email = 'jdoe@tharsis.inc.invalid',
+			FirstName = 'John',
+			LastName = 'Doe'
+		);
+	}
+
+	/**
 	 * @description Inserts a user with a profile, for `System.runAs` tests of what the profile can access
 	 * @param profileName The profile's name, ex: 'Standard User'
 	 * @return The user

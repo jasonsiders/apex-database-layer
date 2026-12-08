@@ -807,7 +807,7 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldDoConvert() {
-		Lead lead = DmlTest.initLead();
+		Lead lead = DatabaseLayerTestUtils.initLead();
 		insert lead;
 		Database.LeadConvert leadToConvert = DmlTest.initLeadConvert(lead);
 
@@ -820,7 +820,7 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldDoConvertWithAllOrNone() {
-		Lead lead = DmlTest.initLead();
+		Lead lead = DatabaseLayerTestUtils.initLead();
 		insert lead;
 		Database.LeadConvert leadToConvert = DmlTest.initLeadConvert(lead);
 
@@ -833,7 +833,7 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldDoConvertWithDmlOptions() {
-		Lead lead = DmlTest.initLead();
+		Lead lead = DatabaseLayerTestUtils.initLead();
 		insert lead;
 		Database.LeadConvert leadToConvert = DmlTest.initLeadConvert(lead);
 		Database.DmlOptions options = new Database.DmlOptions();
@@ -848,7 +848,7 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldDoConvertWithAccessLevel() {
-		Lead lead = DmlTest.initLead();
+		Lead lead = DatabaseLayerTestUtils.initLead();
 		insert lead;
 		Database.LeadConvert leadToConvert = DmlTest.initLeadConvert(lead);
 
@@ -861,7 +861,7 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldDoConvertWithDmlOptionsAndAccessLevel() {
-		Lead lead = DmlTest.initLead();
+		Lead lead = DatabaseLayerTestUtils.initLead();
 		insert lead;
 		Database.LeadConvert leadToConvert = DmlTest.initLeadConvert(lead);
 		Database.DmlOptions options = new Database.DmlOptions();
@@ -880,7 +880,7 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldDoConvertWithAllOrNoneAndAccessLevel() {
-		Lead lead = DmlTest.initLead();
+		Lead lead = DatabaseLayerTestUtils.initLead();
 		insert lead;
 		Database.LeadConvert leadToConvert = DmlTest.initLeadConvert(lead);
 
@@ -1038,7 +1038,7 @@ private class DmlTest {
 		// The Dml.Request may be used in plugins for a variety of purposes, including logging
 		// For this reason, we should make sure the request is JSON-serializable,
 		// despite containing several fields that are not typically allowed in JSON
-		Lead lead = DmlTest.initLead();
+		Lead lead = DatabaseLayerTestUtils.initLead();
 		List<Lead> leads = new List<Lead>{ lead };
 		Dml.Request request = DatabaseLayer.Dml.initRequest(Dml.Operation.DO_INSERT, leads);
 
@@ -1087,15 +1087,6 @@ private class DmlTest {
 	private static List<Account> initAccountList() {
 		Account account = DmlTest.initAccount();
 		return new List<Account>{ account };
-	}
-
-	private static Lead initLead() {
-		return new Lead(
-			Company = 'Tharsis Inc.',
-			Email = 'jdoe@tharsis.inc.invalid',
-			FirstName = 'John',
-			LastName = 'Doe'
-		);
 	}
 
 	private static Database.LeadConvert initLeadConvert(Lead lead) {
