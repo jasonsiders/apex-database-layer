@@ -19,12 +19,15 @@ private class InvocableDmlConvertLeadTest {
 	// **** TESTS **** //
 	@IsTest
 	private static void shouldConvertLeadsAndReportErrors() {
-		List<Lead> leads = new List<Lead>{
-			new Lead(Company = 'Valid', LastName = 'Test'),
-			new Lead(Company = 'Invalid', LastName = 'Test')
-		};
-		insert leads;
+		Lead validLead = DatabaseLayerTestUtils.initLead();
+		Lead invalidLead = DatabaseLayerTestUtils.initLead();
+		// A distinct email, so a subscriber org's unique or duplicate checks on Email don't reject the second lead:
+		invalidLead.Email = 'invalid@tharsis.inc.invalid';
+		List<Lead> leads = new List<Lead>{ validLead, invalidLead };
+		insert as system leads;
 		InvocableDmlConvertLead.Input valid = InvocableDmlConvertLeadTest.initInput(leads?.get(0)?.Id);
+		// Converting in user mode would depend on the running user's FLS on Account, Contact, and Opportunity:
+		valid.accessLevel = 'SYSTEM_MODE';
 		valid.allOrNone = false;
 		InvocableDmlConvertLead.Input invalid = InvocableDmlConvertLeadTest.initInput(leads?.get(1)?.Id);
 		invalid.convertedStatus = 'Not a real status';
@@ -162,8 +165,8 @@ private class InvocableDmlConvertLeadTest {
 	 * @return A SYSTEM_MODE, partial-success input that converts the lead
 	 */
 	private static List<InvocableDmlConvertLead.Input> initHiddenLeadInputs() {
-		Lead hidden = new Lead(Company = 'Hidden', LastName = 'Test');
-		insert hidden;
+		Lead hidden = DatabaseLayerTestUtils.initLead();
+		insert as system hidden;
 		InvocableDmlConvertLead.Input input = InvocableDmlConvertLeadTest.initInput(hidden?.Id);
 		input.accessLevel = 'SYSTEM_MODE';
 		input.allOrNone = false;

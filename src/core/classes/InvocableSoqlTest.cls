@@ -57,14 +57,17 @@ private with sharing class InvocableSoqlTest {
 		// A real query, since only the database shows a null bind matches records with no value, like Get Records
 		DatabaseLayer.useRealSoql();
 		Account account = new Account(Name = 'Acme');
-		insert account;
+		// From API 67.0 DML and SOQL default to user mode, so system mode keeps the running user's FLS out of it:
+		insert as system account;
 		Contact orphan = new Contact(LastName = 'Orphan');
-		insert new List<Contact>{ orphan, new Contact(LastName = 'Employee', AccountId = account.Id) };
+		insert as system new List<Contact>{ orphan, new Contact(LastName = 'Employee', AccountId = account.Id) };
 		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Contact');
 		query?.addCondition('AccountId', 'EQUALS', null);
+		InvocableSoql.Input input = query?.toInput();
+		input.accessLevel = 'SYSTEM_MODE';
 
 		Test.startTest();
-		InvocableSoql.Output output = query?.invoke();
+		InvocableSoql.Output output = InvocableSoqlTest.invoke(input);
 		Test.stopTest();
 
 		Assert.areEqual(1, output?.records?.size(), 'Wrong # of records');
@@ -90,9 +93,9 @@ private with sharing class InvocableSoqlTest {
 		// One real query, since only the database rejects a bind of the wrong type, ex: a Decimal for an Integer field
 		DatabaseLayer.useRealSoql();
 		Account account = new Account(Name = 'Acme', NumberOfEmployees = 50);
-		insert account;
+		insert as system account;
 		Date birthdate = Date.newInstance(2000, 1, 15);
-		insert new List<Contact>{
+		insert as system new List<Contact>{
 			new Contact(AccountId = account.Id, Birthdate = birthdate, LastName = 'Match'),
 			new Contact(AccountId = account.Id, Birthdate = birthdate, LastName = 'Other')
 		};
@@ -109,6 +112,7 @@ private with sharing class InvocableSoqlTest {
 		input.boolean1 = false;
 		input.number1 = 50.0;
 		input.dateTime1 = DateTime.newInstanceGmt(2000, 1, 1, 12, 30, 0);
+		input.accessLevel = 'SYSTEM_MODE';
 		// Differing only in its number, this interview merges with the first, so the query binds a list of them:
 		String inputJson = JSON.serialize(input);
 		InvocableSoql.Input other = (InvocableSoql.Input) JSON.deserialize(inputJson, InvocableSoql.Input.class);
@@ -1921,7 +1925,7 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldBindMergedRangesAsTheirFieldsType() {
 		// Real queries, since only the database rejects a bind of the wrong type, ex: a Decimal for an Integer field
 		DatabaseLayer.useRealSoql();
-		insert new List<Account>{
+		insert as system new List<Account>{
 			new Account(Name = 'Range', NumberOfEmployees = 10),
 			new Account(Name = 'Range', NumberOfEmployees = 20)
 		};
@@ -1934,8 +1938,10 @@ private with sharing class InvocableSoqlTest {
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{ query?.toInput(), query?.toInput() };
 		inputs[0].number1 = 15;
 		inputs[0].dateTime1 = DateTime.now().addDays(15);
+		inputs[0].accessLevel = 'SYSTEM_MODE';
 		inputs[1].number1 = 5;
 		inputs[1].dateTime1 = DateTime.now().addDays(5);
+		inputs[1].accessLevel = 'SYSTEM_MODE';
 
 		Test.startTest();
 		List<InvocableSoql.Output> outputs = InvocableSoql.invoke(inputs);
