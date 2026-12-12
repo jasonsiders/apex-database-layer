@@ -9,6 +9,8 @@
 public class SoqlParser {
 	/** @description Shared OperatorLexer instance for resolving SOQL operator tokens */
 	private static final SoqlParser.OperatorLexer OPERATORS = new SoqlParser.OperatorLexer();
+	/** @description Shared QuoteDetector instance for finding string-literal boundaries */
+	private static final SoqlParser.QuoteDetector QUOTES = new SoqlParser.QuoteDetector();
 	/** @description Shared ValueParser instance for converting raw SOQL value tokens to Apex types */
 	private static final SoqlParser.ValueParser VALUE_PARSER = new SoqlParser.ValueParser();
 	/** @description SOQL keyword string for the ALL ROWS clause */
@@ -609,11 +611,11 @@ public class SoqlParser {
 		Integer lastPos = 0;
 		for (Integer i = 0; i <= str.length() - delimiter.length(); i++) {
 			String character = str.substring(i, i + 1);
-			if (SoqlParser.isUnescapedQuote(str, i)) {
+			if (QUOTES?.isUnescapedQuote(str, i)) {
 				inString = (inString == false);
 			} else if (inString == false) {
 				parenDepth += character == '(' ? 1 : character == ')' ? -1 : 0;
-				if (parenDepth == 0 && isDelimiterAt(str, i, delimiter)) {
+				if (parenDepth == 0 && this.isDelimiterAt(str, i, delimiter)) {
 					parts.add(str.substring(lastPos, i));
 					lastPos = i + delimiter.length();
 					i = lastPos - 1;
@@ -630,7 +632,7 @@ public class SoqlParser {
 	 * @param delimiter The delimiter to match (case-insensitive)
 	 * @return True if the delimiter matches at this position
 	 */
-	private static Boolean isDelimiterAt(String str, Integer i, String delimiter) {
+	private Boolean isDelimiterAt(String str, Integer i, String delimiter) {
 		return str?.substring(i, i + delimiter?.length())?.toUpperCase() == delimiter;
 	}
 
@@ -647,33 +649,6 @@ public class SoqlParser {
 		} else if (parts?.isEmpty() == true) {
 			parts.add(str);
 		}
-	}
-
-	/**
-	 * @description Returns true if the character at position {@code i} in {@code str} is an
-	 * unescaped single quote
-	 * @param str The string to inspect
-	 * @param i The character index to test
-	 * @return True if the character is {@code '} and follows an even number of backslashes, which escape each other
-	 */
-	private static Boolean isUnescapedQuote(String str, Integer i) {
-		Boolean isQuote = str.substring(i, i + 1) == '\'';
-		return isQuote && SoqlParser.hasEvenBackslashesBefore(str, i);
-	}
-
-	/**
-	 * @description Returns true if an even number of consecutive backslashes, including none, precede position
-	 * {@code i} in {@code str}
-	 * @param str The string to inspect
-	 * @param i The character index to count back from
-	 * @return True if the backslashes before {@code i} all escape each other
-	 */
-	private static Boolean hasEvenBackslashesBefore(String str, Integer i) {
-		Integer start = i;
-		while (start > 0 && str.substring(start - 1, start) == '\\') {
-			start--;
-		}
-		return Math.mod(i - start, 2) == 0;
 	}
 
 	// **** INNER **** //
@@ -722,7 +697,7 @@ public class SoqlParser {
 			Boolean inString = false;
 			for (Integer i = 0; i <= str.length() - operator.length(); i++) {
 				String character = str.substring(i, i + 1);
-				if (SoqlParser.isUnescapedQuote(str, i)) {
+				if (QUOTES?.isUnescapedQuote(str, i)) {
 					inString = (inString == false);
 				} else if (inString == false) {
 					parenDepth += character == '(' ? 1 : character == ')' ? -1 : 0;
@@ -785,6 +760,38 @@ public class SoqlParser {
 	}
 
 	/**
+	 * @description Finds the single quotes that open or close SOQL string literals, skipping escaped ones.
+	 */
+	private class QuoteDetector {
+		/**
+		 * @description Returns true if the character at position {@code i} in {@code str} is an
+		 * unescaped single quote
+		 * @param str The string to inspect
+		 * @param i The character index to test
+		 * @return True if the character is {@code '} and follows an even number of backslashes, which escape each other
+		 */
+		private Boolean isUnescapedQuote(String str, Integer i) {
+			Boolean isQuote = str.substring(i, i + 1) == '\'';
+			return isQuote && this.hasEvenBackslashesBefore(str, i);
+		}
+
+		/**
+		 * @description Returns true if an even number of consecutive backslashes, including none, precede position
+		 * {@code i} in {@code str}
+		 * @param str The string to inspect
+		 * @param i The character index to count back from
+		 * @return True if the backslashes before {@code i} all escape each other
+		 */
+		private Boolean hasEvenBackslashesBefore(String str, Integer i) {
+			Integer start = i;
+			while (start > 0 && str.substring(start - 1, start) == '\\') {
+				start--;
+			}
+			return Math.mod(i - start, 2) == 0;
+		}
+	}
+
+	/**
 	 * @description Stateful scanner that walks a SOQL query string character-by-character
 	 * and records the starting position of each top-level keyword.
 	 */
@@ -832,7 +839,7 @@ public class SoqlParser {
 		 */
 		private void processChar(Integer i) {
 			String character = this.rawQuery.substring(i, i + 1);
-			if (SoqlParser.isUnescapedQuote(this.rawQuery, i)) {
+			if (QUOTES?.isUnescapedQuote(this.rawQuery, i)) {
 				this.inString = (this.inString == false);
 			} else if (character == '(' && this.inString == false) {
 				this.parenDepth++;
@@ -1006,7 +1013,7 @@ public class SoqlParser {
 			Integer lastPos = 0;
 			for (Integer i = 0; i < str.length(); i++) {
 				String character = str.substring(i, i + 1);
-				if (SoqlParser.isUnescapedQuote(str, i)) {
+				if (QUOTES?.isUnescapedQuote(str, i)) {
 					inString = (inString == false);
 				} else if (!inString && character == ',') {
 					parts.add(str.substring(lastPos, i));
