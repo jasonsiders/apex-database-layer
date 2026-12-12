@@ -989,17 +989,28 @@ public class SoqlParser {
 		 */
 		private Object parseList(String trimmed) {
 			String body = this.unwrap(trimmed);
-			if (body.toUpperCase().contains('SELECT')) {
+			Boolean isSubquery = body.toUpperCase().contains('SELECT');
+			if (isSubquery) {
 				return trimmed;
+			} else {
+				return this.parseListItems(body);
 			}
-			List<String> result = new List<String>();
+		}
+
+		/**
+		 * @description Parses each item of a list body, unquoting and unescaping its string literals
+		 * @param body The list body, without its parentheses
+		 * @return The parsed items, in order
+		 */
+		private List<String> parseListItems(String body) {
+			List<String> items = new List<String>{};
 			for (String item : this.splitList(body)) {
-				String val = item.trim();
-				Boolean isLiteral = val.startsWith('\'') && val.endsWith('\'');
-				String value = isLiteral ? this.parseStringLiteral(val) : val;
-				result?.add(value);
+				String trimmedItem = item.trim();
+				Boolean isLiteral = trimmedItem.startsWith('\'') && trimmedItem.endsWith('\'');
+				String value = isLiteral ? this.parseStringLiteral(trimmedItem) : trimmedItem;
+				items?.add(value);
 			}
-			return result;
+			return items;
 		}
 
 		/**
@@ -1008,19 +1019,21 @@ public class SoqlParser {
 		 * @return A list of raw item strings
 		 */
 		private List<String> splitList(String str) {
-			List<String> parts = new List<String>();
+			List<String> parts = new List<String>{};
 			Boolean inString = false;
 			Integer lastPos = 0;
 			for (Integer i = 0; i < str.length(); i++) {
 				String character = str.substring(i, i + 1);
 				if (QUOTES?.isUnescapedQuote(str, i)) {
 					inString = (inString == false);
-				} else if (!inString && character == ',') {
-					parts.add(str.substring(lastPos, i));
+				} else if (inString == false && character == ',') {
+					String part = str.substring(lastPos, i);
+					parts?.add(part);
 					lastPos = i + 1;
 				}
 			}
-			parts.add(str.substring(lastPos));
+			String lastPart = str.substring(lastPos);
+			parts?.add(lastPart);
 			return parts;
 		}
 
