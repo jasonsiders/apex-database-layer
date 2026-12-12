@@ -11,11 +11,6 @@ public class SoqlParser {
 	private static final SoqlParser.OperatorLexer OPERATORS = new SoqlParser.OperatorLexer();
 	/** @description Shared ValueParser instance for converting raw SOQL value tokens to Apex types */
 	private static final SoqlParser.ValueParser VALUE_PARSER = new SoqlParser.ValueParser();
-	/** @description Maps each SOQL escape's lowercase letter or symbol to the character it means, ex: `n` in `\n` */
-	// prettier-ignore
-	private static final Map<String, String> ESCAPED_CHARACTERS = new Map<String, String>{
-		'b' => '\b', 'f' => '\f', 'n' => '\n', 'r' => '\r', 't' => '\t', '"' => '"', '\'' => '\'', '\\' => '\\'
-	};
 	/** @description SOQL keyword string for the ALL ROWS clause */
 	// prettier-ignore
 	private static final String ALL_ROWS_KEYWORD { get { return 'ALL ROWS'; } }
@@ -1076,19 +1071,30 @@ public class SoqlParser {
 		 * @return The unescaped text
 		 */
 		private String unescape(String body) {
-			List<String> characters = new List<String>{};
-			Boolean isEscaping = false;
-			for (String character : body.split('')) {
-				if (isEscaping) {
-					String key = character.toLowerCase();
-					String resolved = ESCAPED_CHARACTERS?.get(key) ?? '\\' + character;
-					characters?.add(resolved);
-				} else if (character != '\\') {
-					characters?.add(character);
-				}
-				isEscaping = isEscaping == false && character == '\\';
+			// Splitting on each escaped backslash, `\\`, leaves every other backslash starting an escape
+			List<String> segments = body.split('\\\\\\\\', -1);
+			List<String> resolved = new List<String>{};
+			for (String segment : segments) {
+				String unescaped = this.resolveEscapes(segment);
+				resolved?.add(unescaped);
 			}
-			return String.join(characters, '');
+			return String.join(resolved, '\\');
+		}
+
+		/**
+		 * @description Resolves the SOQL escapes in text that holds no escaped backslash, ex: `\n` to a line break
+		 * @param segment The text to resolve
+		 * @return The text with its escapes resolved
+		 */
+		private String resolveEscapes(String segment) {
+			return segment
+				?.replace('\\\'', '\'')
+				?.replace('\\"', '"')
+				?.replaceAll('(?i)\\\\b', '\b')
+				?.replaceAll('(?i)\\\\f', '\f')
+				?.replaceAll('(?i)\\\\n', '\n')
+				?.replaceAll('(?i)\\\\r', '\r')
+				?.replaceAll('(?i)\\\\t', '\t');
 		}
 	}
 
