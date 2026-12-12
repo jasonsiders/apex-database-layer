@@ -487,6 +487,71 @@ private class SoqlParserTest {
 	}
 
 	@IsTest
+	private static void shouldRoundTripEscapedBackslash() {
+		DatabaseLayer.useMocks();
+		String queryStr = 'SELECT Id FROM Account WHERE Name = \'a\\\\b\'';
+		Soql soql = DatabaseLayer.newSoql(queryStr);
+
+		Test.startTest();
+		String result = soql?.toString();
+		Test.stopTest();
+
+		Assert.areEqual(queryStr, result, 'Escaped backslash should stay escaped once');
+	}
+
+	@IsTest
+	private static void shouldRoundTripEscapedControlCharacters() {
+		DatabaseLayer.useMocks();
+		String queryStr = 'SELECT Id FROM Account WHERE Name = \'x\\ny\\tz\'';
+		Soql soql = DatabaseLayer.newSoql(queryStr);
+
+		Test.startTest();
+		String result = soql?.toString();
+		Test.stopTest();
+
+		Assert.areEqual(queryStr, result, 'Escaped control characters should stay escaped once');
+	}
+
+	@IsTest
+	private static void shouldRoundTripEscapesInInList() {
+		DatabaseLayer.useMocks();
+		String queryStr = 'SELECT Id FROM Account WHERE Name IN (\'O\\\'Brien\', \'a\\\\\')';
+		Soql soql = DatabaseLayer.newSoql(queryStr);
+
+		Test.startTest();
+		String result = soql?.toString();
+		Test.stopTest();
+
+		Assert.areEqual(queryStr, result, 'Escapes in list items should stay escaped once');
+	}
+
+	@IsTest
+	private static void shouldRoundTripLikeEndingInEscapedBackslash() {
+		DatabaseLayer.useMocks();
+		String queryStr = 'SELECT Id FROM Account WHERE Name LIKE \'%path\\\\\' LIMIT 1';
+		Soql soql = DatabaseLayer.newSoql(queryStr);
+
+		Test.startTest();
+		String result = soql?.toString();
+		Test.stopTest();
+
+		Assert.areEqual(queryStr, result, 'The quote after an escaped backslash should close the string');
+	}
+
+	@IsTest
+	private static void shouldRoundTripEscapedBackslashBeforeAnd() {
+		DatabaseLayer.useMocks();
+		String queryStr = 'SELECT Id FROM Account WHERE Name = \'a\\\\\' AND Industry = \'Tech\'';
+		Soql soql = DatabaseLayer.newSoql(queryStr);
+
+		Test.startTest();
+		String result = soql?.toString();
+		Test.stopTest();
+
+		Assert.areEqual(queryStr, result, 'The AND after an escaped backslash should split the conditions');
+	}
+
+	@IsTest
 	private static void shouldRoundTripRawLikeThatLooksLikeDateTime() {
 		DatabaseLayer.useMocks();
 		String queryStr = 'SELECT Id FROM Account WHERE Name LIKE \'2025-01-01 Ticket_%\'';
@@ -663,6 +728,18 @@ private class SoqlParserTest {
 		Test.stopTest();
 
 		Assert.areEqual('O\'Brien', (String) result, 'Expected escaped quote to be unescaped');
+	}
+
+	@IsTest
+	private static void shouldUnescapeSoqlEscapesInStringLiteral() {
+		DatabaseLayer.useMocks();
+		SoqlParser parser = new SoqlParser();
+
+		Test.startTest();
+		Object result = parser.parseValue('\'\\\\\\"\\b\\f\\N\\r\\T\\q\'');
+		Test.stopTest();
+
+		Assert.areEqual('\\"\b\f\n\r\t\\q', (String) result, 'Expected known escapes resolved, unknown kept');
 	}
 
 	@IsTest

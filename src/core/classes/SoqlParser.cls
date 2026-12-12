@@ -329,7 +329,7 @@ public class SoqlParser {
 	 */
 	private Soql.Condition parseLikeCondition(String fieldName, String op, String rawValue) {
 		Boolean negated = op == 'NOT LIKE';
-		Object parsed = this.parseValue(rawValue);
+		Object parsed = VALUE_PARSER?.parsePattern(rawValue);
 		if (parsed instanceof String) {
 			String value = (String) parsed;
 			String body = value?.removeStart('%')?.removeEnd('%');
@@ -654,10 +654,26 @@ public class SoqlParser {
 	 * unescaped single quote
 	 * @param str The string to inspect
 	 * @param i The character index to test
-	 * @return True if the character is {@code '} and not preceded by a backslash
+	 * @return True if the character is {@code '} and follows an even number of backslashes, which escape each other
 	 */
 	private static Boolean isUnescapedQuote(String str, Integer i) {
-		return str.substring(i, i + 1) == '\'' && (i == 0 || str.substring(i - 1, i) != '\\');
+		Boolean isQuote = str.substring(i, i + 1) == '\'';
+		return isQuote && SoqlParser.hasEvenBackslashesBefore(str, i);
+	}
+
+	/**
+	 * @description Returns true if an even number of consecutive backslashes, including none, precede position
+	 * {@code i} in {@code str}
+	 * @param str The string to inspect
+	 * @param i The character index to count back from
+	 * @return True if the backslashes before {@code i} all escape each other
+	 */
+	private static Boolean hasEvenBackslashesBefore(String str, Integer i) {
+		Integer start = i;
+		while (start > 0 && str.substring(start - 1, start) == '\\') {
+			start--;
+		}
+		return Math.mod(i - start, 2) == 0;
 	}
 
 	// **** INNER **** //
@@ -816,7 +832,7 @@ public class SoqlParser {
 		 */
 		private void processChar(Integer i) {
 			String character = this.rawQuery.substring(i, i + 1);
-			if (character == '\'' && this.isNotEscaped(i)) {
+			if (SoqlParser.isUnescapedQuote(this.rawQuery, i)) {
 				this.inString = (this.inString == false);
 			} else if (character == '(' && this.inString == false) {
 				this.parenDepth++;
@@ -825,15 +841,6 @@ public class SoqlParser {
 			} else if (this.parenDepth == 0 && this.inString == false) {
 				this.tryRecordAllKeywords(i);
 			}
-		}
-
-		/**
-		 * @description Returns true if the character at {@code i} is not preceded by a backslash.
-		 * @param i The character index to test
-		 * @return True if the character is unescaped
-		 */
-		private Boolean isNotEscaped(Integer i) {
-			return i == 0 || this.rawQuery.substring(i - 1, i) != '\\';
 		}
 
 		/**
@@ -974,15 +981,16 @@ public class SoqlParser {
 		 * @return A {@link List<String>} of values, or the original token for subqueries
 		 */
 		private Object parseList(String trimmed) {
-			String body = trimmed.substring(1, trimmed.length() - 1);
+			String body = this.unwrap(trimmed);
 			if (body.toUpperCase().contains('SELECT')) {
 				return trimmed;
 			}
 			List<String> result = new List<String>();
 			for (String item : this.splitList(body)) {
 				String val = item.trim();
-				String unquoted = val.substring(1, val.length() - 1);
-				result.add((val.startsWith('\'') && val.endsWith('\'')) ? unquoted : val);
+				Boolean isLiteral = val.startsWith('\'') && val.endsWith('\'');
+				String value = isLiteral ? (String) this.parseStringLiteral(val) : val;
+				result?.add(value);
 			}
 			return result;
 		}
@@ -1027,12 +1035,66 @@ public class SoqlParser {
 		}
 
 		/**
+		 * @description Converts a raw LIKE value token; a string literal keeps its escapes, ex: `\%`, since
+		 * {@link SoqlParser.RawLikeOperator} renders it as written
+		 * @param token The raw token string from the query
+		 * @return The pattern with escaped single quotes resolved, or the parsed value if it isn't a string literal
+		 */
+		private Object parsePattern(String token) {
+			String trimmed = token?.trim();
+			Boolean isLiteral = trimmed?.startsWith('\'') == true;
+			return isLiteral ? this.unwrap(trimmed).replace('\\\'', '\'') : this.parse(token);
+		}
+
+		/**
 		 * @description Unquotes and unescapes a single-quoted SOQL string literal
 		 * @param trimmed The quoted string literal, including surrounding single quotes
-		 * @return The unquoted string value with escaped single quotes resolved
+		 * @return The unquoted string value with its SOQL escapes resolved
 		 */
 		private Object parseStringLiteral(String trimmed) {
-			return trimmed.substring(1, trimmed.length() - 1).replace('\\\'', '\'');
+			String body = this.unwrap(trimmed);
+			return this.unescape(body);
+		}
+
+		/**
+		 * @description Removes a token's enclosing characters, ex: a string literal's quotes or a list's parentheses
+		 * @param trimmed The enclosed token
+		 * @return The text between the enclosing characters
+		 */
+		private String unwrap(String trimmed) {
+			return trimmed.substring(1, trimmed.length() - 1);
+		}
+
+		/**
+		 * @description Resolves each SOQL escape in {@code body}, ex: `\\` to `\`; an unknown escape stays as written
+		 * @param body The text of a string literal
+		 * @return The unescaped text
+		 */
+		private String unescape(String body) {
+			// Splitting on each escaped backslash, `\\`, leaves every other backslash starting an escape
+			List<String> segments = body.split('\\\\\\\\', -1);
+			List<String> resolved = new List<String>{};
+			for (String segment : segments) {
+				String unescaped = this.resolveEscapes(segment);
+				resolved?.add(unescaped);
+			}
+			return String.join(resolved, '\\');
+		}
+
+		/**
+		 * @description Resolves the SOQL escapes in text that holds no escaped backslash, ex: `\n` to a line break
+		 * @param segment The text to resolve
+		 * @return The text with its escapes resolved
+		 */
+		private String resolveEscapes(String segment) {
+			return segment
+				?.replace('\\\'', '\'')
+				?.replace('\\"', '"')
+				?.replaceAll('(?i)\\\\b', '\b')
+				?.replaceAll('(?i)\\\\f', '\f')
+				?.replaceAll('(?i)\\\\n', '\n')
+				?.replaceAll('(?i)\\\\r', '\r')
+				?.replaceAll('(?i)\\\\t', '\t');
 		}
 	}
 
