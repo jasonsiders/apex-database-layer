@@ -662,22 +662,23 @@ public class SoqlParser {
 	 * @return True if the character is {@code '} and follows an even number of backslashes, which escape each other
 	 */
 	private static Boolean isUnescapedQuote(String str, Integer i) {
-		Integer backslashes = SoqlParser.countBackslashesBefore(str, i);
-		return str.substring(i, i + 1) == '\'' && Math.mod(backslashes, 2) == 0;
+		Boolean isQuote = str.substring(i, i + 1) == '\'';
+		return isQuote && SoqlParser.hasEvenBackslashesBefore(str, i);
 	}
 
 	/**
-	 * @description Counts the consecutive backslashes immediately before position {@code i} in {@code str}
+	 * @description Returns true if an even number of consecutive backslashes, including none, precede position
+	 * {@code i} in {@code str}
 	 * @param str The string to inspect
 	 * @param i The character index to count back from
-	 * @return The number of backslashes
+	 * @return True if the backslashes before {@code i} all escape each other
 	 */
-	private static Integer countBackslashesBefore(String str, Integer i) {
+	private static Boolean hasEvenBackslashesBefore(String str, Integer i) {
 		Integer start = i;
 		while (start > 0 && str.substring(start - 1, start) == '\\') {
 			start--;
 		}
-		return i - start;
+		return Math.mod(i - start, 2) == 0;
 	}
 
 	// **** INNER **** //
@@ -985,15 +986,15 @@ public class SoqlParser {
 		 * @return A {@link List<String>} of values, or the original token for subqueries
 		 */
 		private Object parseList(String trimmed) {
-			String body = trimmed.substring(1, trimmed.length() - 1);
+			String body = this.unquote(trimmed);
 			if (body.toUpperCase().contains('SELECT')) {
 				return trimmed;
 			}
 			List<String> result = new List<String>();
 			for (String item : this.splitList(body)) {
 				String val = item.trim();
-				String unquoted = val.substring(1, val.length() - 1);
-				result.add((val.startsWith('\'') && val.endsWith('\'')) ? unquoted : val);
+				Boolean isLiteral = val.startsWith('\'') && val.endsWith('\'');
+				result.add(isLiteral ? (String) this.parseStringLiteral(val) : val);
 			}
 			return result;
 		}
@@ -1060,9 +1061,9 @@ public class SoqlParser {
 		}
 
 		/**
-		 * @description Removes a string literal's surrounding single quotes
-		 * @param trimmed The quoted string literal
-		 * @return The text between the quotes
+		 * @description Removes a token's enclosing characters, ex: a string literal's quotes or a list's parentheses
+		 * @param trimmed The enclosed token
+		 * @return The text between the enclosing characters
 		 */
 		private String unquote(String trimmed) {
 			return trimmed.substring(1, trimmed.length() - 1);

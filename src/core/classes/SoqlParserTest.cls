@@ -513,6 +513,19 @@ private class SoqlParserTest {
 	}
 
 	@IsTest
+	private static void shouldRoundTripEscapesInInList() {
+		DatabaseLayer.useMocks();
+		String queryStr = 'SELECT Id FROM Account WHERE Name IN (\'O\\\'Brien\', \'a\\\\\')';
+		Soql soql = DatabaseLayer.newSoql(queryStr);
+
+		Test.startTest();
+		String result = soql?.toString();
+		Test.stopTest();
+
+		Assert.areEqual(queryStr, result, 'Escapes in list items should stay escaped once');
+	}
+
+	@IsTest
 	private static void shouldRoundTripLikeEndingInEscapedBackslash() {
 		DatabaseLayer.useMocks();
 		String queryStr = 'SELECT Id FROM Account WHERE Name LIKE \'%path\\\\\' LIMIT 1';
