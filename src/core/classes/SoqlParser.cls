@@ -996,7 +996,7 @@ public class SoqlParser {
 			for (String item : this.splitList(body)) {
 				String val = item.trim();
 				Boolean isLiteral = val.startsWith('\'') && val.endsWith('\'');
-				String value = isLiteral ? (String) this.parseStringLiteral(val) : val;
+				String value = isLiteral ? this.parseStringLiteral(val) : val;
 				result?.add(value);
 			}
 			return result;
@@ -1058,7 +1058,7 @@ public class SoqlParser {
 		 * @param trimmed The quoted string literal, including surrounding single quotes
 		 * @return The unquoted string value with its SOQL escapes resolved
 		 */
-		private Object parseStringLiteral(String trimmed) {
+		private String parseStringLiteral(String trimmed) {
 			String body = this.unwrap(trimmed);
 			return this.unescape(body);
 		}
@@ -1080,12 +1080,22 @@ public class SoqlParser {
 		private String unescape(String body) {
 			// Splitting on each escaped backslash, `\\`, leaves every other backslash starting an escape
 			List<String> segments = body.split('\\\\\\\\', -1);
+			List<String> resolved = this.resolveSegments(segments);
+			return String.join(resolved, '\\');
+		}
+
+		/**
+		 * @description Resolves the SOQL escapes in each segment of a split string literal
+		 * @param segments The segments between escaped backslashes
+		 * @return The resolved segments, in order
+		 */
+		private List<String> resolveSegments(List<String> segments) {
 			List<String> resolved = new List<String>{};
 			for (String segment : segments) {
 				String unescaped = this.resolveEscapes(segment);
 				resolved?.add(unescaped);
 			}
-			return String.join(resolved, '\\');
+			return resolved;
 		}
 
 		/**
