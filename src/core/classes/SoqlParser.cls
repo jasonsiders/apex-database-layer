@@ -11,7 +11,7 @@ public class SoqlParser {
 	private static final SoqlParser.OperatorLexer OPERATORS = new SoqlParser.OperatorLexer();
 	/** @description Shared ValueParser instance for converting raw SOQL value tokens to Apex types */
 	private static final SoqlParser.ValueParser VALUE_PARSER = new SoqlParser.ValueParser();
-	/** @description Maps each SOQL escape's lowercase letter or symbol to the character it stands for, ex: `n` in `\n` */
+	/** @description Maps each SOQL escape's lowercase letter or symbol to the character it means, ex: `n` in `\n` */
 	// prettier-ignore
 	private static final Map<String, String> ESCAPED_CHARACTERS = new Map<String, String>{
 		'b' => '\b', 'f' => '\f', 'n' => '\n', 'r' => '\r', 't' => '\t', '"' => '"', '\'' => '\'', '\\' => '\\'
@@ -986,7 +986,7 @@ public class SoqlParser {
 		 * @return A {@link List<String>} of values, or the original token for subqueries
 		 */
 		private Object parseList(String trimmed) {
-			String body = this.unquote(trimmed);
+			String body = this.unwrap(trimmed);
 			if (body.toUpperCase().contains('SELECT')) {
 				return trimmed;
 			}
@@ -994,7 +994,8 @@ public class SoqlParser {
 			for (String item : this.splitList(body)) {
 				String val = item.trim();
 				Boolean isLiteral = val.startsWith('\'') && val.endsWith('\'');
-				result.add(isLiteral ? (String) this.parseStringLiteral(val) : val);
+				String value = isLiteral ? (String) this.parseStringLiteral(val) : val;
+				result?.add(value);
 			}
 			return result;
 		}
@@ -1047,7 +1048,7 @@ public class SoqlParser {
 		private Object parsePattern(String token) {
 			String trimmed = token?.trim();
 			Boolean isLiteral = trimmed?.startsWith('\'') == true;
-			return isLiteral ? this.unquote(trimmed).replace('\\\'', '\'') : this.parse(token);
+			return isLiteral ? this.unwrap(trimmed).replace('\\\'', '\'') : this.parse(token);
 		}
 
 		/**
@@ -1056,7 +1057,7 @@ public class SoqlParser {
 		 * @return The unquoted string value with its SOQL escapes resolved
 		 */
 		private Object parseStringLiteral(String trimmed) {
-			String body = this.unquote(trimmed);
+			String body = this.unwrap(trimmed);
 			return this.unescape(body);
 		}
 
@@ -1065,7 +1066,7 @@ public class SoqlParser {
 		 * @param trimmed The enclosed token
 		 * @return The text between the enclosing characters
 		 */
-		private String unquote(String trimmed) {
+		private String unwrap(String trimmed) {
 			return trimmed.substring(1, trimmed.length() - 1);
 		}
 
@@ -1075,15 +1076,15 @@ public class SoqlParser {
 		 * @return The unescaped text
 		 */
 		private String unescape(String body) {
-			List<String> characters = new List<String>();
+			List<String> characters = new List<String>{};
 			Boolean isEscaping = false;
 			for (String character : body.split('')) {
 				if (isEscaping) {
 					String key = character.toLowerCase();
-					String resolved = ESCAPED_CHARACTERS.get(key) ?? '\\' + character;
-					characters.add(resolved);
+					String resolved = ESCAPED_CHARACTERS?.get(key) ?? '\\' + character;
+					characters?.add(resolved);
 				} else if (character != '\\') {
-					characters.add(character);
+					characters?.add(character);
 				}
 				isEscaping = isEscaping == false && character == '\\';
 			}

@@ -1883,6 +1883,10 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			return this.escapeValue(value)?.replace('%', '\\%')?.replace('_', '\\_');
 		}
 
+		global override String toString() {
+			return this.token;
+		}
+
 		/**
 		 * @description Escapes a value for a string literal; control characters become SOQL escapes, ex: `\n`, so
 		 * the query reads as written instead of breaking across lines
@@ -1896,10 +1900,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 				?.replace('\n', '\\n')
 				?.replace('\r', '\\r')
 				?.replace('\t', '\\t');
-		}
-
-		global override String toString() {
-			return this.token;
 		}
 	}
 
