@@ -25,18 +25,18 @@ For a date literal that takes no number, ex: `TODAY`, use [`Soql.DateLiteral`](.
 
 ### `ago`
 
-The one unit that's `n` units before the current one, ex: `N_DAYS_AGO:2`.
+The one unit that's `count` units before the current one, ex: `N_DAYS_AGO:2`.
 
-- `Soql.RelativeDateLiteral ago(Integer n, Soql.DateUnit unit)`
+- `Soql.RelativeDateLiteral ago(Integer count, Soql.DateUnit unit)`
 
 ### `last`
 
-The last `n` units, ex: `LAST_N_DAYS:30`.
+The last `count` units, ex: `LAST_N_DAYS:30`.
 
-- `Soql.RelativeDateLiteral last(Integer n, Soql.DateUnit unit)`
+- `Soql.RelativeDateLiteral last(Integer count, Soql.DateUnit unit)`
 
 ### `next`
 
-The next `n` units, ex: `NEXT_N_QUARTERS:2`.
+The next `count` units, ex: `NEXT_N_QUARTERS:2`.
 
-- `Soql.RelativeDateLiteral next(Integer n, Soql.DateUnit unit)`
+- `Soql.RelativeDateLiteral next(Integer count, Soql.DateUnit unit)`

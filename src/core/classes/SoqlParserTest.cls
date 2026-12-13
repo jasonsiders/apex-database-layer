@@ -820,7 +820,7 @@ private class SoqlParserTest {
 	}
 
 	@IsTest
-	private static void shouldRoundTripUnquotedValuesWhenQuotingAllStrings() {
+	private static void shouldRoundTripValuesWhenQuotingAllStrings() {
 		DatabaseLayer.useMocks();
 		DatabaseLayerTestUtils.quoteAllStrings();
 		List<String> queries = new List<String>{
@@ -830,14 +830,22 @@ private class SoqlParserTest {
 			'SELECT Id FROM Account WHERE Name = :name',
 			'SELECT Id FROM Account WHERE Name LIKE :pattern',
 			'SELECT Id FROM Opportunity WHERE Amount IN (1, 2)',
-			'SELECT Id FROM Account WHERE Name IN (\'A\', :name)'
+			'SELECT Id FROM Account WHERE Name IN (\'A\', :name)',
+			'SELECT Id FROM Opportunity WHERE CloseDate = 2025-02-30',
+			'SELECT Id FROM Opportunity WHERE CloseDate = 20200615XX',
+			'SELECT Id FROM Opportunity WHERE CloseDate = XXXX-06-15',
+			'SELECT Id FROM Account WHERE Name = \':foo\'',
+			'SELECT Id FROM Account WHERE Name IN (\':foo\', :name)',
+			'SELECT Id FROM Account WHERE Name LIKE \':foo%\'',
+			'SELECT Id FROM Account WHERE Name LIKE \'%:foo%\'',
+			'SELECT Id FROM Account WHERE Name LIKE \'%:foo\''
 		};
 
 		Test.startTest();
 		List<String> results = SoqlParserTest.roundTrip(queries);
 		Test.stopTest();
 
-		Assert.areEqual(queries, results, 'Unquoted value was not preserved');
+		Assert.areEqual(queries, results, 'Value was not rendered as written');
 	}
 
 	@SuppressWarnings('PMD.EmptyCatchBlock')

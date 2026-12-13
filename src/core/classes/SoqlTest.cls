@@ -2382,7 +2382,8 @@ private class SoqlTest {
 	}
 
 	/**
-	 * @description Filters Opportunities on CloseDate by a date value, then checks the SOQL and runs it
+	 * @description Filters Opportunities on CloseDate by a date value, then checks the SOQL and runs it. A fiscal
+	 * literal is only checked: an org with custom fiscal years errors on one outside the years it defines
 	 * @param value The date value, ex: a Soql.DateLiteral
 	 * @param literal The date literal the value should render as
 	 */
@@ -2391,19 +2392,23 @@ private class SoqlTest {
 			?.addWhere(Opportunity.CloseDate, Soql.EQUALS, value)
 			?.toSoql();
 		String expected = 'SELECT Id FROM Opportunity WHERE CloseDate = ' + literal;
-		SoqlTest.validateQuery(soql, expected);
+		if (literal?.contains('FISCAL') == true) {
+			Assert.areEqual(expected, soql?.toString(), 'Unexpected SOQL output');
+		} else {
+			SoqlTest.validateQuery(soql, expected);
+		}
 	}
 
 	/**
 	 * @description Builds a relative date, and returns what it throws
-	 * @param n The number of units
+	 * @param count The number of units
 	 * @param unit The unit
 	 * @return The exception, or null when none was thrown
 	 */
-	private static Exception catchRelativeDate(Integer n, Soql.DateUnit unit) {
+	private static Exception catchRelativeDate(Integer count, Soql.DateUnit unit) {
 		Exception caught;
 		try {
-			Soql.RelativeDate.last(n, unit);
+			Soql.RelativeDate.last(count, unit);
 		} catch (Exception error) {
 			caught = error;
 		}

@@ -50,7 +50,7 @@ Adds conditions to the WHERE clause of the query.
 - `Soql.Builder addWhere(SObjectField field, Soql.Operator operator, Object value)`
 - `Soql.Builder addWhere(Soql.ParentField field, Soql.Operator operator, Object value)`
 
-`value` accepts any type, including `null`, a [`Soql.Binder`](./The-Soql.Binder-Class), a [`Soql.InnerQuery`](./The-Soql.InnerQuery-Class), a [`Soql.DateLiteral`](./The-Soql.DateLiteral-Enum), or a [`Soql.RelativeDateLiteral`](./The-Soql.RelativeDateLiteral-Class). Binds from a `Soql.Binder` or `Soql.InnerQuery` are added to the query automatically. See [String Values](./The-Soql.Condition-Class#string-values) for which Strings are quoted.
+`value` accepts any type, including `null`, a [`Soql.Binder`](./The-Soql.Binder-Class), a [`Soql.InnerQuery`](./The-Soql.InnerQuery-Class), a [`Soql.DateLiteral`](./The-Soql.DateLiteral-Enum), or a [`Soql.RelativeDateLiteral`](./The-Soql.RelativeDateLiteral-Class). Binds from a `Soql.Binder` or `Soql.InnerQuery` are added to the query automatically, when the condition is added, so finish an inner query before you add it. See [String Values](./The-Soql.Condition-Class#string-values) for which Strings are quoted.
 
 ### `deselect`
 

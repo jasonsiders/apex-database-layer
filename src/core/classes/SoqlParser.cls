@@ -335,8 +335,9 @@ public class SoqlParser {
 		if (parsed instanceof String) {
 			String value = (String) parsed;
 			String body = value?.removeStart('%')?.removeEnd('%');
-			// Those operators escape the body, so a wildcard or escape in it only keeps its meaning in a raw pattern
-			Boolean isSimple = body?.containsNone('%_\\') == true;
+			// Those operators escape the body, so a wildcard or escape in it only keeps its meaning in a raw pattern;
+			// a body that starts with `:` would render as a bind
+			Boolean isSimple = body?.containsNone('%_\\') == true && body?.startsWith(':') == false;
 			Boolean leadingWild = isSimple && value?.startsWith('%') == true;
 			Boolean trailingWild = isSimple && value?.endsWith('%') == true;
 			if (leadingWild && trailingWild) {
@@ -883,17 +884,20 @@ public class SoqlParser {
 	}
 
 	/**
-	 * @description A value the query wrote without quotes and that has no Apex type, ex: `TODAY` or a subquery. It
-	 * renders exactly as written, since {@link Soql.Condition} may quote a String
+	 * @description A value with no Apex type that must render exactly as the query wrote it, ex: `TODAY`, a subquery,
+	 * or a string literal that starts with `:`, since {@link Soql.Condition} may quote a String or read it as a bind
 	 */
-	private class UnquotedValue {
+	private class VerbatimValue {
+		/**
+		 * @description The token, as written
+		 */
 		private final String token;
 
 		/**
 		 * @description Wraps the token
 		 * @param token The token, as written
 		 */
-		private UnquotedValue(String token) {
+		private VerbatimValue(String token) {
 			this.token = token;
 		}
 
@@ -926,6 +930,8 @@ public class SoqlParser {
 				return false;
 			} else if (trimmed?.startsWith(':') == true) {
 				return trimmed;
+			} else if (this.isColonLiteral(trimmed)) {
+				return new SoqlParser.VerbatimValue(trimmed);
 			} else if (trimmed?.startsWith('\'') == true) {
 				return this.parseStringLiteral(trimmed);
 			} else if (trimmed?.startsWith('(') == true) {
@@ -988,7 +994,7 @@ public class SoqlParser {
 			try {
 				return Date.valueOf(trimmed);
 			} catch (Exception error) {
-				return new SoqlParser.UnquotedValue(trimmed);
+				return new SoqlParser.VerbatimValue(trimmed);
 			}
 		}
 
@@ -1002,7 +1008,7 @@ public class SoqlParser {
 			try {
 				return DateTime.valueOfGmt(trimmed);
 			} catch (Exception error) {
-				return new SoqlParser.UnquotedValue(trimmed);
+				return new SoqlParser.VerbatimValue(trimmed);
 			}
 		}
 
@@ -1016,7 +1022,7 @@ public class SoqlParser {
 			String body = this.unwrap(trimmed);
 			Boolean isSubquery = body.toUpperCase().contains('SELECT');
 			if (isSubquery) {
-				return new SoqlParser.UnquotedValue(trimmed);
+				return new SoqlParser.VerbatimValue(trimmed);
 			} else {
 				return this.parseListItems(body);
 			}
@@ -1073,7 +1079,7 @@ public class SoqlParser {
 				try {
 					return Decimal.valueOf(trimmed);
 				} catch (Exception decErr) {
-					return new SoqlParser.UnquotedValue(trimmed);
+					return new SoqlParser.VerbatimValue(trimmed);
 				}
 			}
 		}
@@ -1086,8 +1092,17 @@ public class SoqlParser {
 		 */
 		private Object parsePattern(String token) {
 			String trimmed = token?.trim();
-			Boolean isLiteral = trimmed?.startsWith('\'') == true;
+			Boolean isLiteral = trimmed?.startsWith('\'') == true && this.isColonLiteral(trimmed) == false;
 			return isLiteral ? this.unwrap(trimmed).replace('\\\'', '\'') : this.parse(token);
+		}
+
+		/**
+		 * @description A string literal that starts with `:`, ex: `':foo'`, would render as a bind if parsed to a String
+		 * @param trimmed The raw token, trimmed
+		 * @return True when the token is such a string literal
+		 */
+		private Boolean isColonLiteral(String trimmed) {
+			return trimmed?.startsWith('\':') == true;
 		}
 
 		/**

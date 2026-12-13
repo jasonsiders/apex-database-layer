@@ -21,8 +21,10 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	global static final Operator NOT_CONTAINS = new Soql.ContainsOperator('NOT LIKE');
 	// Other constants
 	private static final Soql.LogicType DEFAULT_LOGIC_TYPE = Soql.LogicType.ALL_CONDITIONS;
+	// A bare bind name, ex: `:name`, which SoqlQuoteAllStrings leaves unquoted
 	private static final Pattern BIND_NAME = Pattern.compile(':\\w+');
 	private static final String ID_REFERENCE = 'Id';
+	// The DatabaseLayerParameter__mdt record that opts in to quoting every String but a bind
 	private static final String QUOTE_ALL_STRINGS_PARAMETER = 'SoqlQuoteAllStrings';
 
 	/**
@@ -1204,7 +1206,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		}
 
 		/**
-		 * @description Adds a WHERE condition using field name, operator, and value.
+		 * @description Adds a WHERE condition using field name, operator, and value. Binds an InnerQuery or Binder
+		 * value carries are copied now, so finish an InnerQuery before adding it
 		 * @param fieldName The field name to filter on
 		 * @param operator The comparison operator
 		 * @param value The value to compare against
@@ -1629,8 +1632,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		}
 
 		private String processString(String value) {
-			// Allow special modifiers (bind variables, inner queries, & relative date literals) to pass through unmodified;
-			// LIKE compares text, so it only allows bind variables
+			// Binds pass through unquoted. Inner queries and date literals as Strings pass through only while
+			// SoqlQuoteAllStrings is off; when it's on, a bind must be a bare name, ex: `:name`. LIKE only allows binds
 			Boolean quotesAllStrings = this.quotesAllStrings();
 			Boolean isBind = this.isBind(value, quotesAllStrings);
 			Boolean isLike = this.operator?.toString()?.endsWith('LIKE') == true;
@@ -1926,11 +1929,10 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	}
 
 	/**
-	 * @description Exception thrown when invalid parameters are provided to cursor operations.
+	 * @description Thrown for an invalid {@link Soql.RelativeDateLiteral}, and wraps the
+	 * System.InvalidParameterValueExceptions that invalid fetch calls in Database.Cursors throw
 	 */
 	global class InvalidParameterValueException extends Exception {
-		// Thrown for an invalid Soql.RelativeDateLiteral, and wraps System.InvalidParameterValueExceptions thrown by
-		// invalid fetch calls in Database.Cursors
 	}
 
 	/**
@@ -2172,36 +2174,36 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	 */
 	global class RelativeDateFactory {
 		/**
-		 * @description The one unit that's `n` units before the current one, ex: `N_DAYS_AGO:2`
-		 * @param n The number of units back
+		 * @description The one unit that's `count` units before the current one, ex: `N_DAYS_AGO:2`
+		 * @param count The number of units back
 		 * @param unit The unit
 		 * @return The date literal
 		 * @throws Soql.InvalidParameterValueException When the number is null or negative, or the unit is null
 		 */
-		global Soql.RelativeDateLiteral ago(Integer n, Soql.DateUnit unit) {
-			return new Soql.RelativeDateLiteral('N_{0}_AGO', n, unit);
+		global Soql.RelativeDateLiteral ago(Integer count, Soql.DateUnit unit) {
+			return new Soql.RelativeDateLiteral('N_{0}_AGO', count, unit);
 		}
 
 		/**
-		 * @description The last `n` units, ex: `LAST_N_DAYS:30`
-		 * @param n The number of units
+		 * @description The last `count` units, ex: `LAST_N_DAYS:30`
+		 * @param count The number of units
 		 * @param unit The unit
 		 * @return The date literal
 		 * @throws Soql.InvalidParameterValueException When the number is null or negative, or the unit is null
 		 */
-		global Soql.RelativeDateLiteral last(Integer n, Soql.DateUnit unit) {
-			return new Soql.RelativeDateLiteral('LAST_N_{0}', n, unit);
+		global Soql.RelativeDateLiteral last(Integer count, Soql.DateUnit unit) {
+			return new Soql.RelativeDateLiteral('LAST_N_{0}', count, unit);
 		}
 
 		/**
-		 * @description The next `n` units, ex: `NEXT_N_QUARTERS:2`
-		 * @param n The number of units
+		 * @description The next `count` units, ex: `NEXT_N_QUARTERS:2`
+		 * @param count The number of units
 		 * @param unit The unit
 		 * @return The date literal
 		 * @throws Soql.InvalidParameterValueException When the number is null or negative, or the unit is null
 		 */
-		global Soql.RelativeDateLiteral next(Integer n, Soql.DateUnit unit) {
-			return new Soql.RelativeDateLiteral('NEXT_N_{0}', n, unit);
+		global Soql.RelativeDateLiteral next(Integer count, Soql.DateUnit unit) {
+			return new Soql.RelativeDateLiteral('NEXT_N_{0}', count, unit);
 		}
 	}
 
@@ -2210,18 +2212,21 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	 * {@link Soql.RelativeDate}; for a literal that takes no number, ex: `TODAY`, use {@link Soql.DateLiteral}
 	 */
 	global class RelativeDateLiteral {
+		/**
+		 * @description The rendered date literal, ex: `LAST_N_DAYS:30`
+		 */
 		private final String literal;
 
 		/**
 		 * @description Private, so callers build one with {@link Soql.RelativeDate}
 		 * @param template The literal's name, with `{0}` in place of the unit, ex: `LAST_N_{0}`
-		 * @param n The number of units
+		 * @param count The number of units
 		 * @param unit The unit
 		 * @throws Soql.InvalidParameterValueException When the number is null or negative, or the unit is null
 		 */
-		private RelativeDateLiteral(String template, Integer n, Soql.DateUnit unit) {
-			this.validate(n, unit);
-			this.literal = this.render(template, n, unit);
+		private RelativeDateLiteral(String template, Integer count, Soql.DateUnit unit) {
+			this.validate(count, unit);
+			this.literal = this.render(template, count, unit);
 		}
 
 		/**
@@ -2235,25 +2240,25 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		/**
 		 * @description Fills the unit into the literal's name, then appends the number
 		 * @param template The literal's name, with `{0}` in place of the unit, ex: `LAST_N_{0}`
-		 * @param n The number of units
+		 * @param count The number of units
 		 * @param unit The unit
 		 * @return The date literal, ex: `LAST_N_DAYS:30`
 		 */
-		private String render(String template, Integer n, Soql.DateUnit unit) {
+		private String render(String template, Integer count, Soql.DateUnit unit) {
 			String name = template?.replace('{0}', unit?.name());
-			return name + ':' + n;
+			return name + ':' + count;
 		}
 
 		/**
 		 * @description SOQL rejects a date literal without a unit or a whole number
-		 * @param n The number of units
+		 * @param count The number of units
 		 * @param unit The unit
 		 * @throws Soql.InvalidParameterValueException When the number is null or negative, or the unit is null
 		 */
-		private void validate(Integer n, Soql.DateUnit unit) {
-			Boolean isValid = n >= 0 && unit != null;
+		private void validate(Integer count, Soql.DateUnit unit) {
+			Boolean isValid = count >= 0 && unit != null;
 			if (isValid == false) {
-				String message = 'Invalid relative date: n must be 0 or more, and unit must not be null';
+				String message = 'Invalid relative date: count must be 0 or more, and unit must not be null';
 				Soql.InvalidParameterValueException error = new Soql.InvalidParameterValueException(message);
 				throw error;
 			}
