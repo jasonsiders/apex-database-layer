@@ -759,9 +759,9 @@ private class SoqlTest {
 
 		Test.startTest();
 		for (Soql.DateUnit unit : Soql.DateUnit.values()) {
-			Soql.RelativeDate last = Soql.RelativeDate.last(2, unit);
-			Soql.RelativeDate next = Soql.RelativeDate.next(2, unit);
-			Soql.RelativeDate ago = Soql.RelativeDate.ago(2, unit);
+			Soql.RelativeDateLiteral last = Soql.RelativeDate.last(2, unit);
+			Soql.RelativeDateLiteral next = Soql.RelativeDate.next(2, unit);
+			Soql.RelativeDateLiteral ago = Soql.RelativeDate.ago(2, unit);
 			SoqlTest.validateCloseDate(last, 'LAST_N_' + unit + ':2');
 			SoqlTest.validateCloseDate(next, 'NEXT_N_' + unit + ':2');
 			SoqlTest.validateCloseDate(ago, 'N_' + unit + '_AGO:2');

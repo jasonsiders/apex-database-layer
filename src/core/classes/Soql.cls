@@ -24,6 +24,18 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	private static final String ID_REFERENCE = 'Id';
 	private static final String QUOTE_ALL_STRINGS_PARAMETER = 'SoqlQuoteAllStrings';
 
+	/**
+	 * @description Builds the SOQL date literals that take a number, ex: `Soql.RelativeDate.last(30, Soql.DateUnit.DAYS)`
+	 * renders `LAST_N_DAYS:30`. For a literal that takes no number, ex: `TODAY`, use {@link Soql.DateLiteral}
+	 * @return The factory for those date literals
+	 */
+	@SuppressWarnings('PMD.PropertyNamingConventions')
+	global static Soql.RelativeDateFactory RelativeDate {
+		get {
+			return new Soql.RelativeDateFactory();
+		}
+	}
+
 	// Member Properties:
 	/**
 	 * @description Unique identifier for this query instance that can be referenced in mocks.
@@ -190,7 +202,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	}
 
 	/**
-	 * @description The units a {@link Soql.RelativeDate} counts in
+	 * @description The units a {@link Soql.RelativeDateLiteral} counts in
 	 */
 	global enum DateUnit {
 		DAYS,
@@ -1899,7 +1911,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	 * @description Exception thrown when invalid parameters are provided to cursor operations.
 	 */
 	global class InvalidParameterValueException extends Exception {
-		// Thrown for an invalid Soql.RelativeDate, and wraps System.InvalidParameterValueExceptions thrown by invalid
+		// Thrown for an invalid Soql.RelativeDateLiteral, and wraps System.InvalidParameterValueExceptions thrown by invalid
 		// fetch calls in Database.Cursors
 	}
 
@@ -2138,56 +2150,71 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	}
 
 	/**
-	 * @description A SOQL date literal that takes a number, ex: `LAST_N_DAYS:30`. Build one with `last`, `next`, or
-	 * `ago`; for a literal that takes no number, ex: `TODAY`, use {@link Soql.DateLiteral}
+	 * @description Builds the SOQL date literals that take a number. Reach it through {@link Soql.RelativeDate}
 	 */
-	global class RelativeDate {
-		private final String template;
-		private final Integer n;
-		private final Soql.DateUnit unit;
-
+	global class RelativeDateFactory {
 		/**
-		 * @description Private, so callers build one with `last`, `next`, or `ago`
-		 * @param template The literal's name, with `{0}` in place of the unit, ex: `LAST_N_{0}`
-		 * @param n The number of units
-		 * @param unit The unit
-		 * @throws Soql.InvalidParameterValueException When the number is null or negative, or the unit is null
+		 * @description Private, so callers reach the factory through {@link Soql.RelativeDate}
 		 */
-		private RelativeDate(String template, Integer n, Soql.DateUnit unit) {
-			this.validate(n, unit);
-			this.template = template;
-			this.n = n;
-			this.unit = unit;
+		@SuppressWarnings('PMD.EmptyStatementBlock')
+		private RelativeDateFactory() {
 		}
 
 		/**
 		 * @description The one unit that's `n` units before the current one, ex: `N_DAYS_AGO:2`
 		 * @param n The number of units back
 		 * @param unit The unit
-		 * @return The relative date
+		 * @return The date literal
+		 * @throws Soql.InvalidParameterValueException When the number is null or negative, or the unit is null
 		 */
-		global static Soql.RelativeDate ago(Integer n, Soql.DateUnit unit) {
-			return new Soql.RelativeDate('N_{0}_AGO', n, unit);
+		global Soql.RelativeDateLiteral ago(Integer n, Soql.DateUnit unit) {
+			return new Soql.RelativeDateLiteral('N_{0}_AGO', n, unit);
 		}
 
 		/**
 		 * @description The last `n` units, ex: `LAST_N_DAYS:30`
 		 * @param n The number of units
 		 * @param unit The unit
-		 * @return The relative date
+		 * @return The date literal
+		 * @throws Soql.InvalidParameterValueException When the number is null or negative, or the unit is null
 		 */
-		global static Soql.RelativeDate last(Integer n, Soql.DateUnit unit) {
-			return new Soql.RelativeDate('LAST_N_{0}', n, unit);
+		global Soql.RelativeDateLiteral last(Integer n, Soql.DateUnit unit) {
+			return new Soql.RelativeDateLiteral('LAST_N_{0}', n, unit);
 		}
 
 		/**
 		 * @description The next `n` units, ex: `NEXT_N_QUARTERS:2`
 		 * @param n The number of units
 		 * @param unit The unit
-		 * @return The relative date
+		 * @return The date literal
+		 * @throws Soql.InvalidParameterValueException When the number is null or negative, or the unit is null
 		 */
-		global static Soql.RelativeDate next(Integer n, Soql.DateUnit unit) {
-			return new Soql.RelativeDate('NEXT_N_{0}', n, unit);
+		global Soql.RelativeDateLiteral next(Integer n, Soql.DateUnit unit) {
+			return new Soql.RelativeDateLiteral('NEXT_N_{0}', n, unit);
+		}
+	}
+
+	/**
+	 * @description A SOQL date literal that takes a number, ex: `LAST_N_DAYS:30`. Build one with
+	 * {@link Soql.RelativeDate}; for a literal that takes no number, ex: `TODAY`, use {@link Soql.DateLiteral}
+	 */
+	global class RelativeDateLiteral {
+		private final String template;
+		private final Integer n;
+		private final Soql.DateUnit unit;
+
+		/**
+		 * @description Private, so callers build one with {@link Soql.RelativeDate}
+		 * @param template The literal's name, with `{0}` in place of the unit, ex: `LAST_N_{0}`
+		 * @param n The number of units
+		 * @param unit The unit
+		 * @throws Soql.InvalidParameterValueException When the number is null or negative, or the unit is null
+		 */
+		private RelativeDateLiteral(String template, Integer n, Soql.DateUnit unit) {
+			this.validate(n, unit);
+			this.template = template;
+			this.n = n;
+			this.unit = unit;
 		}
 
 		/**
