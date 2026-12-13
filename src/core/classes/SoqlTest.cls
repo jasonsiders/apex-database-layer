@@ -698,7 +698,7 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldQuoteLiteralLookalikesWhenQuotingAllStrings() {
-		SoqlTest.quoteAllStrings();
+		DatabaseLayerTestUtils.quoteAllStrings();
 		List<String> values = new List<String>{
 			'TODAY',
 			'LAST_N_DAYS:30',
@@ -716,7 +716,7 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldKeepBindsWhenQuotingAllStrings() {
-		SoqlTest.quoteAllStrings();
+		DatabaseLayerTestUtils.quoteAllStrings();
 		Soql.Condition condition = new Soql.Condition(Account.Name, Soql.EQUALS, ':name');
 
 		Test.startTest();
@@ -728,7 +728,7 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldNotQuoteInnerQueriesWhenQuotingAllStrings() {
-		SoqlTest.quoteAllStrings();
+		DatabaseLayerTestUtils.quoteAllStrings();
 		Soql.InnerQuery accountIds = new Soql.InnerQuery(Contact.SObjectType)
 			?.addSelect(Contact.AccountId)
 			?.toInnerQuery();
@@ -744,7 +744,7 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldRenderDateLiterals() {
-		SoqlTest.quoteAllStrings();
+		DatabaseLayerTestUtils.quoteAllStrings();
 
 		Test.startTest();
 		for (Soql.DateLiteral literal : Soql.DateLiteral.values()) {
@@ -755,7 +755,7 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldRenderRelativeDates() {
-		SoqlTest.quoteAllStrings();
+		DatabaseLayerTestUtils.quoteAllStrings();
 
 		Test.startTest();
 		for (Soql.DateUnit unit : Soql.DateUnit.values()) {
@@ -2355,18 +2355,6 @@ private class SoqlTest {
 	}
 
 	// **** HELPER **** //
-
-	/**
-	 * @description Turns on the `SoqlQuoteAllStrings` parameter, so every String value but a bind is quoted
-	 */
-	private static void quoteAllStrings() {
-		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
-			DeveloperName = 'SoqlQuoteAllStrings',
-			Value__c = 'true'
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
-		DatabaseLayer.Utils.Plugins.init();
-	}
 
 	/**
 	 * @description Filters Opportunities on CloseDate by a date value, then checks the SOQL and runs it

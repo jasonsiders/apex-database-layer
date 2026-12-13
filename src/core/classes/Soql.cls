@@ -2199,9 +2199,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	 * {@link Soql.RelativeDate}; for a literal that takes no number, ex: `TODAY`, use {@link Soql.DateLiteral}
 	 */
 	global class RelativeDateLiteral {
-		private final String template;
-		private final Integer n;
-		private final Soql.DateUnit unit;
+		private final String literal;
 
 		/**
 		 * @description Private, so callers build one with {@link Soql.RelativeDate}
@@ -2212,9 +2210,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 */
 		private RelativeDateLiteral(String template, Integer n, Soql.DateUnit unit) {
 			this.validate(n, unit);
-			this.template = template;
-			this.n = n;
-			this.unit = unit;
+			this.literal = this.render(template, n, unit);
 		}
 
 		/**
@@ -2222,8 +2218,19 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return The date literal
 		 */
 		global override String toString() {
-			String name = this.template?.replace('{0}', this.unit?.name());
-			return name + ':' + this.n;
+			return this.literal;
+		}
+
+		/**
+		 * @description Fills the unit into the literal's name, then appends the number
+		 * @param template The literal's name, with `{0}` in place of the unit, ex: `LAST_N_{0}`
+		 * @param n The number of units
+		 * @param unit The unit
+		 * @return The date literal, ex: `LAST_N_DAYS:30`
+		 */
+		private String render(String template, Integer n, Soql.DateUnit unit) {
+			String name = template?.replace('{0}', unit?.name());
+			return name + ':' + n;
 		}
 
 		/**

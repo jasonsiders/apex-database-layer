@@ -822,7 +822,7 @@ private class SoqlParserTest {
 	@IsTest
 	private static void shouldRoundTripUnquotedValuesWhenQuotingAllStrings() {
 		DatabaseLayer.useMocks();
-		SoqlParserTest.quoteAllStrings();
+		DatabaseLayerTestUtils.quoteAllStrings();
 		List<String> queries = new List<String>{
 			'SELECT Id FROM Opportunity WHERE CloseDate = TODAY',
 			'SELECT Id FROM Opportunity WHERE CloseDate = LAST_N_DAYS:30',
@@ -856,19 +856,5 @@ private class SoqlParserTest {
 			// As expected...
 		}
 		Test.stopTest();
-	}
-
-	// **** HELPER **** //
-
-	/**
-	 * @description Turns on the `SoqlQuoteAllStrings` parameter, so every String value but a bind is quoted
-	 */
-	private static void quoteAllStrings() {
-		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
-			DeveloperName = 'SoqlQuoteAllStrings',
-			Value__c = 'true'
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
-		DatabaseLayer.Utils.Plugins.init();
 	}
 }
