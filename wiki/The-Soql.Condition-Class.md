@@ -30,6 +30,19 @@ Soql query = DatabaseLayer.Soql.newQuery(Opportunity.SObjectType)
 
 To use `OR` logic instead, use the [setOuterWhereLogic](./The-Soql.Builder-Class#setOuterWhereLogic) builder method. To use complex or nested logic, use the [Soql.ConditionalLogic](./The-Soql.ConditionalLogic-Class) class.
 
+## String Values
+
+A String value is quoted, ex: `Name = 'Acme'`, unless it starts with `:`, which makes it a bind, ex: `Name = :name`.
+
+By default, a String that looks like a date literal, an inner query, or a DateTime is also left unquoted, so `new Soql.Condition(Account.Name, Soql.EQUALS, 'TODAY')` renders `Name = TODAY`. The [`SoqlQuoteAllStrings`](./DatabaseLayerParameter__mdt#soqlquoteallstrings) parameter turns this off, and the next major version removes it. Pass those values as types instead, which render the same either way:
+
+| Value                                            | Type                                                               | Renders                           |
+| ------------------------------------------------ | ------------------------------------------------------------------ | --------------------------------- |
+| `Soql.DateLiteral.THIS_FISCAL_QUARTER`           | [`Soql.DateLiteral`](./The-Soql.DateLiteral-Enum)                  | `THIS_FISCAL_QUARTER`             |
+| `Soql.RelativeDate.last(30, Soql.DateUnit.DAYS)` | [`Soql.RelativeDateLiteral`](./The-Soql.RelativeDateLiteral-Class) | `LAST_N_DAYS:30`                  |
+| `new Soql.InnerQuery(Contact.SObjectType)...`    | [`Soql.InnerQuery`](./The-Soql.InnerQuery-Class)                   | `(SELECT AccountId FROM Contact)` |
+| `DateTime.newInstanceGmt(2024, 1, 1)`            | `DateTime`                                                         | `2024-01-01T00:00:00Z`            |
+
 Like `Soql.ConditionalLogic`, the `Soql.Conditional` class implements [Soql.Criteria](./The-Soql.Criteria-Interface) interface, which the framework uses internally to keep things tidy.
 
 ---
