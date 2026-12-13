@@ -697,6 +697,93 @@ private class SoqlTest {
 	}
 
 	@IsTest
+	private static void shouldQuoteLiteralLookalikesWhenQuotingAllStrings() {
+		SoqlTest.quoteAllStrings();
+		List<String> values = new List<String>{
+			'TODAY',
+			'LAST_N_DAYS:30',
+			'(SELECT Id FROM Account)',
+			'2024-01-01T00:00:00Z'
+		};
+
+		Test.startTest();
+		for (String value : values) {
+			Soql.Condition condition = new Soql.Condition(Account.Name, Soql.EQUALS, value);
+			Assert.areEqual('Name = \'' + value + '\'', condition?.toString(), 'Did not quote ' + value);
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldKeepBindsWhenQuotingAllStrings() {
+		SoqlTest.quoteAllStrings();
+		Soql.Condition condition = new Soql.Condition(Account.Name, Soql.EQUALS, ':name');
+
+		Test.startTest();
+		String result = condition?.toString();
+		Test.stopTest();
+
+		Assert.areEqual('Name = :name', result, 'Quoted a bind variable');
+	}
+
+	@IsTest
+	private static void shouldNotQuoteInnerQueriesWhenQuotingAllStrings() {
+		SoqlTest.quoteAllStrings();
+		Soql.InnerQuery accountIds = new Soql.InnerQuery(Contact.SObjectType)
+			?.addSelect(Contact.AccountId)
+			?.toInnerQuery();
+		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)
+			?.addWhere(Account.Id, Soql.IN_COLLECTION, accountIds)
+			?.toSoql();
+		String expected = 'SELECT Id FROM Account WHERE Id IN (SELECT AccountId FROM Contact)';
+
+		Test.startTest();
+		SoqlTest.validateQuery(soql, expected);
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldRenderDateLiterals() {
+		SoqlTest.quoteAllStrings();
+
+		Test.startTest();
+		for (Soql.DateLiteral literal : Soql.DateLiteral.values()) {
+			SoqlTest.validateCloseDate(literal, literal?.name());
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldRenderRelativeDates() {
+		SoqlTest.quoteAllStrings();
+
+		Test.startTest();
+		for (Soql.DateUnit unit : Soql.DateUnit.values()) {
+			Soql.RelativeDate last = Soql.RelativeDate.last(2, unit);
+			Soql.RelativeDate next = Soql.RelativeDate.next(2, unit);
+			Soql.RelativeDate ago = Soql.RelativeDate.ago(2, unit);
+			SoqlTest.validateCloseDate(last, 'LAST_N_' + unit + ':2');
+			SoqlTest.validateCloseDate(next, 'NEXT_N_' + unit + ':2');
+			SoqlTest.validateCloseDate(ago, 'N_' + unit + '_AGO:2');
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldRejectInvalidRelativeDates() {
+		Test.startTest();
+		Exception negative = SoqlTest.catchRelativeDate(-1, Soql.DateUnit.DAYS);
+		Exception missingNumber = SoqlTest.catchRelativeDate(null, Soql.DateUnit.DAYS);
+		Exception missingUnit = SoqlTest.catchRelativeDate(1, null);
+		Test.stopTest();
+
+		Type expected = Soql.InvalidParameterValueException.class;
+		Assert.isInstanceOfType(negative, expected, 'Accepted a negative number');
+		Assert.isInstanceOfType(missingNumber, expected, 'Accepted a null number');
+		Assert.isInstanceOfType(missingUnit, expected, 'Accepted a null unit');
+	}
+
+	@IsTest
 	private static void shouldSelectSpecificFields() {
 		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.addSelect(User.FirstName)?.setRowLimit(1)?.toSoql();
 		String expected = 'SELECT Id, FirstName FROM User LIMIT 1';
@@ -2268,6 +2355,47 @@ private class SoqlTest {
 	}
 
 	// **** HELPER **** //
+
+	/**
+	 * @description Turns on the `SoqlQuoteAllStrings` parameter, so every String value but a bind is quoted
+	 */
+	private static void quoteAllStrings() {
+		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
+			DeveloperName = 'SoqlQuoteAllStrings',
+			Value__c = 'true'
+		);
+		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
+		DatabaseLayer.Utils.Plugins.init();
+	}
+
+	/**
+	 * @description Filters Opportunities on CloseDate by a date value, then checks the SOQL and runs it
+	 * @param value The date value, ex: a Soql.DateLiteral
+	 * @param literal The date literal the value should render as
+	 */
+	private static void validateCloseDate(Object value, String literal) {
+		Soql soql = DatabaseLayer.Soql.newQuery(Opportunity.SObjectType)
+			?.addWhere(Opportunity.CloseDate, Soql.EQUALS, value)
+			?.toSoql();
+		String expected = 'SELECT Id FROM Opportunity WHERE CloseDate = ' + literal;
+		SoqlTest.validateQuery(soql, expected);
+	}
+
+	/**
+	 * @description Builds a relative date, and returns what it throws
+	 * @param n The number of units
+	 * @param unit The unit
+	 * @return The exception, or null when none was thrown
+	 */
+	private static Exception catchRelativeDate(Integer n, Soql.DateUnit unit) {
+		Exception caught;
+		try {
+			Soql.RelativeDate.last(n, unit);
+		} catch (Exception error) {
+			caught = error;
+		}
+		return caught;
+	}
 
 	private static Exception catchSelectAll(Soql.Builder builder, SObjectField field, String path) {
 		Exception caught;

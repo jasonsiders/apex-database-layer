@@ -883,6 +883,30 @@ public class SoqlParser {
 	}
 
 	/**
+	 * @description A value the query wrote without quotes and that has no Apex type, ex: `TODAY` or a subquery. It
+	 * renders exactly as written, since {@link Soql.Condition} may quote a String
+	 */
+	private class UnquotedValue {
+		private final String token;
+
+		/**
+		 * @description Wraps the token
+		 * @param token The token, as written
+		 */
+		private UnquotedValue(String token) {
+			this.token = token;
+		}
+
+		/**
+		 * @description Renders the token as written
+		 * @return The token
+		 */
+		public override String toString() {
+			return this.token;
+		}
+	}
+
+	/**
 	 * @description Converts raw SOQL value tokens into their corresponding Apex types.
 	 */
 	private class ValueParser {
@@ -956,58 +980,57 @@ public class SoqlParser {
 		}
 
 		/**
-		 * @description Parses a date string into an Apex {@link Date}, returning the raw string if parsing fails
+		 * @description Parses a date string into an Apex {@link Date}, keeping the token as written if parsing fails
 		 * @param trimmed The date string to parse
-		 * @return A {@link Date} or the original string on failure
+		 * @return A {@link Date}, or the token as written on failure
 		 */
 		private Object parseDate(String trimmed) {
 			try {
 				return Date.valueOf(trimmed);
 			} catch (Exception error) {
-				return trimmed;
+				return new SoqlParser.UnquotedValue(trimmed);
 			}
 		}
 
 		/**
-		 * @description Parses a datetime string into an Apex {@link DateTime}, returning the raw string if parsing fails
+		 * @description Parses a datetime string into an Apex {@link DateTime}, keeping the token as written if parsing
+		 * fails
 		 * @param trimmed The datetime string to parse
-		 * @return A {@link DateTime} or the original string on failure
+		 * @return A {@link DateTime}, or the token as written on failure
 		 */
 		private Object parseDateTime(String trimmed) {
 			try {
 				return DateTime.valueOfGmt(trimmed);
 			} catch (Exception error) {
-				return trimmed;
+				return new SoqlParser.UnquotedValue(trimmed);
 			}
 		}
 
 		/**
-		 * @description Parses a parenthesized list token into a {@link List} of string values,
-		 * or returns the raw token if the list body contains a subquery
+		 * @description Parses a parenthesized list token into a {@link List} of values,
+		 * or keeps the token as written if the list body contains a subquery
 		 * @param trimmed The parenthesized list string, e.g. {@code ('a', 'b')}
-		 * @return A {@link List<String>} of values, or the original token for subqueries
+		 * @return A {@link List<Object>} of values, or the token as written for subqueries
 		 */
 		private Object parseList(String trimmed) {
 			String body = this.unwrap(trimmed);
 			Boolean isSubquery = body.toUpperCase().contains('SELECT');
 			if (isSubquery) {
-				return trimmed;
+				return new SoqlParser.UnquotedValue(trimmed);
 			} else {
 				return this.parseListItems(body);
 			}
 		}
 
 		/**
-		 * @description Parses each item of a list body, unquoting and unescaping its string literals
+		 * @description Parses each item of a list body like any other value, ex: `1` as an Integer
 		 * @param body The list body, without its parentheses
 		 * @return The parsed items, in order
 		 */
-		private List<String> parseListItems(String body) {
-			List<String> items = new List<String>{};
+		private List<Object> parseListItems(String body) {
+			List<Object> items = new List<Object>{};
 			for (String item : this.splitList(body)) {
-				String trimmedItem = item.trim();
-				Boolean isLiteral = trimmedItem.startsWith('\'') && trimmedItem.endsWith('\'');
-				String value = isLiteral ? this.parseStringLiteral(trimmedItem) : trimmedItem;
+				Object value = this.parse(item);
 				items?.add(value);
 			}
 			return items;
@@ -1038,9 +1061,10 @@ public class SoqlParser {
 		}
 
 		/**
-		 * @description Parses a numeric string as an Integer, then as a Decimal, falling back to the raw string
+		 * @description Parses a numeric string as an Integer, then as a Decimal, falling back to the token as written,
+		 * ex: a date literal
 		 * @param trimmed The numeric string to parse
-		 * @return An {@link Integer}, {@link Decimal}, or the original string
+		 * @return An {@link Integer}, {@link Decimal}, or the token as written
 		 */
 		private Object parseNumeric(String trimmed) {
 			try {
@@ -1049,7 +1073,7 @@ public class SoqlParser {
 				try {
 					return Decimal.valueOf(trimmed);
 				} catch (Exception decErr) {
-					return trimmed;
+					return new SoqlParser.UnquotedValue(trimmed);
 				}
 			}
 		}

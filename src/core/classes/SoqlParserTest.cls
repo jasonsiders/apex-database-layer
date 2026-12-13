@@ -638,7 +638,7 @@ private class SoqlParserTest {
 		Object result = parser.parseValue('TODAY');
 		Test.stopTest();
 
-		Assert.areEqual('TODAY', (String) result, 'Expected unrecognized token returned as-is');
+		Assert.areEqual('TODAY', String.valueOf(result), 'Expected unrecognized token rendered as written');
 	}
 
 	@IsTest
@@ -650,12 +650,12 @@ private class SoqlParserTest {
 		Object result = parser.parseValue('(SELECT Id FROM Account)');
 		Test.stopTest();
 
-		Assert.areEqual('(SELECT Id FROM Account)', (String) result, 'Expected subquery preserved as raw string');
+		Assert.areEqual('(SELECT Id FROM Account)', String.valueOf(result), 'Expected subquery rendered as written');
 	}
 
 	@IsTest
-	private static void shouldReturnStringForOutOfRangeDate() {
-		// Feb 30 is not a real date; parser should fall back to raw string rather than throw
+	private static void shouldKeepOutOfRangeDateAsWritten() {
+		// Feb 30 is not a real date; parser should keep it as written rather than throw
 		DatabaseLayer.useMocks();
 		SoqlParser parser = new SoqlParser();
 
@@ -663,11 +663,11 @@ private class SoqlParserTest {
 		Object result = parser.parseValue('2025-02-30');
 		Test.stopTest();
 
-		Assert.areEqual('2025-02-30', (String) result, 'Expected raw string for unparseable date');
+		Assert.areEqual('2025-02-30', String.valueOf(result), 'Expected unparseable date rendered as written');
 	}
 
 	@IsTest
-	private static void shouldReturnStringForInvalidDateFormat() {
+	private static void shouldKeepInvalidDateFormatAsWritten() {
 		DatabaseLayer.useMocks();
 		SoqlParser parser = new SoqlParser();
 
@@ -675,11 +675,11 @@ private class SoqlParserTest {
 		Object result = parser.parseValue('20200615XX');
 		Test.stopTest();
 
-		Assert.areEqual('20200615XX', (String) result, 'Expected raw string for non-date token');
+		Assert.areEqual('20200615XX', String.valueOf(result), 'Expected non-date token rendered as written');
 	}
 
 	@IsTest
-	private static void shouldReturnStringForNonNumericDate() {
+	private static void shouldKeepNonNumericDateAsWritten() {
 		DatabaseLayer.useMocks();
 		SoqlParser parser = new SoqlParser();
 
@@ -687,7 +687,7 @@ private class SoqlParserTest {
 		Object result = parser.parseValue('XXXX-06-15');
 		Test.stopTest();
 
-		Assert.areEqual('XXXX-06-15', (String) result, 'Expected raw string for non-numeric year');
+		Assert.areEqual('XXXX-06-15', String.valueOf(result), 'Expected non-numeric year rendered as written');
 	}
 
 	@IsTest
@@ -819,6 +819,28 @@ private class SoqlParserTest {
 		Test.stopTest();
 	}
 
+	@IsTest
+	private static void shouldRoundTripUnquotedValuesWhenQuotingAllStrings() {
+		DatabaseLayer.useMocks();
+		SoqlParserTest.quoteAllStrings();
+		List<String> queries = new List<String>{
+			'SELECT Id FROM Opportunity WHERE CloseDate = TODAY',
+			'SELECT Id FROM Opportunity WHERE CloseDate = LAST_N_DAYS:30',
+			'SELECT Id FROM Account WHERE Id IN (SELECT AccountId FROM Contact)',
+			'SELECT Id FROM Account WHERE Name = :name',
+			'SELECT Id FROM Account WHERE Name LIKE :pattern',
+			'SELECT Id FROM Opportunity WHERE Amount IN (1, 2)',
+			'SELECT Id FROM Account WHERE Name IN (\'A\', :name)'
+		};
+
+		Test.startTest();
+		for (String queryStr : queries) {
+			String result = DatabaseLayer.newSoql(queryStr)?.toString();
+			Assert.areEqual(queryStr, result, 'Unquoted value was not preserved');
+		}
+		Test.stopTest();
+	}
+
 	@SuppressWarnings('PMD.EmptyCatchBlock')
 	@IsTest
 	private static void shouldThrowQueryExceptionOnParseFailure() {
@@ -834,5 +856,19 @@ private class SoqlParserTest {
 			// As expected...
 		}
 		Test.stopTest();
+	}
+
+	// **** HELPER **** //
+
+	/**
+	 * @description Turns on the `SoqlQuoteAllStrings` parameter, so every String value but a bind is quoted
+	 */
+	private static void quoteAllStrings() {
+		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
+			DeveloperName = 'SoqlQuoteAllStrings',
+			Value__c = 'true'
+		);
+		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
+		DatabaseLayer.Utils.Plugins.init();
 	}
 }
