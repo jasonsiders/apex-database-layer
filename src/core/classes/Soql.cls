@@ -1871,20 +1871,35 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return The processed string value with proper escaping and quotes
 		 */
 		public virtual String processStringValue(String value) {
-			return '\'' + String.escapeSingleQuotes(value) + '\'';
+			return '\'' + this.escapeValue(value) + '\'';
 		}
 
 		/**
 		 * @description Escapes a value for a LIKE pattern, so its `%` and `_` match only themselves, not any characters
 		 * @param value The string value to escape
-		 * @return The value with its quotes, backslashes, and wildcards escaped
+		 * @return The value with its quotes, backslashes, control characters, and wildcards escaped
 		 */
 		protected String escapeLikeValue(String value) {
-			return String.escapeSingleQuotes(value)?.replace('%', '\\%')?.replace('_', '\\_');
+			return this.escapeValue(value)?.replace('%', '\\%')?.replace('_', '\\_');
 		}
 
 		global override String toString() {
 			return this.token;
+		}
+
+		/**
+		 * @description Escapes a value for a string literal; control characters become SOQL escapes, ex: `\n`, so
+		 * the query reads as written instead of breaking across lines
+		 * @param value The string value to escape
+		 * @return The value with its quotes, backslashes, and control characters escaped
+		 */
+		private String escapeValue(String value) {
+			return String.escapeSingleQuotes(value)
+				?.replace('\b', '\\b')
+				?.replace('\f', '\\f')
+				?.replace('\n', '\\n')
+				?.replace('\r', '\\r')
+				?.replace('\t', '\\t');
 		}
 	}
 

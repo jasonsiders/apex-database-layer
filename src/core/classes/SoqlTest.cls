@@ -1780,6 +1780,19 @@ private class SoqlTest {
 	}
 
 	@IsTest
+	private static void shouldEscapeControlCharactersInStringValues() {
+		String value = 'a\bb\fc\nd\re\tf';
+
+		Test.startTest();
+		String exact = Soql.EQUALS?.processStringValue(value);
+		String contains = Soql.CONTAINS?.processStringValue(value);
+		Test.stopTest();
+
+		Assert.areEqual('\'a\\bb\\fc\\nd\\re\\tf\'', exact, 'Control characters should render as SOQL escapes');
+		Assert.areEqual('\'%a\\bb\\fc\\nd\\re\\tf%\'', contains, 'Control characters should render as SOQL escapes');
+	}
+
+	@IsTest
 	private static void shouldQuoteLikeValuesThatLookLikeOtherLiterals() {
 		// LIKE compares text, so only a bind variable skips quoting, not what looks like an inner query or a date
 		Soql.Condition parenthesized = new Soql.Condition(Account.Name, Soql.CONTAINS, '(50% off)');
