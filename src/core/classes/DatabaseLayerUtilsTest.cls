@@ -28,25 +28,21 @@ private class DatabaseLayerUtilsTest {
 	}
 
 	@IsTest
-	private static void shouldReturnChildRelationshipsUnderHighStress() {
-		// The operation to retrieve Schema.ChildRelationships from an object can be expensive,
-		// so the class internally caches these results via an inner class.
-		// Successive calls to retrieve the same SObjectType's relationships
-		// should have similar performance implications as calling it once.
+	private static void shouldCacheChildRelationships() {
+		// Describing an object's child relationships is expensive, so repeat calls should reuse the cached describe.
+		// Asserts on the cache itself, since CPU time is too coarse (1ms) to compare reliably.
 		SObjectField field = Contact.AccountId;
-		DatabaseLayer.Utils.ChildRelationships.getChildRelationshipFrom(field);
-		Integer firstTime = Limits.getCpuTime();
+		DatabaseLayerUtils.ChildRelationships relationships = DatabaseLayer.Utils.ChildRelationships;
+		relationships.getChildRelationshipFrom(field);
+		Object cached = relationships.describes.get(Account.SObjectType);
 
-		for (Integer i = 0; i < 10; i++) {
-			Integer start = Limits.getCpuTime();
-			DatabaseLayer.Utils.ChildRelationships.getChildRelationshipFrom(field);
-			Integer thisTime = Limits.getCpuTime() - start;
-			Assert.areEqual(
-				true,
-				thisTime < firstTime,
-				'Took longer than initial call: ' + new List<Integer>{ firstTime, thisTime }
-			);
-		}
+		Test.startTest();
+		relationships.getChildRelationshipFrom(field);
+		Test.stopTest();
+
+		Object current = relationships.describes.get(Account.SObjectType);
+		Assert.isNotNull(cached, 'Did not cache the Account describe');
+		Assert.isTrue(cached === current, 'Rebuilt the cached Account describe');
 	}
 
 	@IsTest
