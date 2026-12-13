@@ -25,10 +25,12 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	private static final String QUOTE_ALL_STRINGS_PARAMETER = 'SoqlQuoteAllStrings';
 
 	/**
-	 * @description Builds the SOQL date literals that take a number, ex: `Soql.RelativeDate.last(30, Soql.DateUnit.DAYS)`
-	 * renders `LAST_N_DAYS:30`. For a literal that takes no number, ex: `TODAY`, use {@link Soql.DateLiteral}
+	 * @description Builds the SOQL date literals that take a number, ex:
+	 * `Soql.RelativeDate.last(30, Soql.DateUnit.DAYS)` renders `LAST_N_DAYS:30`. For a literal that takes no number,
+	 * ex: `TODAY`, use {@link Soql.DateLiteral}
 	 * @return The factory for those date literals
 	 */
+	// Named like a type so callers write Soql.RelativeDate.last(...): Apex allows no static methods on an inner class
 	@SuppressWarnings('PMD.PropertyNamingConventions')
 	global static Soql.RelativeDateFactory RelativeDate {
 		get {
@@ -1633,8 +1635,9 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			Boolean passesLiterals = isLike == false && this.quotesAllStrings() == false;
 			if (isBind || (passesLiterals && this.isUnquotedLiteral(value))) {
 				return value;
+			} else {
+				return this.operator?.processStringValue(value);
 			}
-			return this.operator?.processStringValue(value);
 		}
 
 		/**
@@ -1643,7 +1646,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return True when the org opts in through the `SoqlQuoteAllStrings` parameter
 		 */
 		private Boolean quotesAllStrings() {
-			String parameter = DatabaseLayer.Utils?.getParameter(QUOTE_ALL_STRINGS_PARAMETER);
+			String parameter = DatabaseLayer.Utils?.getParameter(Soql.QUOTE_ALL_STRINGS_PARAMETER);
 			return parameter == 'true';
 		}
 
@@ -1911,8 +1914,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	 * @description Exception thrown when invalid parameters are provided to cursor operations.
 	 */
 	global class InvalidParameterValueException extends Exception {
-		// Thrown for an invalid Soql.RelativeDateLiteral, and wraps System.InvalidParameterValueExceptions thrown by invalid
-		// fetch calls in Database.Cursors
+		// Thrown for an invalid Soql.RelativeDateLiteral, and wraps System.InvalidParameterValueExceptions thrown by
+		// invalid fetch calls in Database.Cursors
 	}
 
 	/**
@@ -2153,13 +2156,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	 * @description Builds the SOQL date literals that take a number. Reach it through {@link Soql.RelativeDate}
 	 */
 	global class RelativeDateFactory {
-		/**
-		 * @description Private, so callers reach the factory through {@link Soql.RelativeDate}
-		 */
-		@SuppressWarnings('PMD.EmptyStatementBlock')
-		private RelativeDateFactory() {
-		}
-
 		/**
 		 * @description The one unit that's `n` units before the current one, ex: `N_DAYS_AGO:2`
 		 * @param n The number of units back

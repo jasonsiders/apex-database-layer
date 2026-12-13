@@ -834,11 +834,10 @@ private class SoqlParserTest {
 		};
 
 		Test.startTest();
-		for (String queryStr : queries) {
-			String result = DatabaseLayer.newSoql(queryStr)?.toString();
-			Assert.areEqual(queryStr, result, 'Unquoted value was not preserved');
-		}
+		List<String> results = SoqlParserTest.roundTrip(queries);
 		Test.stopTest();
+
+		Assert.areEqual(queries, results, 'Unquoted value was not preserved');
 	}
 
 	@SuppressWarnings('PMD.EmptyCatchBlock')
@@ -856,5 +855,21 @@ private class SoqlParserTest {
 			// As expected...
 		}
 		Test.stopTest();
+	}
+
+	// **** HELPER **** //
+
+	/**
+	 * @description Parses each query string, then renders it back
+	 * @param queries The query strings
+	 * @return The rendered queries, in order
+	 */
+	private static List<String> roundTrip(List<String> queries) {
+		List<String> results = new List<String>{};
+		for (String queryStr : queries) {
+			String result = DatabaseLayer.newSoql(queryStr)?.toString();
+			results?.add(result);
+		}
+		return results;
 	}
 }

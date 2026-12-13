@@ -707,11 +707,16 @@ private class SoqlTest {
 		};
 
 		Test.startTest();
-		for (String value : values) {
-			Soql.Condition condition = new Soql.Condition(Account.Name, Soql.EQUALS, value);
-			Assert.areEqual('Name = \'' + value + '\'', condition?.toString(), 'Did not quote ' + value);
-		}
+		List<String> results = SoqlTest.renderNameConditions(values);
 		Test.stopTest();
+
+		List<String> expected = new List<String>{
+			'Name = \'TODAY\'',
+			'Name = \'LAST_N_DAYS:30\'',
+			'Name = \'(SELECT Id FROM Account)\'',
+			'Name = \'2024-01-01T00:00:00Z\''
+		};
+		Assert.areEqual(expected, results, 'Did not quote every String');
 	}
 
 	@IsTest
@@ -2355,6 +2360,20 @@ private class SoqlTest {
 	}
 
 	// **** HELPER **** //
+
+	/**
+	 * @description Renders a `Name = <value>` condition for each value
+	 * @param values The condition values
+	 * @return The rendered conditions, in order
+	 */
+	private static List<String> renderNameConditions(List<String> values) {
+		List<String> results = new List<String>{};
+		for (String value : values) {
+			Soql.Condition condition = new Soql.Condition(Account.Name, Soql.EQUALS, value);
+			results?.add(condition?.toString());
+		}
+		return results;
+	}
 
 	/**
 	 * @description Filters Opportunities on CloseDate by a date value, then checks the SOQL and runs it
