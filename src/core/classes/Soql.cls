@@ -21,6 +21,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	global static final Operator NOT_CONTAINS = new Soql.ContainsOperator('NOT LIKE');
 	// Other constants
 	private static final Soql.LogicType DEFAULT_LOGIC_TYPE = Soql.LogicType.ALL_CONDITIONS;
+	private static final Pattern BIND_NAME = Pattern.compile(':\\w+');
 	private static final String ID_REFERENCE = 'Id';
 	private static final String QUOTE_ALL_STRINGS_PARAMETER = 'SoqlQuoteAllStrings';
 
@@ -1630,14 +1631,28 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		private String processString(String value) {
 			// Allow special modifiers (bind variables, inner queries, & relative date literals) to pass through unmodified;
 			// LIKE compares text, so it only allows bind variables
-			Boolean isBind = value?.startsWith(':') == true;
+			Boolean quotesAllStrings = this.quotesAllStrings();
+			Boolean isBind = this.isBind(value, quotesAllStrings);
 			Boolean isLike = this.operator?.toString()?.endsWith('LIKE') == true;
-			Boolean passesLiterals = isLike == false && this.quotesAllStrings() == false;
+			Boolean passesLiterals = isLike == false && quotesAllStrings == false;
 			if (isBind || (passesLiterals && this.isUnquotedLiteral(value))) {
 				return value;
 			} else {
 				return this.operator?.processStringValue(value);
 			}
+		}
+
+		/**
+		 * @description A String that starts with `:` is a bind. With `SoqlQuoteAllStrings` on, it must also be only a
+		 * bind name, ex: `:name`, so text like `:North America` is quoted
+		 * @param value The string value
+		 * @param quotesAllStrings Whether the org opts in to quoting every String but a bind
+		 * @return True when the value is a bind
+		 */
+		private Boolean isBind(String value, Boolean quotesAllStrings) {
+			Boolean isPrefixed = value?.startsWith(':') == true;
+			Boolean isName = isPrefixed && Soql.BIND_NAME?.matcher(value)?.matches() == true;
+			return isPrefixed && (quotesAllStrings == false || isName);
 		}
 
 		/**

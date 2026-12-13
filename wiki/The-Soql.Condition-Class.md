@@ -34,7 +34,7 @@ To use `OR` logic instead, use the [setOuterWhereLogic](./The-Soql.Builder-Class
 
 A String value is quoted, ex: `Name = 'Acme'`, unless it starts with `:`, which makes it a bind, ex: `Name = :name`.
 
-By default, a String that looks like a date literal, an inner query, or a DateTime is also left unquoted, so `new Soql.Condition(Account.Name, Soql.EQUALS, 'TODAY')` renders `Name = TODAY`. The [`SoqlQuoteAllStrings`](./DatabaseLayerParameter__mdt#soqlquoteallstrings) parameter turns this off, and the next major version removes it. Pass those values as types instead, which render the same either way:
+By default, a String that looks like a date literal, an inner query, or a DateTime is also left unquoted, so `new Soql.Condition(Account.Name, Soql.EQUALS, 'TODAY')` renders `Name = TODAY`. The [`SoqlQuoteAllStrings`](./DatabaseLayerParameter__mdt#soqlquoteallstrings) parameter turns this off, and the next major version removes it. With the parameter on, a bind must also be only a name, so `':North America'` renders `':North America'`. Pass those values as types instead, which render the same either way:
 
 | Value                                            | Type                                                               | Renders                           |
 | ------------------------------------------------ | ------------------------------------------------------------------ | --------------------------------- |

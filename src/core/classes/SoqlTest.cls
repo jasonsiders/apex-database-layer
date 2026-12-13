@@ -654,6 +654,7 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldNotQuoteRelativeDateLiterals() {
+		DatabaseLayerTestUtils.mockQuoteAllStrings(false);
 		Soql soql = DatabaseLayer.Soql.newQuery(Opportunity.SObjectType)
 			?.addWhere(Opportunity.CloseDate, Soql.EQUALS, 'THIS_FISCAL_QUARTER')
 			?.toSoql();
@@ -666,6 +667,7 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldNotQuoteParameterizedDateLiterals() {
+		DatabaseLayerTestUtils.mockQuoteAllStrings(false);
 		Soql soql = DatabaseLayer.Soql.newQuery(Opportunity.SObjectType)
 			?.addWhere(Opportunity.CloseDate, Soql.EQUALS, 'NEXT_N_QUARTERS:2')
 			?.toSoql();
@@ -698,12 +700,14 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldQuoteLiteralLookalikesWhenQuotingAllStrings() {
-		DatabaseLayerTestUtils.quoteAllStrings();
+		DatabaseLayerTestUtils.mockQuoteAllStrings(true);
 		List<String> values = new List<String>{
 			'TODAY',
 			'LAST_N_DAYS:30',
 			'(SELECT Id FROM Account)',
-			'2024-01-01T00:00:00Z'
+			'2024-01-01T00:00:00Z',
+			':North America',
+			':)'
 		};
 
 		Test.startTest();
@@ -714,14 +718,16 @@ private class SoqlTest {
 			'Name = \'TODAY\'',
 			'Name = \'LAST_N_DAYS:30\'',
 			'Name = \'(SELECT Id FROM Account)\'',
-			'Name = \'2024-01-01T00:00:00Z\''
+			'Name = \'2024-01-01T00:00:00Z\'',
+			'Name = \':North America\'',
+			'Name = \':)\''
 		};
 		Assert.areEqual(expected, results, 'Did not quote every String');
 	}
 
 	@IsTest
 	private static void shouldKeepBindsWhenQuotingAllStrings() {
-		DatabaseLayerTestUtils.quoteAllStrings();
+		DatabaseLayerTestUtils.mockQuoteAllStrings(true);
 		Soql.Condition condition = new Soql.Condition(Account.Name, Soql.EQUALS, ':name');
 
 		Test.startTest();
@@ -733,7 +739,7 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldNotQuoteInnerQueriesWhenQuotingAllStrings() {
-		DatabaseLayerTestUtils.quoteAllStrings();
+		DatabaseLayerTestUtils.mockQuoteAllStrings(true);
 		Soql.InnerQuery accountIds = new Soql.InnerQuery(Contact.SObjectType)
 			?.addSelect(Contact.AccountId)
 			?.toInnerQuery();
@@ -749,7 +755,7 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldRenderDateLiterals() {
-		DatabaseLayerTestUtils.quoteAllStrings();
+		DatabaseLayerTestUtils.mockQuoteAllStrings(true);
 
 		Test.startTest();
 		for (Soql.DateLiteral literal : Soql.DateLiteral.values()) {
@@ -760,7 +766,7 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldRenderRelativeDates() {
-		DatabaseLayerTestUtils.quoteAllStrings();
+		DatabaseLayerTestUtils.mockQuoteAllStrings(true);
 
 		Test.startTest();
 		for (Soql.DateUnit unit : Soql.DateUnit.values()) {

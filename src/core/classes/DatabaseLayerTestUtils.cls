@@ -71,12 +71,13 @@ global class DatabaseLayerTestUtils {
 	}
 
 	/**
-	 * @description Mocks the `SoqlQuoteAllStrings` parameter on, so every String value but a bind is quoted
+	 * @description Mocks the `SoqlQuoteAllStrings` parameter, so a test doesn't depend on the org's own setting
+	 * @param isEnabled True to quote every String value but a bind
 	 */
-	public static void quoteAllStrings() {
+	public static void mockQuoteAllStrings(Boolean isEnabled) {
 		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
 			DeveloperName = 'SoqlQuoteAllStrings',
-			Value__c = 'true'
+			Value__c = String.valueOf(isEnabled)
 		);
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
 		DatabaseLayer.Utils.Plugins.init();

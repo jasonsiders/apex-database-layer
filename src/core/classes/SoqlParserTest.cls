@@ -822,7 +822,7 @@ private class SoqlParserTest {
 	@IsTest
 	private static void shouldRoundTripUnquotedValuesWhenQuotingAllStrings() {
 		DatabaseLayer.useMocks();
-		DatabaseLayerTestUtils.quoteAllStrings();
+		DatabaseLayerTestUtils.mockQuoteAllStrings(true);
 		List<String> queries = new List<String>{
 			'SELECT Id FROM Opportunity WHERE CloseDate = TODAY',
 			'SELECT Id FROM Opportunity WHERE CloseDate = LAST_N_DAYS:30',
