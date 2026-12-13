@@ -146,6 +146,7 @@ public without sharing class DatabaseLayerUtils {
 	 * Provides efficient access to relationship metadata with built-in caching for performance.
 	 */
 	public class ChildRelationships {
+		@TestVisible
 		private Map<SObjectType, DatabaseLayerUtils.CachedDescribe> describes;
 
 		/**
