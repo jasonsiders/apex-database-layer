@@ -701,13 +701,13 @@ private class SoqlTest {
 	@IsTest
 	private static void shouldQuoteParenthesizedStrings() {
 		DatabaseLayerTestUtils.passLiteralsThrough();
-		List<String> values = new List<String>{ '(Old) Account', '(Select Partners)' };
+		List<String> values = new List<String>{ '(Old) Account', '(Select one from the list)' };
 
 		Test.startTest();
 		List<String> results = SoqlTest.renderNameConditions(values);
 		Test.stopTest();
 
-		List<String> expected = new List<String>{ 'Name = \'(Old) Account\'', 'Name = \'(Select Partners)\'' };
+		List<String> expected = new List<String>{ 'Name = \'(Old) Account\'', 'Name = \'(Select one from the list)\'' };
 		Assert.areEqual(expected, results, 'Passed a parenthesized String through unquoted');
 	}
 
@@ -747,7 +747,8 @@ private class SoqlTest {
 			'LAST_N_DAYS:30',
 			'2024-01-01T00:00:00Z',
 			':North America',
-			':)'
+			':)',
+			':name'
 		};
 
 		Test.startTest();
@@ -759,21 +760,10 @@ private class SoqlTest {
 			'Name = \'LAST_N_DAYS:30\'',
 			'Name = \'2024-01-01T00:00:00Z\'',
 			'Name = \':North America\'',
-			'Name = \':)\''
+			'Name = \':)\'',
+			'Name = :name'
 		};
-		Assert.areEqual(expected, results, 'Did not quote every String');
-	}
-
-	@IsTest
-	private static void shouldKeepBindsWhenQuotingAllStrings() {
-		DatabaseLayerTestUtils.quoteAllStrings();
-		Soql.Condition condition = new Soql.Condition(Account.Name, Soql.EQUALS, ':name');
-
-		Test.startTest();
-		String result = condition?.toString();
-		Test.stopTest();
-
-		Assert.areEqual('Name = :name', result, 'Quoted a bind variable');
+		Assert.areEqual(expected, results, 'Did not quote every String but a bind');
 	}
 
 	@IsTest
@@ -2432,7 +2422,8 @@ private class SoqlTest {
 			?.toSoql();
 		String expected = 'SELECT Id FROM Opportunity WHERE CloseDate = ' + literal;
 		if (literal?.contains('FISCAL') == true) {
-			Assert.areEqual(expected, soql?.toString(), 'Unexpected SOQL output');
+			String actual = soql?.toString();
+			Assert.areEqual(expected, actual, 'Unexpected SOQL output');
 		} else {
 			SoqlTest.validateQuery(soql, expected);
 		}

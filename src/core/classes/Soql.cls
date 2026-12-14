@@ -26,8 +26,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	private static final String ID_REFERENCE = 'Id';
 	// The DatabaseLayerParameter__mdt record that opts in to quoting every String but a bind
 	private static final String QUOTE_ALL_STRINGS_PARAMETER = 'SoqlQuoteAllStrings';
-	// A subquery written as text, ex: `(SELECT Id FROM Contact)`, which callers must pass as a Soql.InnerQuery
-	private static final Pattern SUBQUERY = Pattern.compile('(?is)\\(\\s*SELECT\\s.+\\sFROM\\s.+\\)');
 
 	/**
 	 * @description Builds the SOQL date literals that take a number, ex:
@@ -1658,52 +1656,53 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			return '(' + String.join(outputs, ', ') + ')';
 		}
 
-		private String processString(String value) {
-			// Binds pass through unquoted. Date literals and DateTimes as Strings pass through only while
-			// SoqlQuoteAllStrings is off; when it's on, a bind must be a bare name, ex: `:name`. LIKE only allows binds
-			Boolean quotesAllStrings = this.quotesAllStrings();
-			Boolean isBind = this.isBind(value, quotesAllStrings);
-			Boolean isLike = this.isLike();
-			Boolean passesLiterals = isLike == false && quotesAllStrings == false;
-			if (isBind || (passesLiterals && this.isUnquotedLiteral(value))) {
-				return value;
-			} else {
-				return this.operator?.processStringValue(value);
-			}
-		}
-
 		/**
-		 * @description LIKE compares text, so its value is never a subquery or a literal
-		 * @return True when the operator is LIKE or NOT LIKE
+		 * @description Quotes a String value, unless `SoqlQuoteAllStrings` lets it go into SOQL as is
+		 * @param value The string value
+		 * @return The value as it goes into SOQL
 		 */
-		private Boolean isLike() {
-			return this.operator?.toString()?.endsWith('LIKE') == true;
+		private String processString(String value) {
+			Boolean isUnquoted = this.quotesAllStrings() ? this.isBindName(value) : this.isLegacyUnquoted(value);
+			return isUnquoted ? value : this.operator?.processStringValue(value);
 		}
 
 		/**
-		 * @description A subquery goes in as a Soql.InnerQuery, which carries its binds; never as a String
-		 * @throws System.IllegalArgumentException When the value is a subquery written as a String
+		 * @description With `SoqlQuoteAllStrings` on, only a bare bind name, ex: `:name`, goes in unquoted, so text
+		 * like `:North America` is quoted
+		 * @param value The string value
+		 * @return True when the value is a bind name
+		 */
+		private Boolean isBindName(String value) {
+			return Soql.BIND_NAME?.matcher(value)?.matches() == true;
+		}
+
+		/**
+		 * @description With `SoqlQuoteAllStrings` off, binds go in unquoted, and so do date literals and DateTimes
+		 * unless LIKE compares them as text
+		 * @param value The string value
+		 * @return True when the value goes in unquoted
+		 */
+		private Boolean isLegacyUnquoted(String value) {
+			Boolean isBind = value?.startsWith(':') == true;
+			Boolean isLike = this.operator?.toString()?.endsWith('LIKE') == true;
+			return isBind || (isLike == false && this.isUnquotedLiteral(value));
+		}
+
+		/**
+		 * @description Only IN and NOT IN take a subquery, which goes in as a Soql.InnerQuery to carry its binds; a
+		 * String there that starts with `(` is a subquery or list written as text
+		 * @throws System.IllegalArgumentException When an IN or NOT IN value is a String that starts with `(`
 		 */
 		private void validateValue() {
-			Boolean isText = this.value instanceof String && this.isLike() == false;
-			if (isText && Soql.SUBQUERY?.matcher((String) this.value)?.matches() == true) {
-				String message = 'Use a Soql.InnerQuery for a subquery, not a String: ' + this.value;
+			String token = this.operator?.toString();
+			Boolean isIn = token == 'IN' || token == 'NOT IN';
+			Boolean isParenthesized =
+				this.value instanceof String && ((String) this.value)?.trim()?.startsWith('(') == true;
+			if (isIn && isParenthesized) {
+				String message = 'Use a Soql.InnerQuery or a collection, not a String: ' + this.value;
 				System.IllegalArgumentException error = new System.IllegalArgumentException(message);
 				throw error;
 			}
-		}
-
-		/**
-		 * @description A String that starts with `:` is a bind. With `SoqlQuoteAllStrings` on, it must also be only a
-		 * bind name, ex: `:name`, so text like `:North America` is quoted
-		 * @param value The string value
-		 * @param quotesAllStrings Whether the org opts in to quoting every String but a bind
-		 * @return True when the value is a bind
-		 */
-		private Boolean isBind(String value, Boolean quotesAllStrings) {
-			Boolean isPrefixed = value?.startsWith(':') == true;
-			Boolean isName = isPrefixed && Soql.BIND_NAME?.matcher(value)?.matches() == true;
-			return isPrefixed && (quotesAllStrings == false || isName);
 		}
 
 		/**
@@ -1717,8 +1716,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		}
 
 		/**
-		 * @description Date literals and DateTimes go into SOQL as is, without quotes. Any other String that starts
-		 * with `(` is text, ex: `(Old) Account`, since a subquery String throws in {@link validateValue}
+		 * @description Date literals and DateTimes go into SOQL as is, without quotes
 		 * @param value The string value
 		 * @return True when the value is one of them
 		 */
@@ -2274,8 +2272,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @throws Soql.InvalidParameterValueException When the number is null or negative, or the unit is null
 		 */
 		private RelativeDateLiteral(String template, Integer count, Soql.DateUnit unit) {
-			this.validate(count, unit);
 			this.literal = this.render(template, count, unit);
+			this.validate();
 		}
 
 		/**
@@ -2294,20 +2292,19 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return The date literal, ex: `LAST_N_DAYS:30`
 		 */
 		private String render(String template, Integer count, Soql.DateUnit unit) {
-			String name = template?.replace('{0}', unit?.name());
+			String unitName = unit?.name() ?? '';
+			String name = template?.replace('{0}', unitName);
 			return name + ':' + count;
 		}
 
 		/**
-		 * @description SOQL rejects a date literal without a unit or a whole number
-		 * @param count The number of units
-		 * @param unit The unit
-		 * @throws Soql.InvalidParameterValueException When the number is null or negative, or the unit is null
+		 * @description Checks the rendered literal against SOQL's date literal grammar, which rejects a null unit and
+		 * a null or negative number
+		 * @throws Soql.InvalidParameterValueException When the literal isn't a valid SOQL date literal
 		 */
-		private void validate(Integer count, Soql.DateUnit unit) {
-			Boolean isValid = count >= 0 && unit != null;
-			if (isValid == false) {
-				String message = 'Invalid relative date: count must be 0 or more, and unit must not be null';
+		private void validate() {
+			if (DatabaseLayer.Utils.isDateLiteral(this.literal) == false) {
+				String message = 'Invalid relative date: ' + this.literal;
 				Soql.InvalidParameterValueException error = new Soql.InvalidParameterValueException(message);
 				throw error;
 			}

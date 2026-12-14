@@ -351,7 +351,9 @@ public class SoqlParser {
 				return new Soql.Condition(fieldName, operator, body);
 			}
 		}
-		return new Soql.Condition(fieldName, new SoqlParser.RawLikeOperator(op), parsed);
+		Soql.Operator operator = new SoqlParser.RawLikeOperator(op);
+		Object pattern = VALUE_PARSER?.parse(rawValue);
+		return new Soql.Condition(fieldName, operator, pattern);
 	}
 
 	/**
@@ -554,9 +556,9 @@ public class SoqlParser {
 
 	/**
 	 * @description Parses a raw SOQL value token into an appropriate Apex type (Boolean, Date,
-	 * DateTime, Integer, Decimal, List, or String).
+	 * DateTime, Integer, Decimal, List, or a String for a bind); a string literal stays as written.
 	 * @param token The raw value token from the query
-	 * @return The parsed value, or the original token string if no conversion applies
+	 * @return The parsed value, or the token as written if no conversion applies
 	 */
 	@TestVisible
 	private Object parseValue(String token) {
@@ -884,9 +886,9 @@ public class SoqlParser {
 	}
 
 	/**
-	 * @description A value with no Apex type that must render exactly as the query wrote it, ex: `TODAY`, a subquery,
-	 * or a string literal that starts with `:` or `(`, since {@link Soql.Condition} may quote a String, read it as a
-	 * bind, or reject it as a subquery
+	 * @description A value that must render exactly as the query wrote it, ex: `TODAY`, a subquery, or a string
+	 * literal, since {@link Soql.Condition} may quote a String, unquote one that looks like a date literal, or read
+	 * one as a bind
 	 */
 	private class VerbatimValue {
 		/**
@@ -931,10 +933,8 @@ public class SoqlParser {
 				return false;
 			} else if (trimmed?.startsWith(':') == true) {
 				return trimmed;
-			} else if (this.isVerbatimLiteral(trimmed)) {
-				return new SoqlParser.VerbatimValue(trimmed);
 			} else if (trimmed?.startsWith('\'') == true) {
-				return this.parseStringLiteral(trimmed);
+				return new SoqlParser.VerbatimValue(trimmed);
 			} else if (trimmed?.startsWith('(') == true) {
 				return this.parseList(trimmed);
 			} else if (this.isDateTime(upper)) {
@@ -1086,35 +1086,15 @@ public class SoqlParser {
 		}
 
 		/**
-		 * @description Converts a raw LIKE value token; a string literal keeps its escapes, ex: `\%`, since
-		 * {@link SoqlParser.RawLikeOperator} renders it as written
+		 * @description Unwraps a LIKE string literal, so a simple pattern can map to {@link Soql.CONTAINS},
+		 * {@link Soql.STARTS_WITH}, or {@link Soql.ENDS_WITH}; a raw pattern renders as written instead
 		 * @param token The raw token string from the query
 		 * @return The pattern with escaped single quotes resolved, or the parsed value if it isn't a string literal
 		 */
 		private Object parsePattern(String token) {
 			String trimmed = token?.trim();
-			Boolean isLiteral = trimmed?.startsWith('\'') == true && this.isVerbatimLiteral(trimmed) == false;
+			Boolean isLiteral = trimmed?.startsWith('\'') == true;
 			return isLiteral ? this.unwrap(trimmed).replace('\\\'', '\'') : this.parse(token);
-		}
-
-		/**
-		 * @description A string literal that starts with `:` or `(`, ex: `':foo'`, stays as written: as a String,
-		 * {@link Soql.Condition} would read it as a bind, or reject it as a subquery
-		 * @param trimmed The raw token, trimmed
-		 * @return True when the token is such a string literal
-		 */
-		private Boolean isVerbatimLiteral(String trimmed) {
-			return trimmed?.startsWith('\':') == true || trimmed?.startsWith('\'(') == true;
-		}
-
-		/**
-		 * @description Unquotes and unescapes a single-quoted SOQL string literal
-		 * @param trimmed The quoted string literal, including surrounding single quotes
-		 * @return The unquoted string value with its SOQL escapes resolved
-		 */
-		private String parseStringLiteral(String trimmed) {
-			String body = this.unwrap(trimmed);
-			return this.unescape(body);
 		}
 
 		/**
@@ -1125,48 +1105,6 @@ public class SoqlParser {
 		private String unwrap(String trimmed) {
 			return trimmed.substring(1, trimmed.length() - 1);
 		}
-
-		/**
-		 * @description Resolves each SOQL escape in {@code body}, ex: `\\` to `\`; an unknown escape stays as written
-		 * @param body The text of a string literal
-		 * @return The unescaped text
-		 */
-		private String unescape(String body) {
-			// Splitting on each escaped backslash, `\\`, leaves every other backslash starting an escape
-			List<String> segments = body.split('\\\\\\\\', -1);
-			List<String> resolved = this.resolveSegments(segments);
-			return String.join(resolved, '\\');
-		}
-
-		/**
-		 * @description Resolves the SOQL escapes in each segment of a split string literal
-		 * @param segments The segments between escaped backslashes
-		 * @return The resolved segments, in order
-		 */
-		private List<String> resolveSegments(List<String> segments) {
-			List<String> resolved = new List<String>{};
-			for (String segment : segments) {
-				String unescaped = this.resolveEscapes(segment);
-				resolved?.add(unescaped);
-			}
-			return resolved;
-		}
-
-		/**
-		 * @description Resolves the SOQL escapes in text that holds no escaped backslash, ex: `\n` to a line break
-		 * @param segment The text to resolve
-		 * @return The text with its escapes resolved
-		 */
-		private String resolveEscapes(String segment) {
-			return segment
-				?.replace('\\\'', '\'')
-				?.replace('\\"', '"')
-				?.replaceAll('(?i)\\\\b', '\b')
-				?.replaceAll('(?i)\\\\f', '\f')
-				?.replaceAll('(?i)\\\\n', '\n')
-				?.replaceAll('(?i)\\\\r', '\r')
-				?.replaceAll('(?i)\\\\t', '\t');
-		}
 	}
 
 	/**
@@ -1175,17 +1113,12 @@ public class SoqlParser {
 	 * this operator does not add additional wildcard characters around the value.
 	 */
 	private class RawLikeOperator extends Soql.Operator {
+		/**
+		 * @description Wraps the LIKE token, since Soql.Operator's constructor is protected
+		 * @param token The operator, ex: `LIKE` or `NOT LIKE`
+		 */
 		private RawLikeOperator(String token) {
 			super(token);
-		}
-
-		/**
-		 * @description Quotes the pattern as parsed, which keeps its escapes, ex: `\\%`; parsing only unescapes quotes
-		 * @param value The pattern
-		 * @return The quoted pattern
-		 */
-		public override String processStringValue(String value) {
-			return '\'' + value?.replace('\'', '\\\'') + '\'';
 		}
 	}
 }

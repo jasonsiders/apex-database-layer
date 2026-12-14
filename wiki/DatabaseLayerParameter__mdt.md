@@ -57,11 +57,11 @@ See [Plugin: Soql.PreAndPostProcessor](./Plugin:-Soql.PreAndPostProcessor) for f
 
 ### `SoqlQuoteAllStrings`
 
-|                   |                                                                                                                                                     |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Purpose**       | Makes [`Soql.Condition`](./The-Soql.Condition-Class) quote every String value except a bind, ex: `':name'`. The next major version does this always |
-| **Value**         | `true` to quote. Any other value, or no record, keeps Strings that look like date literals or DateTimes unquoted                                    |
-| **Example Value** | `true`                                                                                                                                              |
+|                   |                                                                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Purpose**       | Makes [`Soql.Condition`](./The-Soql.Condition-Class) quote every String value except a bind, ex: `:name`. The next major version does this always |
+| **Value**         | `true` to quote. Any other value, or no record, keeps Strings that look like date literals or DateTimes unquoted                                  |
+| **Example Value** | `true`                                                                                                                                            |
 
 Before turning it on, pass those values as types instead of Strings: a [`Soql.DateLiteral`](./The-Soql.DateLiteral-Enum), a [`Soql.RelativeDateLiteral`](./The-Soql.RelativeDateLiteral-Class), a [`Soql.InnerQuery`](./The-Soql.InnerQuery-Class), or a `DateTime`.
 
