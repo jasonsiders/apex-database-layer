@@ -21,7 +21,27 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	global static final Operator NOT_CONTAINS = new Soql.ContainsOperator('NOT LIKE');
 	// Other constants
 	private static final Soql.LogicType DEFAULT_LOGIC_TYPE = Soql.LogicType.ALL_CONDITIONS;
+	// A bare bind name, ex: `:name`, which SoqlQuoteAllStrings leaves unquoted; an Apex name starts with a letter
+	private static final Pattern BIND_NAME = Pattern.compile(':[A-Za-z]\\w*');
 	private static final String ID_REFERENCE = 'Id';
+	// The DatabaseLayerParameter__mdt record that opts in to quoting every String but a bind
+	private static final String QUOTE_ALL_STRINGS_PARAMETER = 'SoqlQuoteAllStrings';
+	// A subquery anywhere in a SELECT clause written as text, ex: `Name, (SELECT Id FROM Contacts)`
+	private static final Pattern SUBQUERY = Pattern.compile('(?i)\\(\\s*SELECT\\s');
+
+	/**
+	 * @description Builds the SOQL date literals that take a number, ex:
+	 * `Soql.RelativeDate.last(30, Soql.DateUnit.DAYS)` renders `LAST_N_DAYS:30`. For a literal that takes no number,
+	 * ex: `TODAY`, use {@link Soql.DateLiteral}
+	 * @return The factory for those date literals
+	 */
+	// Named like a type so callers write Soql.RelativeDate.last(...): Apex allows no static methods on an inner class
+	@SuppressWarnings('PMD.PropertyNamingConventions')
+	global static Soql.RelativeDateFactory RelativeDate {
+		get {
+			return new Soql.RelativeDateFactory();
+		}
+	}
 
 	// Member Properties:
 	/**
@@ -158,6 +178,49 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	}
 
 	// **** ENUMS *** //
+	/**
+	 * @description SOQL date literals that take no number, ex: `TODAY`. For one that takes a number, ex:
+	 * `LAST_N_DAYS:30`, use {@link Soql.RelativeDate}
+	 */
+	global enum DateLiteral {
+		YESTERDAY,
+		TODAY,
+		TOMORROW,
+		LAST_WEEK,
+		THIS_WEEK,
+		NEXT_WEEK,
+		LAST_MONTH,
+		THIS_MONTH,
+		NEXT_MONTH,
+		LAST_QUARTER,
+		THIS_QUARTER,
+		NEXT_QUARTER,
+		LAST_YEAR,
+		THIS_YEAR,
+		NEXT_YEAR,
+		LAST_FISCAL_QUARTER,
+		THIS_FISCAL_QUARTER,
+		NEXT_FISCAL_QUARTER,
+		LAST_FISCAL_YEAR,
+		THIS_FISCAL_YEAR,
+		NEXT_FISCAL_YEAR,
+		LAST_90_DAYS,
+		NEXT_90_DAYS
+	}
+
+	/**
+	 * @description The units a {@link Soql.RelativeDateLiteral} counts in
+	 */
+	global enum DateUnit {
+		DAYS,
+		WEEKS,
+		MONTHS,
+		QUARTERS,
+		YEARS,
+		FISCAL_QUARTERS,
+		FISCAL_YEARS
+	}
+
 	/**
 	 * @description SOQL aggregate and date functions available for use in SELECT clauses.
 	 */
@@ -811,12 +874,12 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param fieldName The field name to select
 		 * @param alias The alias for the field
 		 * @return This Builder instance for method chaining
+		 * @throws System.IllegalArgumentException When the field name holds a subquery; use a {@link Soql.Subquery}
 		 */
 		global Soql.Builder addSelect(String fieldName, String alias) {
+			this.validateSelectField(fieldName);
 			String clause = String.join(new List<String>{ fieldName, alias }, ' ')?.trim();
-			this.selectables?.add(clause);
-			// A field added back after a deselect stays when pending selectAll requests expand
-			this.pendingSelectAll?.include(clause);
+			this.addSelectClause(clause);
 			return this;
 		}
 
@@ -942,7 +1005,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			for (Soql.Selectable field : fields) {
 				if (field != null) {
 					this.handleSelectableLogic(field);
-					this.addSelect(field?.toString());
+					String clause = field?.toString();
+					this.addSelectClause(clause);
 				}
 			}
 			return this;
@@ -1145,18 +1209,15 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		}
 
 		/**
-		 * @description Adds a WHERE condition using field name, operator, and value.
+		 * @description Adds a WHERE condition using field name, operator, and value. Binds an InnerQuery or Binder
+		 * value carries are copied now, so finish an InnerQuery before adding it
 		 * @param fieldName The field name to filter on
 		 * @param operator The comparison operator
 		 * @param value The value to compare against
 		 * @return This Builder instance for method chaining
 		 */
 		global Soql.Builder addWhere(String fieldName, Soql.Operator operator, Object value) {
-			this.addBindsFromValue(value);
-			// Store as text, like the removed typed overloads did, so InnerQuery text matches the binds copied above
-			Boolean hasBinds = value instanceof Soql.InnerQuery || value instanceof Soql.Binder;
-			Object conditionValue = hasBinds ? value.toString() : value;
-			Soql.Condition condition = new Soql.Condition(fieldName, operator, conditionValue);
+			Soql.Condition condition = new Soql.Condition(fieldName, operator, value);
 			return this.addWhere(condition);
 		}
 
@@ -1465,6 +1526,29 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			return this.usage?.toString()?.replace('_', ' ');
 		}
 
+		/**
+		 * @description Adds a rendered clause to the SELECT clause
+		 * @param clause The clause, ex: `Name` or `(SELECT Id FROM Contacts)`
+		 */
+		private void addSelectClause(String clause) {
+			this.selectables?.add(clause);
+			// A field added back after a deselect stays when pending selectAll requests expand
+			this.pendingSelectAll?.include(clause);
+		}
+
+		/**
+		 * @description A subquery goes in as a Soql.Subquery, which carries its binds up; never as a String
+		 * @param fieldName The field name to select
+		 * @throws System.IllegalArgumentException When the field name holds a subquery, ex: `Name, (SELECT Id FROM Contacts)`
+		 */
+		private void validateSelectField(String fieldName) {
+			if (fieldName != null && Soql.SUBQUERY?.matcher(fieldName)?.find() == true) {
+				String message = 'Use a Soql.Subquery to select a subquery, not a String: ' + fieldName;
+				System.IllegalArgumentException error = new System.IllegalArgumentException(message);
+				throw error;
+			}
+		}
+
 		protected void handleSelectableLogic(Soql.Selectable selectable) {
 			// Handles special "rules" for certain Selectable types:
 			if (selectable instanceof Soql.Aggregation) {
@@ -1505,6 +1589,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			this.property = property;
 			this.operator = operator;
 			this.value = value;
+			this.validateValue();
 		}
 
 		/**
@@ -1573,19 +1658,67 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			return '(' + String.join(outputs, ', ') + ')';
 		}
 
+		/**
+		 * @description Quotes a String value, unless `SoqlQuoteAllStrings` lets it go into SOQL as is
+		 * @param value The string value
+		 * @return The value as it goes into SOQL
+		 */
 		private String processString(String value) {
-			// Allow special modifiers (bind variables, inner queries, & relative date literals) to pass through unmodified;
-			// LIKE compares text, so it only allows bind variables
-			Boolean isBind = value?.startsWith(':') == true;
-			Boolean isLike = this.operator?.toString()?.endsWith('LIKE') == true;
-			if (isBind || (isLike == false && this.isUnquotedLiteral(value))) {
-				return value;
-			}
-			return this.operator?.processStringValue(value);
+			Boolean isUnquoted = this.quotesAllStrings() ? this.isBindName(value) : this.isLegacyUnquoted(value);
+			return isUnquoted ? value : this.operator?.processStringValue(value);
 		}
 
 		/**
-		 * @description Inner queries, date literals, and DateTimes go into SOQL as is, without quotes
+		 * @description With `SoqlQuoteAllStrings` on, only a bare bind name, ex: `:name`, goes in unquoted, so text
+		 * like `:North America` is quoted
+		 * @param value The string value
+		 * @return True when the value is a bind name
+		 */
+		private Boolean isBindName(String value) {
+			return Soql.BIND_NAME?.matcher(value)?.matches() == true;
+		}
+
+		/**
+		 * @description With `SoqlQuoteAllStrings` off, binds go in unquoted, and so do date literals and DateTimes
+		 * unless LIKE compares them as text
+		 * @param value The string value
+		 * @return True when the value goes in unquoted
+		 */
+		private Boolean isLegacyUnquoted(String value) {
+			Boolean isBind = value?.startsWith(':') == true;
+			Boolean isLike = this.operator?.toString()?.endsWith('LIKE') == true;
+			return isBind || (isLike == false && this.isUnquotedLiteral(value));
+		}
+
+		/**
+		 * @description Only IN and NOT IN take a subquery, which goes in as a Soql.InnerQuery to carry its binds; a
+		 * String there that starts with `(` is a subquery or list written as text
+		 * @throws System.IllegalArgumentException When an IN or NOT IN value is a String that starts with `(`
+		 */
+		private void validateValue() {
+			String token = this.operator?.toString();
+			Boolean isIn = token == 'IN' || token == 'NOT IN';
+			Boolean isParenthesized =
+				this.value instanceof String && ((String) this.value)?.trim()?.startsWith('(') == true;
+			if (isIn && isParenthesized) {
+				String message = 'Use a Soql.InnerQuery or a collection, not a String: ' + this.value;
+				System.IllegalArgumentException error = new System.IllegalArgumentException(message);
+				throw error;
+			}
+		}
+
+		/**
+		 * @description Until the next major version, Strings that look like literals pass through unquoted unless
+		 * the `SoqlQuoteAllStrings` parameter opts in to quoting them; typed values render the same either way
+		 * @return True when the org opts in through the `SoqlQuoteAllStrings` parameter
+		 */
+		private Boolean quotesAllStrings() {
+			String parameter = DatabaseLayer.Utils?.getParameter(Soql.QUOTE_ALL_STRINGS_PARAMETER);
+			return parameter == 'true';
+		}
+
+		/**
+		 * @description Date literals and DateTimes go into SOQL as is, without quotes
 		 * @param value The string value
 		 * @return True when the value is one of them
 		 */
@@ -1596,7 +1729,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 				value.length() >= 19 &&
 				value.contains('T') &&
 				this.isValidDateTimePrefix(value);
-			return value?.startsWith('(') == true || isDateLiteral || isDateTime;
+			return isDateLiteral || isDateTime;
 		}
 
 		private Boolean isValidDateTimePrefix(String value) {
@@ -1845,10 +1978,10 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	}
 
 	/**
-	 * @description Exception thrown when invalid parameters are provided to cursor operations.
+	 * @description Thrown for an invalid {@link Soql.RelativeDateLiteral}, and wraps the
+	 * System.InvalidParameterValueExceptions that invalid fetch calls in Database.Cursors throw
 	 */
 	global class InvalidParameterValueException extends Exception {
-		// This class wraps System.InvalidParameterValueExceptions thrown by invalid fetch calls in Database.Cursors
 	}
 
 	/**
@@ -2082,6 +2215,101 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 */
 		global virtual System.Iterator<SObject> iterator() {
 			return (System.Iterator<SObject>) this.locator?.iterator();
+		}
+	}
+
+	/**
+	 * @description Builds the SOQL date literals that take a number. Reach it through {@link Soql.RelativeDate}
+	 */
+	global class RelativeDateFactory {
+		/**
+		 * @description The one unit that's `count` units before the current one, ex: `N_DAYS_AGO:2`
+		 * @param count The number of units back
+		 * @param unit The unit
+		 * @return The date literal
+		 * @throws Soql.InvalidParameterValueException When the number is null or negative, or the unit is null
+		 */
+		global Soql.RelativeDateLiteral ago(Integer count, Soql.DateUnit unit) {
+			return new Soql.RelativeDateLiteral('N_{0}_AGO', count, unit);
+		}
+
+		/**
+		 * @description The last `count` units, ex: `LAST_N_DAYS:30`
+		 * @param count The number of units
+		 * @param unit The unit
+		 * @return The date literal
+		 * @throws Soql.InvalidParameterValueException When the number is null or negative, or the unit is null
+		 */
+		global Soql.RelativeDateLiteral last(Integer count, Soql.DateUnit unit) {
+			return new Soql.RelativeDateLiteral('LAST_N_{0}', count, unit);
+		}
+
+		/**
+		 * @description The next `count` units, ex: `NEXT_N_QUARTERS:2`
+		 * @param count The number of units
+		 * @param unit The unit
+		 * @return The date literal
+		 * @throws Soql.InvalidParameterValueException When the number is null or negative, or the unit is null
+		 */
+		global Soql.RelativeDateLiteral next(Integer count, Soql.DateUnit unit) {
+			return new Soql.RelativeDateLiteral('NEXT_N_{0}', count, unit);
+		}
+	}
+
+	/**
+	 * @description A SOQL date literal that takes a number, ex: `LAST_N_DAYS:30`. Build one with
+	 * {@link Soql.RelativeDate}; for a literal that takes no number, ex: `TODAY`, use {@link Soql.DateLiteral}
+	 */
+	global class RelativeDateLiteral {
+		/**
+		 * @description The rendered date literal, ex: `LAST_N_DAYS:30`
+		 */
+		private final String literal;
+
+		/**
+		 * @description Private, so callers build one with {@link Soql.RelativeDate}
+		 * @param template The literal's name, with `{0}` in place of the unit, ex: `LAST_N_{0}`
+		 * @param count The number of units
+		 * @param unit The unit
+		 * @throws Soql.InvalidParameterValueException When the number is null or negative, or the unit is null
+		 */
+		private RelativeDateLiteral(String template, Integer count, Soql.DateUnit unit) {
+			this.literal = this.render(template, count, unit);
+			this.validate();
+		}
+
+		/**
+		 * @description Renders the date literal, ex: `LAST_N_DAYS:30`
+		 * @return The date literal
+		 */
+		global override String toString() {
+			return this.literal;
+		}
+
+		/**
+		 * @description Fills the unit into the literal's name, then appends the number
+		 * @param template The literal's name, with `{0}` in place of the unit, ex: `LAST_N_{0}`
+		 * @param count The number of units
+		 * @param unit The unit
+		 * @return The date literal, ex: `LAST_N_DAYS:30`
+		 */
+		private String render(String template, Integer count, Soql.DateUnit unit) {
+			String unitName = unit?.name() ?? '';
+			String name = template?.replace('{0}', unitName);
+			return name + ':' + count;
+		}
+
+		/**
+		 * @description Checks the rendered literal against SOQL's date literal grammar, which rejects a null unit and
+		 * a null or negative number
+		 * @throws Soql.InvalidParameterValueException When the literal isn't a valid SOQL date literal
+		 */
+		private void validate() {
+			if (DatabaseLayer.Utils.isDateLiteral(this.literal) == false) {
+				String message = 'Invalid relative date: ' + this.literal;
+				Soql.InvalidParameterValueException error = new Soql.InvalidParameterValueException(message);
+				throw error;
+			}
 		}
 	}
 

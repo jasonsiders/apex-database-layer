@@ -70,6 +70,33 @@ global class DatabaseLayerTestUtils {
 		return testUser;
 	}
 
+	/**
+	 * @description Mocks the `SoqlQuoteAllStrings` parameter off, so a test of the default doesn't depend on the org
+	 */
+	public static void passLiteralsThrough() {
+		DatabaseLayerTestUtils.mockQuoteAllStrings('false');
+	}
+
+	/**
+	 * @description Mocks the `SoqlQuoteAllStrings` parameter on, so every String value but a bind is quoted
+	 */
+	public static void quoteAllStrings() {
+		DatabaseLayerTestUtils.mockQuoteAllStrings('true');
+	}
+
+	/**
+	 * @description Mocks the `SoqlQuoteAllStrings` parameter with a value
+	 * @param value The parameter's value, ex: `true`
+	 */
+	private static void mockQuoteAllStrings(String value) {
+		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
+			DeveloperName = 'SoqlQuoteAllStrings',
+			Value__c = value
+		);
+		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
+		DatabaseLayer.Utils.Plugins.init();
+	}
+
 	// **** INNER **** //
 	/**
 	 * @description Spy implementation for tracking plugin method invocations during testing.

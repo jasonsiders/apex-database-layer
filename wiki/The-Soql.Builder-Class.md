@@ -30,7 +30,7 @@ Adds conditions to the HAVING clause of the query.
 
 ### `addSelect`
 
-Adds fields or `Soql.Selectable` objects to the SELECT clause of the query. `Soql.Selectable` types include `Soql.Aggregation`, `Soql.ParentField`, and `Soql.Subquery` objects.
+Adds fields or `Soql.Selectable` objects to the SELECT clause of the query. `Soql.Selectable` types include `Soql.Aggregation`, `Soql.ParentField`, and `Soql.Subquery` objects. A field name that holds a subquery, ex: `Name, (SELECT Id FROM Contacts)`, throws a `System.IllegalArgumentException`: select a subquery as a `Soql.Subquery`, not a String.
 
 - `Soql.Builder addSelect(String fieldName, String alias)`
 - `Soql.Builder addSelect(SObjectField field, String alias)`
@@ -50,7 +50,7 @@ Adds conditions to the WHERE clause of the query.
 - `Soql.Builder addWhere(SObjectField field, Soql.Operator operator, Object value)`
 - `Soql.Builder addWhere(Soql.ParentField field, Soql.Operator operator, Object value)`
 
-`value` accepts any type, including `null`, a [`Soql.Binder`](./The-Soql.Binder-Class), or a [`Soql.InnerQuery`](./The-Soql.InnerQuery-Class). Binds from a `Soql.Binder` or `Soql.InnerQuery` are added to the query automatically.
+`value` accepts any type, including `null`, a [`Soql.Binder`](./The-Soql.Binder-Class), a [`Soql.InnerQuery`](./The-Soql.InnerQuery-Class), a [`Soql.DateLiteral`](./The-Soql.DateLiteral-Enum), or a [`Soql.RelativeDateLiteral`](./The-Soql.RelativeDateLiteral-Class). Binds from a `Soql.Binder` or `Soql.InnerQuery` are added to the query automatically, when the condition is added, so finish an inner query before you add it. See [String Values](./The-Soql.Condition-Class#string-values) for which Strings are quoted.
 
 ### `deselect`
 

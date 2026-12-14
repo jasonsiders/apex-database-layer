@@ -55,6 +55,16 @@ See [Plugin: Soql.PreAndPostProcessor](./Plugin:-Soql.PreAndPostProcessor) for f
 
 > _**Warning**: Anyone with access to an `InvocableDml` Apex class can call its action through the REST API and choose the records. With this parameter on, they can change any record in the org._
 
+### `SoqlQuoteAllStrings`
+
+|                   |                                                                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Purpose**       | Makes [`Soql.Condition`](./The-Soql.Condition-Class) quote every String value except a bind, ex: `:name`. The next major version does this always |
+| **Value**         | `true` to quote. Any other value, or no record, keeps Strings that look like date literals or DateTimes unquoted                                  |
+| **Example Value** | `true`                                                                                                                                            |
+
+Before turning it on, pass those values as types instead of Strings: a [`Soql.DateLiteral`](./The-Soql.DateLiteral-Enum), a [`Soql.RelativeDateLiteral`](./The-Soql.RelativeDateLiteral-Class), or a `DateTime`.
+
 ## How Parameters Are Loaded
 
 Parameters are read at runtime using `DatabaseLayerParameter__mdt.getInstance()` — no SOQL is consumed. The framework caches the results for the duration of the transaction.

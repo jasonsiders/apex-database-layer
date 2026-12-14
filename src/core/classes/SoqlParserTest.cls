@@ -632,62 +632,57 @@ private class SoqlParserTest {
 	private static void shouldPassThroughSoqlDateLiteral() {
 		// SOQL date functions (TODAY, LAST_WEEK, etc.) are not parseable as Date/DateTime
 		DatabaseLayer.useMocks();
-		SoqlParser parser = new SoqlParser();
 
 		Test.startTest();
-		Object result = parser.parseValue('TODAY');
+		String result = SoqlParserTest.renderValue('TODAY');
 		Test.stopTest();
 
-		Assert.areEqual('TODAY', (String) result, 'Expected unrecognized token returned as-is');
+		Assert.areEqual('TODAY', result, 'Expected unrecognized token rendered as written');
 	}
 
 	@IsTest
 	private static void shouldPreserveSubqueryInListValue() {
 		DatabaseLayer.useMocks();
-		SoqlParser parser = new SoqlParser();
 
 		Test.startTest();
-		Object result = parser.parseValue('(SELECT Id FROM Account)');
+		String result = SoqlParserTest.renderValue('(SELECT Id FROM Account)');
 		Test.stopTest();
 
-		Assert.areEqual('(SELECT Id FROM Account)', (String) result, 'Expected subquery preserved as raw string');
+		Assert.areEqual('(SELECT Id FROM Account)', result, 'Expected subquery rendered as written');
 	}
 
 	@IsTest
-	private static void shouldReturnStringForOutOfRangeDate() {
-		// Feb 30 is not a real date; parser should fall back to raw string rather than throw
+	private static void shouldKeepOutOfRangeDateAsWritten() {
+		// Feb 30 is not a real date; parser should keep it as written rather than throw
 		DatabaseLayer.useMocks();
-		SoqlParser parser = new SoqlParser();
 
 		Test.startTest();
-		Object result = parser.parseValue('2025-02-30');
+		String result = SoqlParserTest.renderValue('2025-02-30');
 		Test.stopTest();
 
-		Assert.areEqual('2025-02-30', (String) result, 'Expected raw string for unparseable date');
+		Assert.areEqual('2025-02-30', result, 'Expected unparseable date rendered as written');
 	}
 
 	@IsTest
-	private static void shouldReturnStringForInvalidDateFormat() {
+	private static void shouldKeepInvalidDateFormatAsWritten() {
 		DatabaseLayer.useMocks();
-		SoqlParser parser = new SoqlParser();
 
 		Test.startTest();
-		Object result = parser.parseValue('20200615XX');
+		String result = SoqlParserTest.renderValue('20200615XX');
 		Test.stopTest();
 
-		Assert.areEqual('20200615XX', (String) result, 'Expected raw string for non-date token');
+		Assert.areEqual('20200615XX', result, 'Expected non-date token rendered as written');
 	}
 
 	@IsTest
-	private static void shouldReturnStringForNonNumericDate() {
+	private static void shouldKeepNonNumericDateAsWritten() {
 		DatabaseLayer.useMocks();
-		SoqlParser parser = new SoqlParser();
 
 		Test.startTest();
-		Object result = parser.parseValue('XXXX-06-15');
+		String result = SoqlParserTest.renderValue('XXXX-06-15');
 		Test.stopTest();
 
-		Assert.areEqual('XXXX-06-15', (String) result, 'Expected raw string for non-numeric year');
+		Assert.areEqual('XXXX-06-15', result, 'Expected non-numeric year rendered as written');
 	}
 
 	@IsTest
@@ -719,27 +714,14 @@ private class SoqlParserTest {
 	}
 
 	@IsTest
-	private static void shouldParseEscapedQuoteInStringLiteral() {
+	private static void shouldKeepStringLiteralAsWritten() {
 		DatabaseLayer.useMocks();
-		SoqlParser parser = new SoqlParser();
 
 		Test.startTest();
-		Object result = parser.parseValue('\'O\\\'Brien\'');
+		String result = SoqlParserTest.renderValue('\'O\\\'Brien\'');
 		Test.stopTest();
 
-		Assert.areEqual('O\'Brien', (String) result, 'Expected escaped quote to be unescaped');
-	}
-
-	@IsTest
-	private static void shouldUnescapeSoqlEscapesInStringLiteral() {
-		DatabaseLayer.useMocks();
-		SoqlParser parser = new SoqlParser();
-
-		Test.startTest();
-		Object result = parser.parseValue('\'\\\\\\"\\b\\f\\N\\r\\T\\q\'');
-		Test.stopTest();
-
-		Assert.areEqual('\\"\b\f\n\r\t\\q', (String) result, 'Expected known escapes resolved, unknown kept');
+		Assert.areEqual('\'O\\\'Brien\'', result, 'Expected string literal rendered as written');
 	}
 
 	@IsTest
@@ -819,6 +801,32 @@ private class SoqlParserTest {
 		Test.stopTest();
 	}
 
+	@IsTest
+	private static void shouldRoundTripValuesAsWritten() {
+		DatabaseLayer.useMocks();
+		DatabaseLayerTestUtils.passLiteralsThrough();
+		List<String> queries = SoqlParserTest.initVerbatimQueries();
+
+		Test.startTest();
+		List<String> results = SoqlParserTest.roundTrip(queries);
+		Test.stopTest();
+
+		Assert.areEqual(queries, results, 'Value was not rendered as written');
+	}
+
+	@IsTest
+	private static void shouldRoundTripValuesAsWrittenWhenQuotingAllStrings() {
+		DatabaseLayer.useMocks();
+		DatabaseLayerTestUtils.quoteAllStrings();
+		List<String> queries = SoqlParserTest.initVerbatimQueries();
+
+		Test.startTest();
+		List<String> results = SoqlParserTest.roundTrip(queries);
+		Test.stopTest();
+
+		Assert.areEqual(queries, results, 'Value was not rendered as written');
+	}
+
 	@SuppressWarnings('PMD.EmptyCatchBlock')
 	@IsTest
 	private static void shouldThrowQueryExceptionOnParseFailure() {
@@ -834,5 +842,61 @@ private class SoqlParserTest {
 			// As expected...
 		}
 		Test.stopTest();
+	}
+
+	// **** HELPER **** //
+
+	/**
+	 * @description Queries whose values must render as written, whatever `SoqlQuoteAllStrings` is set to
+	 * @return The query strings
+	 */
+	private static List<String> initVerbatimQueries() {
+		return new List<String>{
+			'SELECT Id FROM Account WHERE Name = \'TODAY\'',
+			'SELECT Id FROM Account WHERE Name IN (\'LAST_N_DAYS:30\', \'2024-01-01T00:00:00Z\')',
+			'SELECT Id FROM Opportunity WHERE CloseDate = TODAY',
+			'SELECT Id FROM Opportunity WHERE CloseDate = LAST_N_DAYS:30',
+			'SELECT Id FROM Account WHERE Id IN (SELECT AccountId FROM Contact)',
+			'SELECT Id FROM Account WHERE Name = :name',
+			'SELECT Id FROM User WHERE LastName = :name\nAND IsActive = true',
+			'SELECT Id FROM Account WHERE Name LIKE :pattern',
+			'SELECT Id FROM Opportunity WHERE Amount IN (1, 2)',
+			'SELECT Id FROM Account WHERE Name IN (\'A\', :name)',
+			'SELECT Id FROM Opportunity WHERE CloseDate = 2025-02-30',
+			'SELECT Id FROM Opportunity WHERE CloseDate = 20200615XX',
+			'SELECT Id FROM Opportunity WHERE CloseDate = XXXX-06-15',
+			'SELECT Id FROM Account WHERE Name = \':foo\'',
+			'SELECT Id FROM Account WHERE Name IN (\':foo\', :name)',
+			'SELECT Id FROM Account WHERE Name LIKE \':foo%\'',
+			'SELECT Id FROM Account WHERE Name LIKE \'%:foo%\'',
+			'SELECT Id FROM Account WHERE Name LIKE \'%:foo\'',
+			'SELECT Id FROM Account WHERE Name = \'(SELECT Id FROM Account)\'',
+			'SELECT Id FROM Account WHERE Name = \'(Old) Account\''
+		};
+	}
+
+	/**
+	 * @description Parses a value token, then renders the parsed value as text
+	 * @param token The raw value token, ex: `TODAY`
+	 * @return The parsed value, rendered
+	 */
+	private static String renderValue(String token) {
+		SoqlParser parser = new SoqlParser();
+		Object value = parser.parseValue(token);
+		return String.valueOf(value);
+	}
+
+	/**
+	 * @description Parses each query string, then renders it back
+	 * @param queries The query strings
+	 * @return The rendered queries, in order
+	 */
+	private static List<String> roundTrip(List<String> queries) {
+		List<String> results = new List<String>{};
+		for (String queryStr : queries) {
+			String result = DatabaseLayer.newSoql(queryStr)?.toString();
+			results?.add(result);
+		}
+		return results;
 	}
 }
