@@ -805,27 +805,20 @@ private class SoqlParserTest {
 	private static void shouldRoundTripValuesAsWritten() {
 		DatabaseLayer.useMocks();
 		DatabaseLayerTestUtils.passLiteralsThrough();
-		List<String> queries = new List<String>{
-			'SELECT Id FROM Account WHERE Name = \'TODAY\'',
-			'SELECT Id FROM Account WHERE Name IN (\'LAST_N_DAYS:30\', \'2024-01-01T00:00:00Z\')',
-			'SELECT Id FROM Opportunity WHERE CloseDate = TODAY',
-			'SELECT Id FROM Opportunity WHERE CloseDate = LAST_N_DAYS:30',
-			'SELECT Id FROM Account WHERE Id IN (SELECT AccountId FROM Contact)',
-			'SELECT Id FROM Account WHERE Name = :name',
-			'SELECT Id FROM Account WHERE Name LIKE :pattern',
-			'SELECT Id FROM Opportunity WHERE Amount IN (1, 2)',
-			'SELECT Id FROM Account WHERE Name IN (\'A\', :name)',
-			'SELECT Id FROM Opportunity WHERE CloseDate = 2025-02-30',
-			'SELECT Id FROM Opportunity WHERE CloseDate = 20200615XX',
-			'SELECT Id FROM Opportunity WHERE CloseDate = XXXX-06-15',
-			'SELECT Id FROM Account WHERE Name = \':foo\'',
-			'SELECT Id FROM Account WHERE Name IN (\':foo\', :name)',
-			'SELECT Id FROM Account WHERE Name LIKE \':foo%\'',
-			'SELECT Id FROM Account WHERE Name LIKE \'%:foo%\'',
-			'SELECT Id FROM Account WHERE Name LIKE \'%:foo\'',
-			'SELECT Id FROM Account WHERE Name = \'(SELECT Id FROM Account)\'',
-			'SELECT Id FROM Account WHERE Name = \'(Old) Account\''
-		};
+		List<String> queries = SoqlParserTest.initVerbatimQueries();
+
+		Test.startTest();
+		List<String> results = SoqlParserTest.roundTrip(queries);
+		Test.stopTest();
+
+		Assert.areEqual(queries, results, 'Value was not rendered as written');
+	}
+
+	@IsTest
+	private static void shouldRoundTripValuesAsWrittenWhenQuotingAllStrings() {
+		DatabaseLayer.useMocks();
+		DatabaseLayerTestUtils.quoteAllStrings();
+		List<String> queries = SoqlParserTest.initVerbatimQueries();
 
 		Test.startTest();
 		List<String> results = SoqlParserTest.roundTrip(queries);
@@ -852,6 +845,35 @@ private class SoqlParserTest {
 	}
 
 	// **** HELPER **** //
+
+	/**
+	 * @description Queries whose values must render as written, whatever `SoqlQuoteAllStrings` is set to
+	 * @return The query strings
+	 */
+	private static List<String> initVerbatimQueries() {
+		return new List<String>{
+			'SELECT Id FROM Account WHERE Name = \'TODAY\'',
+			'SELECT Id FROM Account WHERE Name IN (\'LAST_N_DAYS:30\', \'2024-01-01T00:00:00Z\')',
+			'SELECT Id FROM Opportunity WHERE CloseDate = TODAY',
+			'SELECT Id FROM Opportunity WHERE CloseDate = LAST_N_DAYS:30',
+			'SELECT Id FROM Account WHERE Id IN (SELECT AccountId FROM Contact)',
+			'SELECT Id FROM Account WHERE Name = :name',
+			'SELECT Id FROM User WHERE LastName = :name\nAND IsActive = true',
+			'SELECT Id FROM Account WHERE Name LIKE :pattern',
+			'SELECT Id FROM Opportunity WHERE Amount IN (1, 2)',
+			'SELECT Id FROM Account WHERE Name IN (\'A\', :name)',
+			'SELECT Id FROM Opportunity WHERE CloseDate = 2025-02-30',
+			'SELECT Id FROM Opportunity WHERE CloseDate = 20200615XX',
+			'SELECT Id FROM Opportunity WHERE CloseDate = XXXX-06-15',
+			'SELECT Id FROM Account WHERE Name = \':foo\'',
+			'SELECT Id FROM Account WHERE Name IN (\':foo\', :name)',
+			'SELECT Id FROM Account WHERE Name LIKE \':foo%\'',
+			'SELECT Id FROM Account WHERE Name LIKE \'%:foo%\'',
+			'SELECT Id FROM Account WHERE Name LIKE \'%:foo\'',
+			'SELECT Id FROM Account WHERE Name = \'(SELECT Id FROM Account)\'',
+			'SELECT Id FROM Account WHERE Name = \'(Old) Account\''
+		};
+	}
 
 	/**
 	 * @description Parses a value token, then renders the parsed value as text

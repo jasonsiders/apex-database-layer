@@ -30,7 +30,7 @@ Adds conditions to the HAVING clause of the query.
 
 ### `addSelect`
 
-Adds fields or `Soql.Selectable` objects to the SELECT clause of the query. `Soql.Selectable` types include `Soql.Aggregation`, `Soql.ParentField`, and `Soql.Subquery` objects. A field name that starts with `(` throws a `System.IllegalArgumentException`: select a subquery as a `Soql.Subquery`, not a String.
+Adds fields or `Soql.Selectable` objects to the SELECT clause of the query. `Soql.Selectable` types include `Soql.Aggregation`, `Soql.ParentField`, and `Soql.Subquery` objects. A field name that holds a subquery, ex: `Name, (SELECT Id FROM Contacts)`, throws a `System.IllegalArgumentException`: select a subquery as a `Soql.Subquery`, not a String.
 
 - `Soql.Builder addSelect(String fieldName, String alias)`
 - `Soql.Builder addSelect(SObjectField field, String alias)`

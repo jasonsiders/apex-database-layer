@@ -556,7 +556,7 @@ public class SoqlParser {
 
 	/**
 	 * @description Parses a raw SOQL value token into an appropriate Apex type (Boolean, Date,
-	 * DateTime, Integer, Decimal, List, or a String for a bind); a string literal stays as written.
+	 * DateTime, Integer, Decimal, or List); a bind or string literal stays as written.
 	 * @param token The raw value token from the query
 	 * @return The parsed value, or the token as written if no conversion applies
 	 */
@@ -886,9 +886,9 @@ public class SoqlParser {
 	}
 
 	/**
-	 * @description A value that must render exactly as the query wrote it, ex: `TODAY`, a subquery, or a string
-	 * literal, since {@link Soql.Condition} may quote a String, unquote one that looks like a date literal, or read
-	 * one as a bind
+	 * @description A value that must render exactly as the query wrote it, ex: `TODAY`, a subquery, a bind, or a
+	 * string literal, since {@link Soql.Condition} may quote a String, unquote one that looks like a date literal, or
+	 * read one as a bind
 	 */
 	private class VerbatimValue {
 		/**
@@ -931,9 +931,7 @@ public class SoqlParser {
 				return true;
 			} else if (upper == 'FALSE') {
 				return false;
-			} else if (trimmed?.startsWith(':') == true) {
-				return trimmed;
-			} else if (trimmed?.startsWith('\'') == true) {
+			} else if (trimmed?.startsWith(':') == true || trimmed?.startsWith('\'') == true) {
 				return new SoqlParser.VerbatimValue(trimmed);
 			} else if (trimmed?.startsWith('(') == true) {
 				return this.parseList(trimmed);

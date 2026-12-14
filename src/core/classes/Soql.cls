@@ -21,11 +21,13 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	global static final Operator NOT_CONTAINS = new Soql.ContainsOperator('NOT LIKE');
 	// Other constants
 	private static final Soql.LogicType DEFAULT_LOGIC_TYPE = Soql.LogicType.ALL_CONDITIONS;
-	// A bare bind name, ex: `:name`, which SoqlQuoteAllStrings leaves unquoted
-	private static final Pattern BIND_NAME = Pattern.compile(':\\w+');
+	// A bare bind name, ex: `:name`, which SoqlQuoteAllStrings leaves unquoted; an Apex name starts with a letter
+	private static final Pattern BIND_NAME = Pattern.compile(':[A-Za-z]\\w*');
 	private static final String ID_REFERENCE = 'Id';
 	// The DatabaseLayerParameter__mdt record that opts in to quoting every String but a bind
 	private static final String QUOTE_ALL_STRINGS_PARAMETER = 'SoqlQuoteAllStrings';
+	// A subquery anywhere in a SELECT clause written as text, ex: `Name, (SELECT Id FROM Contacts)`
+	private static final Pattern SUBQUERY = Pattern.compile('(?i)\\(\\s*SELECT\\s');
 
 	/**
 	 * @description Builds the SOQL date literals that take a number, ex:
@@ -872,7 +874,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param fieldName The field name to select
 		 * @param alias The alias for the field
 		 * @return This Builder instance for method chaining
-		 * @throws System.IllegalArgumentException When the field name is a subquery; use a {@link Soql.Subquery}
+		 * @throws System.IllegalArgumentException When the field name holds a subquery; use a {@link Soql.Subquery}
 		 */
 		global Soql.Builder addSelect(String fieldName, String alias) {
 			this.validateSelectField(fieldName);
@@ -1537,10 +1539,10 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		/**
 		 * @description A subquery goes in as a Soql.Subquery, which carries its binds up; never as a String
 		 * @param fieldName The field name to select
-		 * @throws System.IllegalArgumentException When the field name is a subquery, ex: `(SELECT Id FROM Contacts)`
+		 * @throws System.IllegalArgumentException When the field name holds a subquery, ex: `Name, (SELECT Id FROM Contacts)`
 		 */
 		private void validateSelectField(String fieldName) {
-			if (fieldName?.trim()?.startsWith('(') == true) {
+			if (fieldName != null && Soql.SUBQUERY?.matcher(fieldName)?.find() == true) {
 				String message = 'Use a Soql.Subquery to select a subquery, not a String: ' + fieldName;
 				System.IllegalArgumentException error = new System.IllegalArgumentException(message);
 				throw error;

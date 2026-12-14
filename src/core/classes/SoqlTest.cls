@@ -731,7 +731,7 @@ private class SoqlTest {
 
 		Test.startTest();
 		try {
-			builder?.addSelect('(SELECT Id FROM Contacts)');
+			builder?.addSelect('Name, (SELECT Id FROM Contacts)');
 			Assert.fail('Did not throw an Exception');
 		} catch (System.IllegalArgumentException expected) {
 			// As expected...
@@ -748,6 +748,7 @@ private class SoqlTest {
 			'2024-01-01T00:00:00Z',
 			':North America',
 			':)',
+			':123',
 			':name'
 		};
 
@@ -761,6 +762,7 @@ private class SoqlTest {
 			'Name = \'2024-01-01T00:00:00Z\'',
 			'Name = \':North America\'',
 			'Name = \':)\'',
+			'Name = \':123\'',
 			'Name = :name'
 		};
 		Assert.areEqual(expected, results, 'Did not quote every String but a bind');
