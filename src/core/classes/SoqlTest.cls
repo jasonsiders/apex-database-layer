@@ -699,6 +699,33 @@ private class SoqlTest {
 	}
 
 	@IsTest
+	private static void shouldQuoteSubqueryStrings() {
+		DatabaseLayerTestUtils.passLiteralsThrough();
+		List<String> values = new List<String>{ '(SELECT Id FROM Account)', '(Old) Account' };
+
+		Test.startTest();
+		List<String> results = SoqlTest.renderNameConditions(values);
+		Test.stopTest();
+
+		List<String> expected = new List<String>{ 'Name = \'(SELECT Id FROM Account)\'', 'Name = \'(Old) Account\'' };
+		Assert.areEqual(expected, results, 'Passed a subquery String through unquoted');
+	}
+
+	@IsTest
+	private static void shouldRejectSubqueryStringInSelect() {
+		Soql.Builder builder = DatabaseLayer.Soql.newQuery(Account.SObjectType);
+
+		Test.startTest();
+		try {
+			builder?.addSelect('(SELECT Id FROM Contacts)');
+			Assert.fail('Did not throw an Exception');
+		} catch (System.IllegalArgumentException expected) {
+			// As expected...
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
 	private static void shouldQuoteLiteralLookalikesWhenQuotingAllStrings() {
 		DatabaseLayerTestUtils.quoteAllStrings();
 		List<String> values = new List<String>{

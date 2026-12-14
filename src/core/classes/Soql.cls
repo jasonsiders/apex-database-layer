@@ -872,12 +872,12 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param fieldName The field name to select
 		 * @param alias The alias for the field
 		 * @return This Builder instance for method chaining
+		 * @throws System.IllegalArgumentException When the field name is a subquery; use a {@link Soql.Subquery}
 		 */
 		global Soql.Builder addSelect(String fieldName, String alias) {
+			this.validateSelectField(fieldName);
 			String clause = String.join(new List<String>{ fieldName, alias }, ' ')?.trim();
-			this.selectables?.add(clause);
-			// A field added back after a deselect stays when pending selectAll requests expand
-			this.pendingSelectAll?.include(clause);
+			this.addSelectClause(clause);
 			return this;
 		}
 
@@ -1003,7 +1003,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			for (Soql.Selectable field : fields) {
 				if (field != null) {
 					this.handleSelectableLogic(field);
-					this.addSelect(field?.toString());
+					String clause = field?.toString();
+					this.addSelectClause(clause);
 				}
 			}
 			return this;
@@ -1523,6 +1524,29 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			return this.usage?.toString()?.replace('_', ' ');
 		}
 
+		/**
+		 * @description Adds a rendered clause to the SELECT clause
+		 * @param clause The clause, ex: `Name` or `(SELECT Id FROM Contacts)`
+		 */
+		private void addSelectClause(String clause) {
+			this.selectables?.add(clause);
+			// A field added back after a deselect stays when pending selectAll requests expand
+			this.pendingSelectAll?.include(clause);
+		}
+
+		/**
+		 * @description A subquery goes in as a Soql.Subquery, which carries its binds up; never as a String
+		 * @param fieldName The field name to select
+		 * @throws System.IllegalArgumentException When the field name is a subquery, ex: `(SELECT Id FROM Contacts)`
+		 */
+		private void validateSelectField(String fieldName) {
+			if (fieldName?.trim()?.startsWith('(') == true) {
+				String message = 'Use a Soql.Subquery to select a subquery, not a String: ' + fieldName;
+				System.IllegalArgumentException error = new System.IllegalArgumentException(message);
+				throw error;
+			}
+		}
+
 		protected void handleSelectableLogic(Soql.Selectable selectable) {
 			// Handles special "rules" for certain Selectable types:
 			if (selectable instanceof Soql.Aggregation) {
@@ -1632,7 +1656,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		}
 
 		private String processString(String value) {
-			// Binds pass through unquoted. Inner queries and date literals as Strings pass through only while
+			// Binds pass through unquoted. Date literals and DateTimes as Strings pass through only while
 			// SoqlQuoteAllStrings is off; when it's on, a bind must be a bare name, ex: `:name`. LIKE only allows binds
 			Boolean quotesAllStrings = this.quotesAllStrings();
 			Boolean isBind = this.isBind(value, quotesAllStrings);
@@ -1669,7 +1693,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		}
 
 		/**
-		 * @description Inner queries, date literals, and DateTimes go into SOQL as is, without quotes
+		 * @description Date literals and DateTimes go into SOQL as is, without quotes. A String that looks like a
+		 * subquery is quoted: a subquery goes in as a Soql.InnerQuery
 		 * @param value The string value
 		 * @return True when the value is one of them
 		 */
@@ -1680,7 +1705,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 				value.length() >= 19 &&
 				value.contains('T') &&
 				this.isValidDateTimePrefix(value);
-			return value?.startsWith('(') == true || isDateLiteral || isDateTime;
+			return isDateLiteral || isDateTime;
 		}
 
 		private Boolean isValidDateTimePrefix(String value) {
