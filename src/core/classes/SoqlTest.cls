@@ -699,16 +699,30 @@ private class SoqlTest {
 	}
 
 	@IsTest
-	private static void shouldQuoteSubqueryStrings() {
+	private static void shouldQuoteParenthesizedStrings() {
 		DatabaseLayerTestUtils.passLiteralsThrough();
-		List<String> values = new List<String>{ '(SELECT Id FROM Account)', '(Old) Account' };
+		List<String> values = new List<String>{ '(Old) Account', '(Select Partners)' };
 
 		Test.startTest();
 		List<String> results = SoqlTest.renderNameConditions(values);
 		Test.stopTest();
 
-		List<String> expected = new List<String>{ 'Name = \'(SELECT Id FROM Account)\'', 'Name = \'(Old) Account\'' };
-		Assert.areEqual(expected, results, 'Passed a subquery String through unquoted');
+		List<String> expected = new List<String>{ 'Name = \'(Old) Account\'', 'Name = \'(Select Partners)\'' };
+		Assert.areEqual(expected, results, 'Passed a parenthesized String through unquoted');
+	}
+
+	@IsTest
+	private static void shouldRejectSubqueryStringInWhere() {
+		Soql.Builder builder = DatabaseLayer.Soql.newQuery(Account.SObjectType);
+
+		Test.startTest();
+		try {
+			builder?.addWhere(Account.Id, Soql.IN_COLLECTION, '(SELECT AccountId FROM Contact)');
+			Assert.fail('Did not throw an Exception');
+		} catch (System.IllegalArgumentException expected) {
+			// As expected...
+		}
+		Test.stopTest();
 	}
 
 	@IsTest
@@ -731,7 +745,6 @@ private class SoqlTest {
 		List<String> values = new List<String>{
 			'TODAY',
 			'LAST_N_DAYS:30',
-			'(SELECT Id FROM Account)',
 			'2024-01-01T00:00:00Z',
 			':North America',
 			':)'
@@ -744,7 +757,6 @@ private class SoqlTest {
 		List<String> expected = new List<String>{
 			'Name = \'TODAY\'',
 			'Name = \'LAST_N_DAYS:30\'',
-			'Name = \'(SELECT Id FROM Account)\'',
 			'Name = \'2024-01-01T00:00:00Z\'',
 			'Name = \':North America\'',
 			'Name = \':)\''

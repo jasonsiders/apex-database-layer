@@ -885,7 +885,8 @@ public class SoqlParser {
 
 	/**
 	 * @description A value with no Apex type that must render exactly as the query wrote it, ex: `TODAY`, a subquery,
-	 * or a string literal that starts with `:`, since {@link Soql.Condition} may quote a String or read it as a bind
+	 * or a string literal that starts with `:` or `(`, since {@link Soql.Condition} may quote a String, read it as a
+	 * bind, or reject it as a subquery
 	 */
 	private class VerbatimValue {
 		/**
@@ -930,7 +931,7 @@ public class SoqlParser {
 				return false;
 			} else if (trimmed?.startsWith(':') == true) {
 				return trimmed;
-			} else if (this.isColonLiteral(trimmed)) {
+			} else if (this.isVerbatimLiteral(trimmed)) {
 				return new SoqlParser.VerbatimValue(trimmed);
 			} else if (trimmed?.startsWith('\'') == true) {
 				return this.parseStringLiteral(trimmed);
@@ -1092,17 +1093,18 @@ public class SoqlParser {
 		 */
 		private Object parsePattern(String token) {
 			String trimmed = token?.trim();
-			Boolean isLiteral = trimmed?.startsWith('\'') == true && this.isColonLiteral(trimmed) == false;
+			Boolean isLiteral = trimmed?.startsWith('\'') == true && this.isVerbatimLiteral(trimmed) == false;
 			return isLiteral ? this.unwrap(trimmed).replace('\\\'', '\'') : this.parse(token);
 		}
 
 		/**
-		 * @description A string literal that starts with `:`, ex: `':foo'`, would render as a bind if parsed to a String
+		 * @description A string literal that starts with `:` or `(`, ex: `':foo'`, stays as written: as a String,
+		 * {@link Soql.Condition} would read it as a bind, or reject it as a subquery
 		 * @param trimmed The raw token, trimmed
 		 * @return True when the token is such a string literal
 		 */
-		private Boolean isColonLiteral(String trimmed) {
-			return trimmed?.startsWith('\':') == true;
+		private Boolean isVerbatimLiteral(String trimmed) {
+			return trimmed?.startsWith('\':') == true || trimmed?.startsWith('\'(') == true;
 		}
 
 		/**

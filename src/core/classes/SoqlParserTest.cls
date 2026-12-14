@@ -838,7 +838,9 @@ private class SoqlParserTest {
 			'SELECT Id FROM Account WHERE Name IN (\':foo\', :name)',
 			'SELECT Id FROM Account WHERE Name LIKE \':foo%\'',
 			'SELECT Id FROM Account WHERE Name LIKE \'%:foo%\'',
-			'SELECT Id FROM Account WHERE Name LIKE \'%:foo\''
+			'SELECT Id FROM Account WHERE Name LIKE \'%:foo\'',
+			'SELECT Id FROM Account WHERE Name = \'(SELECT Id FROM Account)\'',
+			'SELECT Id FROM Account WHERE Name = \'(Old) Account\''
 		};
 
 		Test.startTest();

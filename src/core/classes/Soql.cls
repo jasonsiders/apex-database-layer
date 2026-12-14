@@ -26,6 +26,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	private static final String ID_REFERENCE = 'Id';
 	// The DatabaseLayerParameter__mdt record that opts in to quoting every String but a bind
 	private static final String QUOTE_ALL_STRINGS_PARAMETER = 'SoqlQuoteAllStrings';
+	// A subquery written as text, ex: `(SELECT Id FROM Contact)`, which callers must pass as a Soql.InnerQuery
+	private static final Pattern SUBQUERY = Pattern.compile('(?is)\\(\\s*SELECT\\s.+\\sFROM\\s.+\\)');
 
 	/**
 	 * @description Builds the SOQL date literals that take a number, ex:
@@ -1587,6 +1589,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			this.property = property;
 			this.operator = operator;
 			this.value = value;
+			this.validateValue();
 		}
 
 		/**
@@ -1660,12 +1663,33 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			// SoqlQuoteAllStrings is off; when it's on, a bind must be a bare name, ex: `:name`. LIKE only allows binds
 			Boolean quotesAllStrings = this.quotesAllStrings();
 			Boolean isBind = this.isBind(value, quotesAllStrings);
-			Boolean isLike = this.operator?.toString()?.endsWith('LIKE') == true;
+			Boolean isLike = this.isLike();
 			Boolean passesLiterals = isLike == false && quotesAllStrings == false;
 			if (isBind || (passesLiterals && this.isUnquotedLiteral(value))) {
 				return value;
 			} else {
 				return this.operator?.processStringValue(value);
+			}
+		}
+
+		/**
+		 * @description LIKE compares text, so its value is never a subquery or a literal
+		 * @return True when the operator is LIKE or NOT LIKE
+		 */
+		private Boolean isLike() {
+			return this.operator?.toString()?.endsWith('LIKE') == true;
+		}
+
+		/**
+		 * @description A subquery goes in as a Soql.InnerQuery, which carries its binds; never as a String
+		 * @throws System.IllegalArgumentException When the value is a subquery written as a String
+		 */
+		private void validateValue() {
+			Boolean isText = this.value instanceof String && this.isLike() == false;
+			if (isText && Soql.SUBQUERY?.matcher((String) this.value)?.matches() == true) {
+				String message = 'Use a Soql.InnerQuery for a subquery, not a String: ' + this.value;
+				System.IllegalArgumentException error = new System.IllegalArgumentException(message);
+				throw error;
 			}
 		}
 
@@ -1693,8 +1717,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		}
 
 		/**
-		 * @description Date literals and DateTimes go into SOQL as is, without quotes. A String that looks like a
-		 * subquery is quoted: a subquery goes in as a Soql.InnerQuery
+		 * @description Date literals and DateTimes go into SOQL as is, without quotes. Any other String that starts
+		 * with `(` is text, ex: `(Old) Account`, since a subquery String throws in {@link validateValue}
 		 * @param value The string value
 		 * @return True when the value is one of them
 		 */
