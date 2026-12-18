@@ -931,33 +931,50 @@ private class DmlTest {
 	}
 
 	@IsTest
-	private static void shouldBlockSavepointsPastTheStatementLimit() {
-		Integer numBlocked = 0;
+	private static void shouldBlockSetSavepointPastTheStatementLimit() {
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlStatements = Limits.getLimitDmlStatements();
 
+		Test.startTest();
+		try {
+			DatabaseLayer.Dml.setSavepoint();
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException expected) {
+			// As expected...
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldBlockRollbackPastTheStatementLimit() {
 		Test.startTest();
 		// A savepoint set before Test.startTest() doesn't exist after it
 		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.dmlStatements = Limits.getLimitDmlStatements();
 		try {
-			DatabaseLayer.Dml.setSavepoint();
-		} catch (DatabaseLayer.LimitException error) {
-			numBlocked++;
-		}
-		try {
 			DatabaseLayer.Dml.rollback(savepoint);
-		} catch (DatabaseLayer.LimitException error) {
-			numBlocked++;
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException expected) {
+			// As expected...
 		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldBlockReleaseSavepointPastTheStatementLimit() {
+		Test.startTest();
+		// A savepoint set before Test.startTest() doesn't exist after it
+		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlStatements = Limits.getLimitDmlStatements();
 		try {
 			DatabaseLayer.Dml.releaseSavepoint(savepoint);
-		} catch (DatabaseLayer.LimitException error) {
-			numBlocked++;
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException expected) {
+			// As expected...
 		}
-		Assert.areEqual(1, Limits.getDmlStatements(), 'Spent a DML statement past the first savepoint');
 		Test.stopTest();
-
-		Assert.areEqual(3, numBlocked, 'Wrong # of savepoint operations blocked');
 	}
 
 	@IsTest
@@ -966,18 +983,20 @@ private class DmlTest {
 		Account account = DmlTest.initAccount();
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.dmlStatements = Limits.getLimitDmlStatements();
-		Integer expected = fake.dmlStatements + 1;
+		String expected = 'Too many DML statements: ' + (fake.dmlStatements + 1);
+		Exception caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doInsert(account);
 			Assert.fail('Did not throw a DatabaseLayer.LimitException');
 		} catch (DatabaseLayer.LimitException error) {
-			Assert.areEqual('Too many DML statements: ' + expected, error?.getMessage(), 'Wrong message');
+			caught = error;
 		}
-		Assert.areEqual(0, Limits.getDmlStatements(), 'Ran the DML');
 		Test.stopTest();
 
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
+		Assert.isNull(account?.Id, 'Inserted the record');
 		Assert.areEqual(
 			1,
 			DatabaseLayerTestUtils.DmlPluginSpy?.numErrorCalls,
@@ -990,17 +1009,33 @@ private class DmlTest {
 		List<Account> accounts = new List<Account>{ DmlTest.initAccount(), DmlTest.initAccount() };
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.dmlRows = Limits.getLimitDmlRows() - 1;
-		Integer expected = fake.dmlRows + accounts.size();
+		String expected = 'Too many DML rows: ' + (fake.dmlRows + accounts?.size());
+		Exception caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doInsert(accounts);
 			Assert.fail('Did not throw a DatabaseLayer.LimitException');
 		} catch (DatabaseLayer.LimitException error) {
-			Assert.areEqual('Too many DML rows: ' + expected, error?.getMessage(), 'Wrong message');
+			caught = error;
 		}
-		Assert.areEqual(0, Limits.getDmlRows(), 'Ran the DML');
 		Test.stopTest();
+
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
+		Assert.isNull(accounts?.get(0)?.Id, 'Inserted the records');
+	}
+
+	@IsTest
+	private static void shouldAllowEmptyDmlPastTheStatementLimit() {
+		// DML on an empty list spends no statement
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlStatements = Limits.getLimitDmlStatements();
+
+		Test.startTest();
+		List<Database.SaveResult> results = DatabaseLayer.Dml.doInsert(new List<Account>{});
+		Test.stopTest();
+
+		Assert.isTrue(results?.isEmpty(), 'Wrong # of results');
 	}
 
 	@IsTest

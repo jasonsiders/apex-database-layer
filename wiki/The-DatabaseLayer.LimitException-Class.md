@@ -27,6 +27,7 @@ These aren't checked:
 - **`getCursor`**: opening a cursor spends no SOQL query. Each `fetch` spends one, and is checked then.
 - **`doPublish`**: events with the _Publish Immediately_ behavior spend a separate limit from events with _Publish After Commit_, and Apex can't read an event's publish behavior.
 - **SOQL query rows**: a query's row count isn't known until it runs.
+- **DML on an empty list**: it spends no DML statement.
 
 The `Async` and `Immediate` DML methods, for external objects, are checked like the rest of DML. It isn't confirmed that the platform counts them against DML limits.
 
@@ -34,8 +35,10 @@ The `Async` and `Immediate` DML methods, for external objects, are checked like 
 
 ## Mocks
 
-`MockSoql` and `MockDml` spend no real limits, so a mock operation throws only when the transaction's real budget is spent, or when a mock DML operation has more records than the DML rows left. To test your code's handling of this error, have a [`MockSoql.Simulator`](./The-MockSoql.Simulator-Interface) throw one:
+Mock queries and mock DML spend no real limits, but are still checked against the transaction's real usage. They throw only when the real budget is spent, or when a mock DML operation has more records than the DML rows left. `MockSoql` cursor fetches aren't checked. `MockDml` savepoints call the real `Database` methods, so they spend and check real DML statements.
+
+To test how your code handles this error, have a mock throw one. For queries, throw it from a [`MockSoql.Simulator`](./The-MockSoql.Simulator-Interface). For DML, return it from a [`MockDml.ConditionalFailure`](./The-MockDml.ConditionalFailure-Interface):
 
 ```apex
-throw new DatabaseLayer.LimitException('Too many SOQL queries: 101');
+return new DatabaseLayer.LimitException('Too many DML statements: 151');
 ```

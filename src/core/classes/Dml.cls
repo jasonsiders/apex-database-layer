@@ -1755,17 +1755,6 @@ global inherited sharing virtual class Dml {
 			}
 		}
 
-		/**
-		 * @description Checks that the operation fits the transaction's DML statement and row limits. Publish isn't
-		 * checked: publish-immediately events spend a separate budget, and Apex can't read an event's publish behavior.
-		 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
-		 */
-		private void checkLimits() {
-			if (this.operation != Dml.Operation.DO_PUBLISH) {
-				DatabaseLayer.Utils.Limits.checkDml(this.numRecords);
-			}
-		}
-
 		protected List<Object> doDml() {
 			// Perform the correct DML method based on the Dml.Operation
 			List<Object> results;
@@ -1847,6 +1836,18 @@ global inherited sharing virtual class Dml {
 		}
 
 		// ** Private:
+		/**
+		 * @description Checks that the operation fits the transaction's DML statement and row limits. DML on an empty
+		 * list spends nothing. Publish isn't checked: publish-immediately events spend a separate budget, and Apex can't
+		 * read an event's publish behavior.
+		 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
+		 */
+		private void checkLimits() {
+			if (this.operation != Dml.Operation.DO_PUBLISH && this.numRecords > 0) {
+				DatabaseLayer.Utils.Limits.checkDml(this.numRecords);
+			}
+		}
+
 		private Integer getNumRecords() {
 			Integer num = (this.operation == Dml.Operation.DO_CONVERT)
 				? this.leadsToConvert?.size()

@@ -112,15 +112,25 @@ global class DatabaseLayerTestUtils {
 	/**
 	 * @description Reports the governor limits a test sets as spent, in place of the transaction's real usage
 	 */
-	public class FakeLimits extends DatabaseLayerUtils.Limits {
+	public class FakeLimits extends DatabaseLayerLimits {
 		/** @description The DML rows to report as spent **/
-		public Integer dmlRows = 0;
+		public Integer dmlRows;
 		/** @description The DML statements to report as spent **/
-		public Integer dmlStatements = 0;
+		public Integer dmlStatements;
 		/** @description The cursor fetch calls to report as spent **/
-		public Integer fetchCalls = 0;
+		public Integer fetchCalls;
 		/** @description The SOQL queries to report as spent **/
-		public Integer queries = 0;
+		public Integer queries;
+
+		/**
+		 * @description Reports nothing spent until the test sets a budget
+		 */
+		private FakeLimits() {
+			this.dmlRows = 0;
+			this.dmlStatements = 0;
+			this.fetchCalls = 0;
+			this.queries = 0;
+		}
 
 		/**
 		 * @description Reports the fake DML rows

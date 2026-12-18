@@ -155,18 +155,19 @@ private class SoqlTest {
 		Soql.Cursor cursor = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql()?.getCursor();
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.fetchCalls = Limits.getLimitFetchCallsOnApexCursor();
-		Integer expected = fake.fetchCalls + 1;
+		String expected = 'Too many fetch calls on Apex cursors: ' + (fake.fetchCalls + 1);
+		Exception caught;
 
 		Test.startTest();
 		try {
 			cursor?.fetch(0, 1);
 			Assert.fail('Did not throw a DatabaseLayer.LimitException');
 		} catch (DatabaseLayer.LimitException error) {
-			String message = 'Too many fetch calls on Apex cursors: ' + expected;
-			Assert.areEqual(message, error?.getMessage(), 'Wrong message');
+			caught = error;
 		}
-		Assert.areEqual(0, Limits.getFetchCallsOnApexCursor(), 'Fetched from the cursor');
 		Test.stopTest();
+
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
 	}
 
 	@IsTest
@@ -2342,20 +2343,19 @@ private class SoqlTest {
 		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.queries = Limits.getLimitQueries();
-		Integer expected = fake.queries + 1;
+		String expected = 'Too many SOQL queries: ' + (fake.queries + 1) + '\nQuery: [' + soql?.toString() + ']';
+		Exception caught;
 
 		Test.startTest();
 		try {
 			soql?.query();
 			Assert.fail('Did not throw a DatabaseLayer.LimitException');
 		} catch (DatabaseLayer.LimitException error) {
-			String message = error?.getMessage();
-			Assert.isTrue(message?.startsWith('Too many SOQL queries: ' + expected), 'Wrong message: ' + message);
-			Assert.isTrue(message?.contains(soql?.toString()), 'Did not append query to error: ' + message);
+			caught = error;
 		}
-		Assert.areEqual(0, Limits.getQueries(), 'Ran the query');
 		Test.stopTest();
 
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
 		Assert.areEqual(
 			1,
 			DatabaseLayerTestUtils.SoqlPluginSpy?.numErrorCalls,

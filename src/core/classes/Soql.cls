@@ -2372,17 +2372,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		}
 
 		/**
-		 * @description Checks that the query fits the transaction's query limit. Opening a cursor spends no query;
-		 * each {@link Soql.Cursor.fetch} does, and checks then.
-		 * @throws DatabaseLayer.LimitException When the query would exceed the limit
-		 */
-		private void checkLimits() {
-			if (this.operation != Soql.Operation.GET_CURSOR) {
-				DatabaseLayer.Utils.Limits.checkQueries();
-			}
-		}
-
-		/**
 		 * @description Performs the appropriate query operation based on the operation type.
 		 * @return The result of the query operation
 		 */
@@ -2450,6 +2439,17 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 */
 		protected virtual Object doQuery() {
 			return Database.queryWithBinds(this.queryString, this.binds, this.accessLevel);
+		}
+
+		/**
+		 * @description Checks that the query fits the transaction's query limit. Opening a cursor spends no query;
+		 * each {@link Soql.Cursor.fetch} does, and checks then.
+		 * @throws DatabaseLayer.LimitException When the query would exceed the limit
+		 */
+		private void checkLimits() {
+			if (this.operation != Soql.Operation.GET_CURSOR) {
+				DatabaseLayer.Utils.Limits.checkQueries();
+			}
 		}
 	}
 
