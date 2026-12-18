@@ -9,24 +9,25 @@ try {
 }
 ```
 
-The message uses the platform's wording, so searches for the platform's errors in your logs still match. A query's error also includes the query, as other `Soql` errors do. [Plugins](./The-Plugin-Framework) receive it in `processSoqlError` or `processDmlError`, like any other error.
+The message uses the platform's wording, so searches for the platform's errors in your logs still match. A query's error also includes the query, as other `Soql` errors do. [Plugins](./The-Plugin-Framework) receive a query's or DML operation's error in `processSoqlError` or `processDmlError`, like any other error. Cursor fetches and savepoints throw it without calling plugins.
 
 ---
 
 ## What's Checked
 
-| Operation                                                                                    | Limits checked                                |
-| -------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `query`, `aggregateQuery`, `countQuery`, `getQueryLocator`                                   | SOQL queries                                  |
-| [`Soql.Cursor.fetch`](./The-Soql.Cursor-Class)                                               | SOQL queries, and fetch calls on Apex cursors |
-| `doConvert`, `doDelete`, `doInsert`, `doUndelete`, `doUpdate`, `doUpsert`, `emptyRecycleBin` | DML statements, and DML rows                  |
-| `setSavepoint`, `rollback`, `releaseSavepoint`                                               | DML statements                                |
+| Operation                                                                                    | Limits checked                                                      |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `query`, `aggregateQuery`, `countQuery`, `getQueryLocator`                                   | SOQL queries, and an aggregate query for each relationship subquery |
+| [`Soql.Cursor.fetch`](./The-Soql.Cursor-Class)                                               | SOQL queries, fetch calls on Apex cursors, and query rows           |
+| `doConvert`, `doDelete`, `doInsert`, `doUndelete`, `doUpdate`, `doUpsert`, `emptyRecycleBin` | DML statements, and DML rows                                        |
+| `setSavepoint`, `rollback`, `releaseSavepoint`                                               | DML statements                                                      |
 
 These aren't checked:
 
 - **`getCursor`**: opening a cursor spends no SOQL query. Each `fetch` spends one, and is checked then.
 - **`doPublish`**: events with the _Publish Immediately_ behavior spend a separate limit from events with _Publish After Commit_, and Apex can't read an event's publish behavior.
-- **SOQL query rows**: a query's row count isn't known until it runs.
+- **SOQL query rows**: a query's row count isn't known until it runs. A cursor fetch's is, so `fetch` checks it.
+- **Custom metadata queries**: they spend no SOQL query unless they select long text area fields. Those still fail with the platform's error.
 - **DML on an empty list**: it spends no DML statement.
 
 The `Async` and `Immediate` DML methods, for external objects, are checked like the rest of DML. It isn't confirmed that the platform counts them against DML limits.

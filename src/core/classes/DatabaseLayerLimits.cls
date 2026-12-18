@@ -28,27 +28,44 @@ public virtual class DatabaseLayerLimits {
 	}
 
 	/**
-	 * @description Checks that one more cursor fetch fits the budget. Each fetch also spends a SOQL query.
-	 * @throws DatabaseLayer.LimitException When the fetch or its query would exceed the limit
+	 * @description Checks that one more cursor fetch, and the rows it fetches, fit the budget. Each fetch also spends
+	 * a SOQL query.
+	 * @param numRows The number of rows the fetch spends
+	 * @throws DatabaseLayer.LimitException When the fetch, its query, or its rows would exceed the limit
 	 */
-	public void checkFetch() {
-		this.checkQueries();
+	public void checkFetch(Integer numRows) {
+		this.checkQueries(0);
 		Integer fetchCalls = this.getFetchCallsOnApexCursor() + 1;
 		Integer maxFetchCalls = System.Limits.getLimitFetchCallsOnApexCursor();
 		this.checkLimit('fetch calls on Apex cursors', fetchCalls, maxFetchCalls);
+		Integer rows = this.getQueryRows() + (numRows ?? 0);
+		Integer maxRows = System.Limits.getLimitQueryRows();
+		this.checkLimit('query rows', rows, maxRows);
 	}
 
 	/**
-	 * @description Checks that one more SOQL query fits the budget
-	 * @throws DatabaseLayer.LimitException When the query would exceed the limit
+	 * @description Checks that one more SOQL query, and its relationship subqueries, fit the budget
+	 * @param numSubqueries The number of relationship subqueries the query spends
+	 * @throws DatabaseLayer.LimitException When the query or its subqueries would exceed the limit
 	 */
-	public void checkQueries() {
+	public void checkQueries(Integer numSubqueries) {
 		Integer queries = this.getQueries() + 1;
 		Integer maxQueries = System.Limits.getLimitQueries();
 		this.checkLimit('SOQL queries', queries, maxQueries);
+		Integer aggregateQueries = this.getAggregateQueries() + numSubqueries;
+		Integer maxAggregateQueries = System.Limits.getLimitAggregateQueries();
+		this.checkLimit('aggregate queries', aggregateQueries, maxAggregateQueries);
 	}
 
 	// **** PRIVATE **** //
+	/**
+	 * @description The relationship subqueries the transaction has spent
+	 * @return System.Limits.getAggregateQueries()
+	 */
+	protected virtual Integer getAggregateQueries() {
+		return System.Limits.getAggregateQueries();
+	}
+
 	/**
 	 * @description The DML rows the transaction has spent
 	 * @return System.Limits.getDmlRows()
@@ -79,6 +96,14 @@ public virtual class DatabaseLayerLimits {
 	 */
 	protected virtual Integer getQueries() {
 		return System.Limits.getQueries();
+	}
+
+	/**
+	 * @description The SOQL query rows the transaction has spent
+	 * @return System.Limits.getQueryRows()
+	 */
+	protected virtual Integer getQueryRows() {
+		return System.Limits.getQueryRows();
 	}
 
 	/**

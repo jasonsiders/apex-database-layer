@@ -113,6 +113,8 @@ global class DatabaseLayerTestUtils {
 	 * @description Reports the governor limits a test sets as spent, in place of the transaction's real usage
 	 */
 	public class FakeLimits extends DatabaseLayerLimits {
+		/** @description The relationship subqueries to report as spent **/
+		public Integer aggregateQueries;
 		/** @description The DML rows to report as spent **/
 		public Integer dmlRows;
 		/** @description The DML statements to report as spent **/
@@ -121,15 +123,27 @@ global class DatabaseLayerTestUtils {
 		public Integer fetchCalls;
 		/** @description The SOQL queries to report as spent **/
 		public Integer queries;
+		/** @description The SOQL query rows to report as spent **/
+		public Integer queryRows;
 
 		/**
 		 * @description Reports nothing spent until the test sets a budget
 		 */
 		private FakeLimits() {
+			this.aggregateQueries = 0;
 			this.dmlRows = 0;
 			this.dmlStatements = 0;
 			this.fetchCalls = 0;
 			this.queries = 0;
+			this.queryRows = 0;
+		}
+
+		/**
+		 * @description Reports the fake relationship subqueries
+		 * @return The relationship subqueries to report as spent
+		 */
+		protected override Integer getAggregateQueries() {
+			return this.aggregateQueries;
 		}
 
 		/**
@@ -162,6 +176,14 @@ global class DatabaseLayerTestUtils {
 		 */
 		protected override Integer getQueries() {
 			return this.queries;
+		}
+
+		/**
+		 * @description Reports the fake SOQL query rows
+		 * @return The SOQL query rows to report as spent
+		 */
+		protected override Integer getQueryRows() {
+			return this.queryRows;
 		}
 	}
 

@@ -144,9 +144,15 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	global SObject queryFirst() {
 		Integer originalLimit = this.rowLimit;
 		this.setRowLimit(1);
-		List<SObject> results = this.query();
-		this.setRowLimit(originalLimit);
-		return results?.isEmpty() == false ? results?.get(0) : null;
+		try {
+			List<SObject> results = this.query();
+			return results?.isEmpty() == false ? results?.get(0) : null;
+		} catch (Exception error) {
+			throw error;
+		} finally {
+			// Restore the caller's limit even when the query fails, ex: on a caught DatabaseLayer.LimitException
+			this.setRowLimit(originalLimit);
+		}
 	}
 
 	/**
@@ -1894,7 +1900,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @throws DatabaseLayer.LimitException When the fetch would exceed the transaction's fetch call or query limit
 		 */
 		global virtual List<SObject> fetch(Integer position, Integer count) {
-			DatabaseLayer.Utils.Limits.checkFetch();
+			DatabaseLayer.Utils.Limits.checkFetch(count);
 			try {
 				return this.cursor?.fetch(position, count);
 			} catch (System.InvalidParameterValueException error) {
@@ -2442,14 +2448,31 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		}
 
 		/**
-		 * @description Checks that the query fits the transaction's query limit. Opening a cursor spends no query;
-		 * each {@link Soql.Cursor.fetch} does, and checks then.
-		 * @throws DatabaseLayer.LimitException When the query would exceed the limit
+		 * @description Checks that the query fits the transaction's query limits. Opening a cursor spends no query;
+		 * each {@link Soql.Cursor.fetch} does, and checks then. Custom metadata queries without long text fields
+		 * spend none, as {@link Cmdt} reads them.
+		 * @throws DatabaseLayer.LimitException When the query would exceed a limit
 		 */
 		private void checkLimits() {
-			if (this.operation != Soql.Operation.GET_CURSOR) {
-				DatabaseLayer.Utils.Limits.checkQueries();
+			Boolean isCustomMetadata = this.query?.entity?.endsWithIgnoreCase('__mdt') == true;
+			if (this.operation != Soql.Operation.GET_CURSOR && isCustomMetadata == false) {
+				Integer numSubqueries = this.countSubqueries();
+				DatabaseLayer.Utils.Limits.checkQueries(numSubqueries);
 			}
+		}
+
+		/**
+		 * @description Counts the SELECT clause's relationship subqueries, which each spend an aggregate query. A
+		 * COUNT() query drops them.
+		 * @return The number of subqueries the query runs
+		 */
+		private Integer countSubqueries() {
+			Set<String> clauses = (this.operation == Soql.Operation.COUNT_QUERY) ? null : this.query?.selectClauses;
+			Integer numSubqueries = 0;
+			for (String clause : clauses ?? new Set<String>{}) {
+				numSubqueries += (clause?.startsWith('(') == true) ? 1 : 0;
+			}
+			return numSubqueries;
 		}
 	}
 

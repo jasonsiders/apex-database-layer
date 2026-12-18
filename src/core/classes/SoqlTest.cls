@@ -2364,6 +2364,74 @@ private class SoqlTest {
 	}
 
 	@IsTest
+	private static void shouldQueryCustomMetadataPastTheQueryLimit() {
+		// Custom metadata queries without long text fields spend no query
+		Soql soql = DatabaseLayer.Soql.newQuery(DatabaseLayerParameter__mdt.SObjectType)?.toSoql();
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.queries = Limits.getLimitQueries();
+
+		Test.startTest();
+		List<SObject> parameters = soql?.query();
+		Test.stopTest();
+
+		Assert.isNotNull(parameters, 'Did not query custom metadata');
+	}
+
+	@IsTest
+	private static void shouldBlockSubqueriesPastTheAggregateQueryLimit() {
+		Soql.Subquery contacts = new Soql.Subquery(Contact.AccountId);
+		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(contacts)?.toSoql();
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.aggregateQueries = Limits.getLimitAggregateQueries();
+		String expected = 'Too many aggregate queries: ' + (fake.aggregateQueries + 1);
+		Exception caught;
+
+		Test.startTest();
+		try {
+			soql?.query();
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Assert.isTrue(caught?.getMessage()?.startsWith(expected), 'Wrong message: ' + caught?.getMessage());
+	}
+
+	@IsTest
+	private static void shouldCountQueryWithSubqueriesPastTheAggregateQueryLimit() {
+		// A COUNT() query drops the SELECT clause's subqueries
+		Soql.Subquery contacts = new Soql.Subquery(Contact.AccountId);
+		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(contacts)?.toSoql();
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.aggregateQueries = Limits.getLimitAggregateQueries();
+
+		Test.startTest();
+		Integer count = soql?.countQuery();
+		Test.stopTest();
+
+		Assert.isNotNull(count, 'Did not count');
+	}
+
+	@IsTest
+	private static void shouldRestoreTheRowLimitWhenQueryFirstFails() {
+		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(200)?.toSoql();
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.queries = Limits.getLimitQueries();
+
+		Test.startTest();
+		try {
+			soql?.queryFirst();
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException expected) {
+			// As expected...
+		}
+		Test.stopTest();
+
+		Assert.areEqual(200, soql?.rowLimit, 'Did not restore the row limit');
+	}
+
+	@IsTest
 	private static void shouldRunPluginErrorLogic() {
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
 
