@@ -112,7 +112,7 @@ global class DatabaseLayerTestUtils {
 	/**
 	 * @description Reports the governor limits a test sets as spent, in place of the transaction's real usage
 	 */
-	public class FakeLimits extends DatabaseLayerLimits {
+	public class FakeLimits extends DatabaseLayerUtils.Limits {
 		/** @description The relationship subqueries to report as spent **/
 		public Integer aggregateQueries;
 		/** @description The DML rows to report as spent **/
