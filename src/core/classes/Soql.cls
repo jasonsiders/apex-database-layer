@@ -1891,8 +1891,10 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param position The starting position to fetch from
 		 * @param count The number of records to fetch
 		 * @return List of SObject records fetched from the cursor
+		 * @throws DatabaseLayer.LimitException When the fetch would exceed the transaction's fetch call or query limit
 		 */
 		global virtual List<SObject> fetch(Integer position, Integer count) {
+			DatabaseLayer.Utils.Limits.checkFetch();
 			try {
 				return this.cursor?.fetch(position, count);
 			} catch (System.InvalidParameterValueException error) {
@@ -2357,6 +2359,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		public Object process() {
 			try {
 				DatabaseLayer.Utils.Plugins.Soql?.processPreSoql(this);
+				this.checkLimits();
 				Object results = this.performQueryOperation();
 				DatabaseLayer.Utils.Plugins.Soql?.processPostSoql(this, results);
 				return results;
@@ -2365,6 +2368,17 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 				String augmentedMsg = error?.getMessage() + '\nQuery: [' + this.queryString + ']';
 				error?.setMessage(augmentedMsg);
 				throw error;
+			}
+		}
+
+		/**
+		 * @description Checks that the query fits the transaction's query limit. Opening a cursor spends no query;
+		 * each {@link Soql.Cursor.fetch} does, and checks then.
+		 * @throws DatabaseLayer.LimitException When the query would exceed the limit
+		 */
+		private void checkLimits() {
+			if (this.operation != Soql.Operation.GET_CURSOR) {
+				DatabaseLayer.Utils.Limits.checkQueries();
 			}
 		}
 

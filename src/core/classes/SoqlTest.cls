@@ -137,6 +137,39 @@ private class SoqlTest {
 	}
 
 	@IsTest
+	private static void shouldOpenACursorPastTheQueryLimit() {
+		// Opening a cursor spends no query; each fetch does
+		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.queries = Limits.getLimitQueries();
+
+		Test.startTest();
+		Soql.Cursor cursor = soql?.getCursor();
+		Test.stopTest();
+
+		Assert.isNotNull(cursor?.getCursor(), 'Did not open the cursor');
+	}
+
+	@IsTest
+	private static void shouldBlockACursorFetchPastTheFetchLimit() {
+		Soql.Cursor cursor = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql()?.getCursor();
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.fetchCalls = Limits.getLimitFetchCallsOnApexCursor();
+		Integer expected = fake.fetchCalls + 1;
+
+		Test.startTest();
+		try {
+			cursor?.fetch(0, 1);
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			String message = 'Too many fetch calls on Apex cursors: ' + expected;
+			Assert.areEqual(message, error?.getMessage(), 'Wrong message');
+		}
+		Assert.areEqual(0, Limits.getFetchCallsOnApexCursor(), 'Fetched from the cursor');
+		Test.stopTest();
+	}
+
+	@IsTest
 	private static void shouldGetQueryLocator() {
 		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
 
@@ -2300,6 +2333,33 @@ private class SoqlTest {
 			1,
 			DatabaseLayerTestUtils.SoqlPluginSpy?.numPostCalls,
 			'Wrong number of post-soql plugin calls'
+		);
+	}
+
+	@IsTest
+	private static void shouldBlockAQueryPastTheQueryLimit() {
+		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
+		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.queries = Limits.getLimitQueries();
+		Integer expected = fake.queries + 1;
+
+		Test.startTest();
+		try {
+			soql?.query();
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			String message = error?.getMessage();
+			Assert.isTrue(message?.startsWith('Too many SOQL queries: ' + expected), 'Wrong message: ' + message);
+			Assert.isTrue(message?.contains(soql?.toString()), 'Did not append query to error: ' + message);
+		}
+		Assert.areEqual(0, Limits.getQueries(), 'Ran the query');
+		Test.stopTest();
+
+		Assert.areEqual(
+			1,
+			DatabaseLayerTestUtils.SoqlPluginSpy?.numErrorCalls,
+			'Wrong number of soql error plugin calls'
 		);
 	}
 
