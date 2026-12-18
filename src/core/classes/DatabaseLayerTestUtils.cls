@@ -97,7 +97,64 @@ global class DatabaseLayerTestUtils {
 		DatabaseLayer.Utils.Plugins.init();
 	}
 
+	/**
+	 * @description Replaces the governor limits the guards read with a fake that reports nothing spent, so a test can
+	 * spend a budget without running real queries or DML
+	 * @return The fake, whose spent budgets the test sets
+	 */
+	public static FakeLimits useFakeLimits() {
+		FakeLimits fake = new FakeLimits();
+		DatabaseLayer.Utils.Limits = fake;
+		return fake;
+	}
+
 	// **** INNER **** //
+	/**
+	 * @description Reports the governor limits a test sets as spent, in place of the transaction's real usage
+	 */
+	public class FakeLimits extends DatabaseLayerUtils.Limits {
+		/** @description The DML rows to report as spent **/
+		public Integer dmlRows = 0;
+		/** @description The DML statements to report as spent **/
+		public Integer dmlStatements = 0;
+		/** @description The cursor fetch calls to report as spent **/
+		public Integer fetchCalls = 0;
+		/** @description The SOQL queries to report as spent **/
+		public Integer queries = 0;
+
+		/**
+		 * @description Reports the fake DML rows
+		 * @return The DML rows to report as spent
+		 */
+		protected override Integer getDmlRows() {
+			return this.dmlRows;
+		}
+
+		/**
+		 * @description Reports the fake DML statements
+		 * @return The DML statements to report as spent
+		 */
+		protected override Integer getDmlStatements() {
+			return this.dmlStatements;
+		}
+
+		/**
+		 * @description Reports the fake cursor fetch calls
+		 * @return The cursor fetch calls to report as spent
+		 */
+		protected override Integer getFetchCallsOnApexCursor() {
+			return this.fetchCalls;
+		}
+
+		/**
+		 * @description Reports the fake SOQL queries
+		 * @return The SOQL queries to report as spent
+		 */
+		protected override Integer getQueries() {
+			return this.queries;
+		}
+	}
+
 	/**
 	 * @description Spy implementation for tracking plugin method invocations during testing.
 	 */

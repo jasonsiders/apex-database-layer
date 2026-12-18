@@ -366,4 +366,151 @@ private class DatabaseLayerUtilsTest {
 
 		Assert.areEqual(Contact.SObjectType, describe?.getSObjectType(), 'Wrong object');
 	}
+
+	@IsTest
+	private static void shouldAllowOperationsWithinTheTransactionsLimits() {
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.Limits.checkDml(1);
+			DatabaseLayer.Utils.Limits.checkFetch();
+		} catch (Exception error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Assert.isNull(caught, 'Blocked an operation with budget left');
+	}
+
+	@IsTest
+	private static void shouldAllowTheLastQuery() {
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.queries = Limits.getLimitQueries() - 1;
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.Limits.checkQueries();
+		} catch (Exception error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Assert.isNull(caught, 'Blocked the last query');
+	}
+
+	@IsTest
+	private static void shouldBlockAQueryPastTheLimit() {
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.queries = Limits.getLimitQueries();
+		Integer expected = fake.queries + 1;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.Limits.checkQueries();
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			Assert.areEqual('Too many SOQL queries: ' + expected, error?.getMessage(), 'Wrong message');
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldAllowTheLastDmlRows() {
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlRows = Limits.getLimitDmlRows() - 2;
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.Limits.checkDml(2);
+		} catch (Exception error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Assert.isNull(caught, 'Blocked the last DML rows');
+	}
+
+	@IsTest
+	private static void shouldBlockDmlRowsPastTheLimit() {
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlRows = Limits.getLimitDmlRows() - 1;
+		Integer expected = fake.dmlRows + 2;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.Limits.checkDml(2);
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			Assert.areEqual('Too many DML rows: ' + expected, error?.getMessage(), 'Wrong message');
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldBlockADmlStatementPastTheLimit() {
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlStatements = Limits.getLimitDmlStatements();
+		Integer expected = fake.dmlStatements + 1;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.Limits.checkDml(1);
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			Assert.areEqual('Too many DML statements: ' + expected, error?.getMessage(), 'Wrong message');
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldBlockAStatementWithoutRowsPastTheLimit() {
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlStatements = Limits.getLimitDmlStatements();
+		Integer expected = fake.dmlStatements + 1;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.Limits.checkDmlStatements();
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			Assert.areEqual('Too many DML statements: ' + expected, error?.getMessage(), 'Wrong message');
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldBlockAFetchPastTheFetchLimit() {
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.fetchCalls = Limits.getLimitFetchCallsOnApexCursor();
+		Integer expected = fake.fetchCalls + 1;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.Limits.checkFetch();
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			String message = 'Too many fetch calls on Apex cursors: ' + expected;
+			Assert.areEqual(message, error?.getMessage(), 'Wrong message');
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldBlockAFetchPastTheQueryLimit() {
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.queries = Limits.getLimitQueries();
+		Integer expected = fake.queries + 1;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.Limits.checkFetch();
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			Assert.areEqual('Too many SOQL queries: ' + expected, error?.getMessage(), 'Wrong message');
+		}
+		Test.stopTest();
+	}
 }
