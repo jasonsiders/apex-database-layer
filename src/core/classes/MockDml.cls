@@ -148,9 +148,8 @@ global class MockDml extends Dml {
 	}
 
 	public override void rollback(System.Savepoint savepoint) {
-		// The real rollback goes first, so a DatabaseLayer.LimitException leaves the mock records as they were
-		super.rollback(savepoint);
 		MockDml.SAVEPOINTS.get(savepoint)?.rollback();
+		super.rollback(savepoint);
 	}
 
 	public override System.Savepoint setSavepoint() {

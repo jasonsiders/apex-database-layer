@@ -2399,6 +2399,49 @@ private class SoqlTest {
 	}
 
 	@IsTest
+	private static void shouldBlockNestedSubqueriesPastTheAggregateQueryLimit() {
+		// A nested subquery spends an aggregate query too
+		Soql.Subquery cases = new Soql.Subquery(Case.ContactId);
+		Soql.Subquery contacts = new Soql.Subquery(Contact.AccountId)?.addSelect(cases)?.toSubquery();
+		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(contacts)?.toSoql();
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.aggregateQueries = Limits.getLimitAggregateQueries() - 1;
+		String expected = 'Too many aggregate queries: ' + (fake.aggregateQueries + 2);
+		Exception caught;
+
+		Test.startTest();
+		try {
+			soql?.query();
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Assert.isTrue(caught?.getMessage()?.startsWith(expected), 'Wrong message: ' + caught?.getMessage());
+	}
+
+	@IsTest
+	private static void shouldNotCountASubquerySemiJoinAsAnAggregateQuery() {
+		// A semi-join in a subquery's WHERE clause spends no aggregate query
+		Soql.InnerQuery caseContactIds = new Soql.InnerQuery(Case.SObjectType)
+			?.addSelect(Case.ContactId)
+			?.toInnerQuery();
+		Soql.Subquery contacts = new Soql.Subquery(Contact.AccountId)
+			?.addWhere(Contact.Id, Soql.IN_COLLECTION, caseContactIds)
+			?.toSubquery();
+		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(contacts)?.toSoql();
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.aggregateQueries = Limits.getLimitAggregateQueries() - 1;
+
+		Test.startTest();
+		List<Account> accounts = (List<Account>) soql?.query();
+		Test.stopTest();
+
+		Assert.isNotNull(accounts, 'Did not query');
+	}
+
+	@IsTest
 	private static void shouldCountQueryWithSubqueriesPastTheAggregateQueryLimit() {
 		// A COUNT() query drops the SELECT clause's subqueries
 		Soql.Subquery contacts = new Soql.Subquery(Contact.AccountId);

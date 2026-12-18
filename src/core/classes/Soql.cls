@@ -28,6 +28,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	private static final String QUOTE_ALL_STRINGS_PARAMETER = 'SoqlQuoteAllStrings';
 	// A subquery anywhere in a SELECT clause written as text, ex: `Name, (SELECT Id FROM Contacts)`
 	private static final Pattern SUBQUERY = Pattern.compile('(?i)\\(\\s*SELECT\\s');
+	// A semi-join in a WHERE clause, ex: `Id IN (SELECT ContactId FROM Case)`, which spends no aggregate query
+	private static final Pattern SEMI_JOIN = Pattern.compile('(?i)\\bIN\\s*\\(\\s*SELECT\\s');
 
 	/**
 	 * @description Builds the SOQL date literals that take a number, ex:
@@ -2470,9 +2472,30 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			Set<String> clauses = (this.operation == Soql.Operation.COUNT_QUERY) ? null : this.query?.selectClauses;
 			Integer numSubqueries = 0;
 			for (String clause : clauses ?? new Set<String>{}) {
-				numSubqueries += (clause?.startsWith('(') == true) ? 1 : 0;
+				numSubqueries += this.countSubqueries(clause);
 			}
 			return numSubqueries;
+		}
+
+		/**
+		 * @description Counts the relationship subqueries in one SELECT clause, nested ones included. Semi-joins in
+		 * their WHERE clauses spend no aggregate query.
+		 * @param clause The SELECT clause, ex: `(SELECT Id, (SELECT Id FROM Cases) FROM Contacts)`
+		 * @return The number of subqueries the clause runs
+		 */
+		private Integer countSubqueries(String clause) {
+			Integer numSelects = this.countMatches(Soql.SUBQUERY, clause);
+			Integer numSemiJoins = this.countMatches(Soql.SEMI_JOIN, clause);
+			return numSelects - numSemiJoins;
+		}
+
+		private Integer countMatches(Pattern regex, String text) {
+			Matcher matcher = regex?.matcher(text ?? '');
+			Integer numMatches = 0;
+			while (matcher?.find() == true) {
+				numMatches++;
+			}
+			return numMatches;
 		}
 	}
 

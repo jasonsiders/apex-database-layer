@@ -946,19 +946,21 @@ private class DmlTest {
 	}
 
 	@IsTest
-	private static void shouldBlockRollbackPastTheStatementLimit() {
+	private static void shouldRollbackPastTheStatementLimit() {
+		// At the limit, the platform's uncatchable error aborts the transaction, and with it the work to undo
+		Account account = DmlTest.initAccount();
+
 		Test.startTest();
 		// A savepoint set before Test.startTest() doesn't exist after it
 		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
+		DatabaseLayer.Dml.doInsert(account);
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.dmlStatements = Limits.getLimitDmlStatements();
-		try {
-			DatabaseLayer.Dml.rollback(savepoint);
-			Assert.fail('Did not throw a DatabaseLayer.LimitException');
-		} catch (DatabaseLayer.LimitException expected) {
-			// As expected...
-		}
+		DatabaseLayer.Dml.rollback(savepoint);
 		Test.stopTest();
+
+		List<Account> accounts = [SELECT Id FROM Account WHERE Id = :account.Id];
+		Assert.isTrue(accounts?.isEmpty(), 'Did not roll back the insert');
 	}
 
 	@IsTest
@@ -1050,6 +1052,40 @@ private class DmlTest {
 		Test.stopTest();
 
 		Assert.isNotNull(result, 'Did not publish');
+	}
+
+	@IsTest
+	private static void shouldNotCheckAsyncDmlAgainstTheStatementLimit() {
+		// DML on external objects spends no DML statements or rows
+		Account account = DmlTest.initAccount();
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlStatements = Limits.getLimitDmlStatements();
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Dml.doInsertAsync(account);
+			Assert.fail('Did not throw a System.TypeException');
+		} catch (System.TypeException error) {
+			DmlTest.assertInvalidEntityType(error);
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldNotCheckImmediateDmlAgainstTheStatementLimit() {
+		// DML on external objects spends no DML statements or rows
+		Account account = DmlTest.initAccount();
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlStatements = Limits.getLimitDmlStatements();
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Dml.doInsertImmediate(account);
+			Assert.fail('Did not throw a System.TypeException');
+		} catch (System.TypeException error) {
+			DmlTest.assertInvalidEntityType(error);
+		}
+		Test.stopTest();
 	}
 
 	@IsTest

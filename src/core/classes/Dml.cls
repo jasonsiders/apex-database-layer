@@ -1515,10 +1515,10 @@ global inherited sharing virtual class Dml {
 	/**
 	 * @description Rolls back the database to the specified savepoint.
 	 * @param savepoint The savepoint to roll back to
-	 * @throws DatabaseLayer.LimitException When rolling back would exceed the transaction's DML statement limit
 	 */
 	global virtual void rollback(System.Savepoint savepoint) {
-		DatabaseLayer.Utils.Limits.checkDmlStatements();
+		// Unchecked: at the limit, the platform's uncatchable error aborts the transaction and undoes its work, where a
+		// caught DatabaseLayer.LimitException would let the work commit
 		Database.rollback(savepoint);
 	}
 
@@ -1838,14 +1838,19 @@ global inherited sharing virtual class Dml {
 		// ** Private:
 		/**
 		 * @description Checks that the operation fits the transaction's DML statement and row limits. DML on an empty
-		 * list spends nothing. Publish isn't checked: publish-immediately events spend a separate budget, and Apex can't
-		 * read an event's publish behavior.
+		 * list, and Async or Immediate DML on external objects, spend nothing. Publish isn't checked:
+		 * publish-immediately events spend a separate budget, and Apex can't read an event's publish behavior.
 		 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
 		 */
 		private void checkLimits() {
-			if (this.operation != Dml.Operation.DO_PUBLISH && this.numRecords > 0) {
+			if (this.spendsDmlLimits() == true) {
 				DatabaseLayer.Utils.Limits.checkDml(this.numRecords);
 			}
+		}
+
+		private Boolean spendsDmlLimits() {
+			Boolean isExternal = this.isOperationAsync == true || this.isOperationImmediate == true;
+			return this.operation != Dml.Operation.DO_PUBLISH && isExternal == false && this.numRecords > 0;
 		}
 
 		private Integer getNumRecords() {

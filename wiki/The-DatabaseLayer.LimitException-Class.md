@@ -13,6 +13,22 @@ The message uses the platform's wording, so searches for the platform's errors i
 
 ---
 
+## Upgrading to v4.4.0
+
+Before v4.4.0, an operation past a limit threw the platform's `System.LimitException`. Nothing could catch it, so the transaction failed and none of its work was saved. A `catch (Exception error)` block now catches the `DatabaseLayer.LimitException` too. If that block doesn't rethrow, the work done before the limit is saved. To keep the old outcome, rethrow it:
+
+```apex
+try {
+  DatabaseLayer.Dml.doUpdate(records);
+} catch (DatabaseLayer.LimitException error) {
+  throw error;
+} catch (Exception error) {
+  // Handle other errors
+}
+```
+
+---
+
 ## What's Checked
 
 | Operation                                                                                    | Limits checked                                                      |
@@ -20,7 +36,7 @@ The message uses the platform's wording, so searches for the platform's errors i
 | `query`, `aggregateQuery`, `countQuery`, `getQueryLocator`                                   | SOQL queries, and an aggregate query for each relationship subquery |
 | [`Soql.Cursor.fetch`](./The-Soql.Cursor-Class)                                               | SOQL queries, fetch calls on Apex cursors, and query rows           |
 | `doConvert`, `doDelete`, `doInsert`, `doUndelete`, `doUpdate`, `doUpsert`, `emptyRecycleBin` | DML statements, and DML rows                                        |
-| `setSavepoint`, `rollback`, `releaseSavepoint`                                               | DML statements                                                      |
+| `setSavepoint`, `releaseSavepoint`                                                           | DML statements                                                      |
 
 These aren't checked:
 
@@ -29,14 +45,14 @@ These aren't checked:
 - **SOQL query rows**: a query's row count isn't known until it runs. A cursor fetch's is, so `fetch` checks it.
 - **Custom metadata queries**: they spend no SOQL query unless they select long text area fields. Those still fail with the platform's error.
 - **DML on an empty list**: it spends no DML statement.
-
-The `Async` and `Immediate` DML methods, for external objects, are checked like the rest of DML. It isn't confirmed that the platform counts them against DML limits.
+- **`Async` and `Immediate` DML**: DML on external objects spends no DML statements or rows.
+- **`rollback`**: past the limit, the platform's uncatchable error fails the transaction, which undoes its work as the rollback would have. A catchable error could let that work be saved instead.
 
 ---
 
 ## Mocks
 
-Mock queries and mock DML spend no real limits, but are still checked against the transaction's real usage. They throw only when the real budget is spent, or when a mock DML operation has more records than the DML rows left. `MockSoql` cursor fetches aren't checked. `MockDml` savepoints call the real `Database` methods, so they spend and check real DML statements.
+Mock queries and mock DML spend no real limits, but are still checked against the transaction's real usage. They throw only when the real budget is spent, or when a mock DML operation has more records than the DML rows left. `MockSoql` cursor fetches aren't checked. `MockDml` savepoints call the real `Database` methods, so they spend real DML statements, and `setSavepoint` and `releaseSavepoint` check them.
 
 To test how your code handles this error, have a mock throw one. For queries, throw it from a [`MockSoql.Simulator`](./The-MockSoql.Simulator-Interface). For DML, return it from a [`MockDml.ConditionalFailure`](./The-MockDml.ConditionalFailure-Interface):
 

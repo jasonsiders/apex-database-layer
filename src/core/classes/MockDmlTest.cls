@@ -830,29 +830,6 @@ private class MockDmlTest {
 	}
 
 	@IsTest
-	private static void shouldNotMockARollbackPastTheStatementLimit() {
-		Account account = (Account) new MockRecord(Account.SObjectType)?.toSObject();
-
-		Test.startTest();
-		// A savepoint set before Test.startTest() doesn't exist after it
-		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
-		DatabaseLayer.Dml.doInsert(account);
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.dmlStatements = Limits.getLimitDmlStatements();
-		try {
-			DatabaseLayer.Dml.rollback(savepoint);
-			Assert.fail('Did not throw a DatabaseLayer.LimitException');
-		} catch (DatabaseLayer.LimitException expected) {
-			// As expected...
-		}
-		Test.stopTest();
-
-		MockDml.Savepoint savepointInfo = MockDml.SAVEPOINTS?.getAll()?.get(0);
-		Assert.isFalse(savepointInfo?.wasRolledBack, 'Rolled back the mock savepoint');
-		Assert.isTrue(MockDml.INSERTED.wasProcessed(account), 'Rolled back the mock insert');
-	}
-
-	@IsTest
 	private static void shouldNotMockAReleasePastTheStatementLimit() {
 		Test.startTest();
 		// A savepoint set before Test.startTest() doesn't exist after it
