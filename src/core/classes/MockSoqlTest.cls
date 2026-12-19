@@ -44,6 +44,21 @@ private class MockSoqlTest {
 	}
 
 	@IsTest
+	private static void shouldOpenAMockCursorPastTheQueryLimit() {
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType);
+		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCS);
+		soql?.setMock()?.withResults(accounts);
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.queries = Limits.getLimitQueries();
+
+		Test.startTest();
+		Soql.Cursor cursor = soql?.getCursor();
+		Test.stopTest();
+
+		Assert.areEqual(NUM_ACCS, cursor?.getNumRecords(), 'Wrong # of records stored in cursor');
+	}
+
+	@IsTest
 	private static void shouldMockCursor() {
 		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(Account.Name);
 		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCS);
@@ -447,6 +462,19 @@ private class MockSoqlTest {
 			DatabaseLayerTestUtils.SoqlPluginSpy.numErrorCalls,
 			'Wrong number of soql error plugin calls'
 		);
+		Assert.areEqual(1, DatabaseLayerTestUtils.SoqlPluginSpy.numPostCalls, 'Wrong number of post-soql plugin calls');
+	}
+
+	@IsTest
+	private static void shouldRunPluginsOnceForAQueryLocator() {
+		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
+		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
+
+		Test.startTest();
+		soql?.getQueryLocator();
+		Test.stopTest();
+
+		Assert.areEqual(1, DatabaseLayerTestUtils.SoqlPluginSpy.numPreCalls, 'Wrong number of pre-soql plugin calls');
 		Assert.areEqual(1, DatabaseLayerTestUtils.SoqlPluginSpy.numPostCalls, 'Wrong number of post-soql plugin calls');
 	}
 

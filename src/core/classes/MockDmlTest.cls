@@ -830,6 +830,25 @@ private class MockDmlTest {
 	}
 
 	@IsTest
+	private static void shouldNotMockAReleasePastTheStatementLimit() {
+		Test.startTest();
+		// A savepoint set before Test.startTest() doesn't exist after it
+		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlStatements = Limits.getLimitDmlStatements();
+		try {
+			DatabaseLayer.Dml.releaseSavepoint(savepoint);
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException expected) {
+			// As expected...
+		}
+		Test.stopTest();
+
+		MockDml.Savepoint savepointInfo = MockDml.SAVEPOINTS?.getAll()?.get(0);
+		Assert.isFalse(savepointInfo?.wasReleased, 'Released the mock savepoint');
+	}
+
+	@IsTest
 	private static void shouldHandleSetSavepoints() {
 		Test.startTest();
 		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();

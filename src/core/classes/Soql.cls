@@ -28,6 +28,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	private static final String QUOTE_ALL_STRINGS_PARAMETER = 'SoqlQuoteAllStrings';
 	// A subquery anywhere in a SELECT clause written as text, ex: `Name, (SELECT Id FROM Contacts)`
 	private static final Pattern SUBQUERY = Pattern.compile('(?i)\\(\\s*SELECT\\s');
+	// A semi-join in a WHERE clause, ex: `Id IN (SELECT ContactId FROM Case)`, which spends no aggregate query
+	private static final Pattern SEMI_JOIN = Pattern.compile('(?i)\\bIN\\s*\\(\\s*SELECT\\s');
 
 	/**
 	 * @description Builds the SOQL date literals that take a number, ex:
@@ -143,10 +145,16 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	 */
 	global SObject queryFirst() {
 		Integer originalLimit = this.rowLimit;
-		this.setRowLimit(1);
-		List<SObject> results = this.query();
-		this.setRowLimit(originalLimit);
-		return results?.isEmpty() == false ? results?.get(0) : null;
+		try {
+			this.setRowLimit(1);
+			List<SObject> results = this.query();
+			return results?.isEmpty() == false ? results?.get(0) : null;
+		} catch (Exception error) {
+			throw error;
+		} finally {
+			// Restore the caller's limit even when the query fails, ex: on a caught DatabaseLayer.LimitException
+			this.setRowLimit(originalLimit);
+		}
 	}
 
 	/**
@@ -1891,8 +1899,10 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param position The starting position to fetch from
 		 * @param count The number of records to fetch
 		 * @return List of SObject records fetched from the cursor
+		 * @throws DatabaseLayer.LimitException When the fetch would exceed the transaction's fetch call or query limit
 		 */
 		global virtual List<SObject> fetch(Integer position, Integer count) {
+			DatabaseLayer.Utils.Limits.checkFetch(count);
 			try {
 				return this.cursor?.fetch(position, count);
 			} catch (System.InvalidParameterValueException error) {
@@ -2357,6 +2367,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		public Object process() {
 			try {
 				DatabaseLayer.Utils.Plugins.Soql?.processPreSoql(this);
+				this.checkLimits();
 				Object results = this.performQueryOperation();
 				DatabaseLayer.Utils.Plugins.Soql?.processPostSoql(this, results);
 				return results;
@@ -2436,6 +2447,47 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 */
 		protected virtual Object doQuery() {
 			return Database.queryWithBinds(this.queryString, this.binds, this.accessLevel);
+		}
+
+		/**
+		 * @description Checks that the query fits the transaction's query limits. Opening a cursor spends no query;
+		 * each {@link Soql.Cursor.fetch} does, and checks then. Custom metadata queries without long text fields
+		 * spend none, as {@link Cmdt} reads them.
+		 * @throws DatabaseLayer.LimitException When the query would exceed a limit
+		 */
+		private void checkLimits() {
+			Boolean isCustomMetadata = this.query?.entity?.endsWithIgnoreCase('__mdt') == true;
+			if (this.operation != Soql.Operation.GET_CURSOR && isCustomMetadata == false) {
+				Integer numSubqueries = this.countSubqueries();
+				DatabaseLayer.Utils.Limits.checkQueries(numSubqueries);
+			}
+		}
+
+		/**
+		 * @description Counts the SELECT clause's relationship subqueries, nested ones included, which each spend an
+		 * aggregate query. Semi-joins in their WHERE clauses spend none, and a COUNT() query drops them all.
+		 * @return The number of subqueries the query runs
+		 */
+		private Integer countSubqueries() {
+			String selectClause = (this.operation == Soql.Operation.COUNT_QUERY) ? '' : this.query?.getSelect();
+			Integer numSelects = this.countMatches(Soql.SUBQUERY, selectClause);
+			Integer numSemiJoins = this.countMatches(Soql.SEMI_JOIN, selectClause);
+			return numSelects - numSemiJoins;
+		}
+
+		/**
+		 * @description Counts the pattern's matches in the text
+		 * @param regex The pattern to find
+		 * @param text The text to search
+		 * @return The number of matches
+		 */
+		private Integer countMatches(Pattern regex, String text) {
+			Matcher matcher = regex?.matcher(text ?? '');
+			Integer numMatches = 0;
+			while (matcher?.find() == true) {
+				numMatches++;
+			}
+			return numMatches;
 		}
 	}
 

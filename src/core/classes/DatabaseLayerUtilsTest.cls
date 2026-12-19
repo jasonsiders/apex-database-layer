@@ -1,4 +1,4 @@
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
+@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs,PMD.CyclomaticComplexity')
 @IsTest
 private class DatabaseLayerUtilsTest {
 	@IsTest
@@ -54,6 +54,97 @@ private class DatabaseLayerUtilsTest {
 		Test.stopTest();
 
 		Assert.areEqual(null, relationship, 'Non-lookup field returned a relationship anyways');
+	}
+
+	@IsTest
+	private static void shouldAllowTheLastQuery() {
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.queries = Limits.getLimitQueries() - 1;
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.Limits.checkQueries(0);
+		} catch (Exception error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Assert.isNull(caught, 'Blocked the last query');
+	}
+
+	@IsTest
+	private static void shouldAllowTheLastDmlRows() {
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlRows = Limits.getLimitDmlRows() - 2;
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.Limits.checkDml(2);
+		} catch (Exception error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Assert.isNull(caught, 'Blocked the last DML rows');
+	}
+
+	@IsTest
+	private static void shouldBlockAFetchPastTheQueryLimit() {
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.queries = Limits.getLimitQueries();
+		String expected = 'Too many SOQL queries: ' + (fake.queries + 1);
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.Limits.checkFetch(1);
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
+	}
+
+	@IsTest
+	private static void shouldBlockSubqueriesPastTheAggregateQueryLimit() {
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.aggregateQueries = Limits.getLimitAggregateQueries() - 1;
+		String expected = 'Too many aggregate queries: ' + (fake.aggregateQueries + 2);
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.Limits.checkQueries(2);
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
+	}
+
+	@IsTest
+	private static void shouldBlockAFetchPastTheQueryRowLimit() {
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.queryRows = Limits.getLimitQueryRows() - 1;
+		String expected = 'Too many query rows: ' + (fake.queryRows + 2);
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.Limits.checkFetch(2);
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
 	}
 
 	@IsTest

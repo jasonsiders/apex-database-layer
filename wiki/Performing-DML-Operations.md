@@ -16,6 +16,8 @@ DatabaseLayer.Dml.doInsert(account, false);
 DatabaseLayer.Dml.doInsert(account, false, System.AccessLevel.SYSTEM_MODE);
 ```
 
+Before each operation, `Dml` checks the transaction's DML statement and row limits. An operation that would exceed them throws a catchable [`DatabaseLayer.LimitException`](./The-DatabaseLayer.LimitException-Class) instead of the platform's uncatchable `System.LimitException`. Some operations, like `doPublish` and `rollback`, aren't checked; see [What's Checked](./The-DatabaseLayer.LimitException-Class#whats-checked).
+
 ---
 
 ## Why?

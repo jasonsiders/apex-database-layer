@@ -127,12 +127,12 @@ global class MockSoql extends Soql {
 
 		/**
 		 * @description Constructor for MockSoql.Cursor
-		 * @param mockQuery The MockSoql instance to create a cursor for
+		 * @param records The simulated query's records, which the cursor fetches from
 		 */
-		private Cursor(MockSoql mockQuery) {
+		private Cursor(List<SObject> records) {
 			super(null);
 			this.cursor = this.initMockCursor();
-			this.records = mockQuery?.query();
+			this.records = records;
 		}
 
 		global override List<SObject> fetch(Integer position, Integer count) {
@@ -221,12 +221,13 @@ global class MockSoql extends Soql {
 
 		/**
 		 * @description Constructor for MockSoql.QueryLocator
-		 * @param mockQuery The MockSoql instance to create a query locator for
+		 * @param query The simulated query's SOQL
+		 * @param records The simulated query's records, which the locator iterates
 		 */
-		private QueryLocator(MockSoql mockQuery) {
+		private QueryLocator(String query, List<SObject> records) {
 			super(null);
-			this.query = mockQuery?.toString();
-			this.records = mockQuery?.query();
+			this.query = query;
+			this.records = records;
 		}
 
 		global override String getQuery() {
@@ -315,7 +316,9 @@ global class MockSoql extends Soql {
 		 * @return A MockSoql.Cursor instance
 		 */
 		public override Soql.Cursor doGetCursor() {
-			return new MockSoql.Cursor((MockSoql) this.query);
+			// Simulates the records here, since running the query would check the query limit a cursor doesn't spend
+			List<SObject> records = (List<SObject>) this.doQuery();
+			return new MockSoql.Cursor(records);
 		}
 
 		/**
@@ -323,7 +326,9 @@ global class MockSoql extends Soql {
 		 * @return A MockSoql.QueryLocator instance
 		 */
 		public override Soql.QueryLocator doGetQueryLocator() {
-			return new MockSoql.QueryLocator((MockSoql) this.query);
+			// Simulates the records here, since running the query again would repeat the plugins and the limit check
+			List<SObject> records = (List<SObject>) this.doQuery();
+			return new MockSoql.QueryLocator(this.queryString, records);
 		}
 
 		/**

@@ -33,6 +33,7 @@
 ## Reference Guide
 
 - [**DatabaseLayer**](./The-DatabaseLayer-Class)
+    - [DatabaseLayer.LimitException](./The-DatabaseLayer.LimitException-Class)
     - [DatabaseLayer.SoqlProvider](./The-DatabaseLayer.SoqlProvider-Class)
 - [**DatabaseLayerTestUtils**](./The-DatabaseLayerTestUtils-Class)
 - [**Dml**](./The-Dml-Class)

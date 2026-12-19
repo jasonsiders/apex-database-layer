@@ -1505,8 +1505,10 @@ global inherited sharing virtual class Dml {
 	/**
 	 * @description Releases a savepoint, making it no longer available for rollback.
 	 * @param savepoint The savepoint to release
+	 * @throws DatabaseLayer.LimitException When releasing would exceed the transaction's DML statement limit
 	 */
 	global virtual void releaseSavepoint(System.Savepoint savepoint) {
+		DatabaseLayer.Utils.Limits.checkDmlStatements();
 		Database.releaseSavepoint(savepoint);
 	}
 
@@ -1515,14 +1517,18 @@ global inherited sharing virtual class Dml {
 	 * @param savepoint The savepoint to roll back to
 	 */
 	global virtual void rollback(System.Savepoint savepoint) {
+		// Unchecked: at the limit, the platform's uncatchable error aborts the transaction and undoes its work, where a
+		// caught DatabaseLayer.LimitException would let the work commit
 		Database.rollback(savepoint);
 	}
 
 	/**
 	 * @description Creates a savepoint that can be used for rollback operations.
 	 * @return System.Savepoint object representing the current database state
+	 * @throws DatabaseLayer.LimitException When the savepoint would exceed the transaction's DML statement limit
 	 */
 	global virtual System.Savepoint setSavepoint() {
+		DatabaseLayer.Utils.Limits.checkDmlStatements();
 		return Database.setSavepoint();
 	}
 
@@ -1737,6 +1743,7 @@ global inherited sharing virtual class Dml {
 			// Main method called by the Dml class; processes DML, and calls the Pre/Post DML plugins:
 			try {
 				DatabaseLayer.Utils.Plugins.Dml?.processPreDml(this);
+				this.checkLimits();
 				List<Object> results = this.doDml();
 				DatabaseLayer.Utils.Plugins.Dml?.processPostDml(this, results);
 				return results;
@@ -1829,6 +1836,27 @@ global inherited sharing virtual class Dml {
 		}
 
 		// ** Private:
+		/**
+		 * @description Checks that the operation fits the transaction's DML statement and row limits. DML on an empty
+		 * list, and Async or Immediate DML on external objects, spend nothing. Publish isn't checked:
+		 * publish-immediately events spend a separate budget, and Apex can't read an event's publish behavior.
+		 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
+		 */
+		private void checkLimits() {
+			if (this.spendsDmlLimits() == true) {
+				DatabaseLayer.Utils.Limits.checkDml(this.numRecords);
+			}
+		}
+
+		/**
+		 * @description Whether the operation spends DML statements and rows
+		 * @return False for publish, Async or Immediate DML on external objects, and DML on an empty list
+		 */
+		private Boolean spendsDmlLimits() {
+			Boolean isExternal = this.isOperationAsync == true || this.isOperationImmediate == true;
+			return this.operation != Dml.Operation.DO_PUBLISH && isExternal == false && this.numRecords > 0;
+		}
+
 		private Integer getNumRecords() {
 			Integer num = (this.operation == Dml.Operation.DO_CONVERT)
 				? this.leadsToConvert?.size()

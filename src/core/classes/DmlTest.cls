@@ -931,6 +931,164 @@ private class DmlTest {
 	}
 
 	@IsTest
+	private static void shouldBlockSetSavepointPastTheStatementLimit() {
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlStatements = Limits.getLimitDmlStatements();
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Dml.setSavepoint();
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException expected) {
+			// As expected...
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldRollbackPastTheStatementLimit() {
+		// At the limit, the platform's uncatchable error aborts the transaction, and with it the work to undo
+		Account account = DmlTest.initAccount();
+
+		Test.startTest();
+		// A savepoint set before Test.startTest() doesn't exist after it
+		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
+		DatabaseLayer.Dml.doInsert(account);
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlStatements = Limits.getLimitDmlStatements();
+		DatabaseLayer.Dml.rollback(savepoint);
+		Test.stopTest();
+
+		List<Account> accounts = [SELECT Id FROM Account WHERE Id = :account.Id];
+		Assert.isTrue(accounts?.isEmpty(), 'Did not roll back the insert');
+	}
+
+	@IsTest
+	private static void shouldBlockReleaseSavepointPastTheStatementLimit() {
+		Test.startTest();
+		// A savepoint set before Test.startTest() doesn't exist after it
+		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlStatements = Limits.getLimitDmlStatements();
+		try {
+			DatabaseLayer.Dml.releaseSavepoint(savepoint);
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException expected) {
+			// As expected...
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldBlockDmlPastTheStatementLimit() {
+		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
+		Account account = DmlTest.initAccount();
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlStatements = Limits.getLimitDmlStatements();
+		String expected = 'Too many DML statements: ' + (fake.dmlStatements + 1);
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Dml.doInsert(account);
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
+		Assert.isNull(account?.Id, 'Inserted the record');
+		Assert.areEqual(
+			1,
+			DatabaseLayerTestUtils.DmlPluginSpy?.numErrorCalls,
+			'Wrong number of dml error plugin calls'
+		);
+	}
+
+	@IsTest
+	private static void shouldBlockDmlPastTheRowLimit() {
+		List<Account> accounts = new List<Account>{ DmlTest.initAccount(), DmlTest.initAccount() };
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlRows = Limits.getLimitDmlRows() - 1;
+		String expected = 'Too many DML rows: ' + (fake.dmlRows + accounts?.size());
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Dml.doInsert(accounts);
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
+		Assert.isNull(accounts?.get(0)?.Id, 'Inserted the records');
+	}
+
+	@IsTest
+	private static void shouldAllowEmptyDmlPastTheStatementLimit() {
+		// DML on an empty list spends no statement
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlStatements = Limits.getLimitDmlStatements();
+
+		Test.startTest();
+		List<Database.SaveResult> results = DatabaseLayer.Dml.doInsert(new List<Account>{});
+		Test.stopTest();
+
+		Assert.isTrue(results?.isEmpty(), 'Wrong # of results');
+	}
+
+	@IsTest
+	private static void shouldPublishPastTheStatementLimit() {
+		// Publish-immediately events spend a separate budget, which Apex can't tell apart, so publish isn't checked
+		BatchApexErrorEvent event = new BatchApexErrorEvent();
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlStatements = Limits.getLimitDmlStatements();
+
+		Test.startTest();
+		Database.SaveResult result = DatabaseLayer.Dml.doPublish(event);
+		Test.stopTest();
+
+		Assert.isNotNull(result, 'Did not publish');
+	}
+
+	@IsTest
+	private static void shouldNotCheckAsyncDmlAgainstTheStatementLimit() {
+		// DML on external objects spends no DML statements or rows
+		Account account = DmlTest.initAccount();
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlStatements = Limits.getLimitDmlStatements();
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Dml.doInsertAsync(account);
+			Assert.fail('Did not throw a System.TypeException');
+		} catch (System.TypeException error) {
+			DmlTest.assertInvalidEntityType(error);
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldNotCheckImmediateDmlAgainstTheStatementLimit() {
+		// DML on external objects spends no DML statements or rows
+		Account account = DmlTest.initAccount();
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.dmlStatements = Limits.getLimitDmlStatements();
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Dml.doInsertImmediate(account);
+			Assert.fail('Did not throw a System.TypeException');
+		} catch (System.TypeException error) {
+			DmlTest.assertInvalidEntityType(error);
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
 	private static void shouldRunPreAndPostProcessorPluginLogic() {
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
 		Account account = DmlTest.initAccount();

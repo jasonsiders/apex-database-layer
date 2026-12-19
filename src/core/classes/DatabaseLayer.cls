@@ -193,6 +193,13 @@ global class DatabaseLayer {
 
 	// **** INNER **** //
 	/**
+	 * @description Thrown before a SOQL query, DML statement, or cursor fetch would exceed a governor limit. Unlike
+	 * the System.LimitException the platform would throw instead, it can be caught.
+	 */
+	global class LimitException extends Exception {
+	}
+
+	/**
 	 * @description Factory class responsible for provisioning SOQL instances with proper configuration and plugin support.
 	 */
 	global virtual class SoqlProvider {
