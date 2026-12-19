@@ -124,6 +124,7 @@ Interviews merge when Apex can check each condition whose value differs between 
 - Give these the same value in every interview, joined to the rest by AND: date literals, Includes, Excludes, ranges on text, multi-select picklists, and currency fields in an org with several currencies.
 - Don't put a wildcard in the middle of a Like pattern whose value differs, ex: `A%e`. Wildcards at either end merge.
 - With **For Update**, vary only one condition, Equals or In, with no limit. Or vary only ID Equals, joined to the rest by AND, with any limit.
+- On User Record Access, give User ID the same value in every interview, joined to the rest by AND. The object can't return User ID, so interviews for different users run one query each. A merged query fails past 200 distinct record IDs, SOQL's limit for this object.
 
 ### Keeping Queries Selective
 

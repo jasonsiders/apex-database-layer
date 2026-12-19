@@ -1731,9 +1731,10 @@ private with sharing class InvocableSoqlTest {
 	@IsTest
 	private static void shouldNotMergeOnFieldsItCannotSelect() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(new List<SObject>{});
+		// Lower case, since SOQL field names ignore case:
 		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('UserRecordAccess')
 			?.addField('HasReadAccess')
-			?.addSlotCondition('UserId', 'EQUALS', 'text1');
+			?.addSlotCondition('userid', 'EQUALS', 'text1');
 		query?.addSlotCondition('RecordId', 'EQUALS', 'text2');
 		Id recordId = MockRecord.initRecordId(Account.SObjectType);
 		Id otherUserId = MockRecord.initRecordId(User.SObjectType);
@@ -1746,8 +1747,10 @@ private with sharing class InvocableSoqlTest {
 		InvocableSoql.invoke(inputs);
 		Test.stopTest();
 
+		Set<String> selected = spy.queries?.get(0)?.selectClauses;
 		// Splitting merged rows by user would need UserId, which UserRecordAccess can't select:
 		Assert.areEqual(2, spy.queries?.size(), 'Wrong # of queries');
+		Assert.areEqual(new Set<String>{ 'HasReadAccess', 'RecordId' }, selected, 'Wrong SELECT');
 	}
 
 	@IsTest

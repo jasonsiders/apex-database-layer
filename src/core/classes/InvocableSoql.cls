@@ -79,8 +79,8 @@ public inherited sharing class InvocableSoql {
 		Schema.DisplayType.REFERENCE => Id.class,
 		Schema.DisplayType.TIME => Time.class
 	};
-	// shortcut: UserRecordAccess takes 200 IDs per RecordId IN, and a platform event flow can merge up to 2,000;
-	// chunk the merged query if that's reported
+	// shortcut: UserRecordAccess takes 200 IDs per RecordId IN, which a merged query passes once its interviews hold
+	// more distinct record IDs, ex: from IN collections or a platform event batch; chunk the merged query if reported
 	/**
 	 * @description Fields the action selects by default, Id and each condition's field, that an object rejects in
 	 * SELECT, by object
@@ -882,7 +882,7 @@ public inherited sharing class InvocableSoql {
 				this.isPattern(index) ||
 				isNullCheck ||
 				isRange;
-			Boolean isSelectable = this.getUnselectableFields()?.contains(condition?.field) == false;
+			Boolean isSelectable = this.isSelectable(condition?.field);
 			return hasValue && isKnown && isSelectable && isMultiPicklist == false && isConvertedCurrency == false;
 		}
 
@@ -1061,7 +1061,7 @@ public inherited sharing class InvocableSoql {
 		private void addFields(Soql builder) {
 			List<String> fieldNames = new List<String>(this.fields ?? new List<String>{});
 			for (InvocableSoql.Condition condition : this.conditions) {
-				Boolean isSelectable = this.getUnselectableFields()?.contains(condition?.field) == false;
+				Boolean isSelectable = this.isSelectable(condition?.field);
 				if (isSelectable) {
 					fieldNames?.add(condition?.field);
 				}
@@ -1212,6 +1212,19 @@ public inherited sharing class InvocableSoql {
 			Integer lastIndex = lookups?.size() - 1;
 			SObjectField lookup = (lastIndex >= 0) ? lookups?.get(lastIndex) : null;
 			return (lookup != null) ? DatabaseLayer.Utils.Schema.describeParent(lookup) : this.objectDescribe;
+		}
+
+		/**
+		 * @description Whether the object accepts a default field in SELECT, ignoring case, as SOQL does
+		 * @param fieldName A field the action would select on its own, ex: a condition's field
+		 * @return False for a field `UNSELECTABLE_FIELDS` lists for the object
+		 */
+		private Boolean isSelectable(String fieldName) {
+			Boolean isSelectable = true;
+			for (String unselectableField : this.getUnselectableFields()) {
+				isSelectable &= unselectableField?.equalsIgnoreCase(fieldName) == false;
+			}
+			return isSelectable;
 		}
 
 		/**
