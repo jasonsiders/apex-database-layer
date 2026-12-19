@@ -1706,9 +1706,11 @@ private with sharing class InvocableSoqlTest {
 			?.addSlotCondition('UserId', 'EQUALS', 'text1');
 		query?.addSlotCondition('RecordId', 'EQUALS', 'text2');
 		Id userId = UserInfo.getUserId();
+		Id firstAccountId = accounts?.get(0)?.Id;
+		Id secondAccountId = accounts?.get(1)?.Id;
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			query?.toTextInput(userId, accounts[0].Id),
-			query?.toTextInput(userId, accounts[1].Id)
+			query?.toTextInput(userId, firstAccountId),
+			query?.toTextInput(userId, secondAccountId)
 		};
 
 		Test.startTest();
@@ -1716,11 +1718,14 @@ private with sharing class InvocableSoqlTest {
 		Integer queries = Limits.getQueries();
 		Test.stopTest();
 
+		Object firstRecordId = outputs?.get(0)?.record?.get('RecordId');
+		Object secondRecordId = outputs?.get(1)?.record?.get('RecordId');
+		String queryString = outputs?.get(0)?.queryString;
+		Boolean isExpectedSelect = queryString?.startsWith('SELECT HasReadAccess, RecordId FROM UserRecordAccess ');
 		Assert.areEqual(1, queries, 'Did not merge the interviews');
-		Assert.areEqual(accounts[0].Id, outputs[0].record?.get('RecordId'), 'Wrong 1st record');
-		Assert.areEqual(accounts[1].Id, outputs[1].record?.get('RecordId'), 'Wrong 2nd record');
-		String queryString = outputs[0].queryString;
-		Assert.isTrue(queryString?.startsWith('SELECT HasReadAccess, RecordId FROM UserRecordAccess '), queryString);
+		Assert.areEqual(firstAccountId, firstRecordId, 'Wrong 1st record');
+		Assert.areEqual(secondAccountId, secondRecordId, 'Wrong 2nd record');
+		Assert.isTrue(isExpectedSelect, queryString);
 	}
 
 	@IsTest

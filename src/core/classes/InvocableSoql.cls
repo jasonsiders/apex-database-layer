@@ -79,11 +79,12 @@ public inherited sharing class InvocableSoql {
 		Schema.DisplayType.REFERENCE => Id.class,
 		Schema.DisplayType.TIME => Time.class
 	};
+	// shortcut: UserRecordAccess takes 200 IDs per RecordId IN, and a platform event flow can merge up to 2,000;
+	// chunk the merged query if that's reported
 	/**
 	 * @description Fields the action selects by default, Id and each condition's field, that an object rejects in
 	 * SELECT, by object
 	 */
-	// shortcut: UserRecordAccess takes 200 IDs per RecordId IN, and a platform event flow can merge up to 2,000; chunk the merged query if that's reported
 	private static final Map<String, Set<String>> UNSELECTABLE_FIELDS = new Map<String, Set<String>>{
 		UserRecordAccess.SObjectType.toString() => new Set<String>{
 			UserRecordAccess.Id.toString(),
@@ -788,7 +789,10 @@ public inherited sharing class InvocableSoql {
 		public List<InvocableSoql.Condition> conditions;
 		/** @description Blank or AND (default) for all conditions, OR for any, or custom, ex: "1 AND (2 OR 3)" **/
 		public String conditionLogic;
-		/** @description Field API names to select, including parent fields, ex: "Account.Owner.Name"; Id is implied **/
+		/**
+		 * @description Field API names to select, including parent fields, ex: "Account.Owner.Name"; Id is implied,
+		 * unless `UNSELECTABLE_FIELDS` lists it for the object
+		 */
 		public List<String> fields;
 		/** @description The object to query, ex: "Contact" **/
 		public String objectApiName;
@@ -858,7 +862,8 @@ public inherited sharing class InvocableSoql {
 		/**
 		 * @description Whether Apex can check the condition on a row as SOQL would. Date literals, Includes, and
 		 * Excludes can't be, nor can multi-select picklists, which compare sets of values; currencies in an org with
-		 * several, which SOQL converts; or text ranges, which follow SOQL's sort order
+		 * several, which SOQL converts; text ranges, which follow SOQL's sort order; or fields the object rejects in
+		 * SELECT, ex: UserId on UserRecordAccess
 		 * @param index The condition's index
 		 * @return Whether a merged query's split can check the condition
 		 */
@@ -879,7 +884,8 @@ public inherited sharing class InvocableSoql {
 				this.isPattern(index) ||
 				isNullCheck ||
 				isRange;
-			return hasValue && isKnown && isMultiPicklist == false && isConvertedCurrency == false;
+			Boolean isSelectable = this.unselectableFields?.contains(condition?.field) == false;
+			return hasValue && isKnown && isSelectable && isMultiPicklist == false && isConvertedCurrency == false;
 		}
 
 		/**
@@ -2231,7 +2237,7 @@ public inherited sharing class InvocableSoql {
 			this.findVaryingIndexes(root, candidates);
 			Boolean isMergeable = root != null && this.plan(root, true, false) && this.isLockable();
 			this.findCheckedIndexes(root);
-			List<InvocableSoql.Variant> checkable = (isMergeable && this.isSelectable())
+			List<InvocableSoql.Variant> checkable = isMergeable
 				? this.findCheckable(candidates)
 				: new List<InvocableSoql.Variant>{};
 			if (checkable?.size() > 1) {
@@ -2269,19 +2275,6 @@ public inherited sharing class InvocableSoql {
 			Boolean isIdLookup = varying?.operator == 'EQUALS' && varying?.field == 'Id' && isRequired;
 			// No offset to check: `validatePaging` already rejects one with For Update
 			return this.query?.usage != 'FOR_UPDATE' || (isUnion && (this.capacity == null || isIdLookup));
-		}
-
-		/**
-		 * @description Whether the merged query can select each field Apex checks, ex: UserRecordAccess rejects UserId
-		 * @return Whether the variants can merge, as far as SELECT goes
-		 */
-		private Boolean isSelectable() {
-			Boolean isSelectable = true;
-			for (Integer index : this.checkedIndexes) {
-				String field = this.query?.conditions?.get(index)?.field;
-				isSelectable &= this.query?.unselectableFields?.contains(field) == false;
-			}
-			return isSelectable;
 		}
 
 		/**
