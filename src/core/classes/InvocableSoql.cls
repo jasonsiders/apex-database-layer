@@ -818,8 +818,6 @@ public inherited sharing class InvocableSoql {
 		private transient Map<System.AccessLevel, Set<String>> selectClausesByAccessLevel;
 		/** @description The rendered query by access level, with `WHERE_PLACEHOLDER` for each variant's WHERE clause **/
 		private transient Map<System.AccessLevel, String> queryTemplatesByAccessLevel;
-		/** @description Default fields the object rejects in SELECT, see `UNSELECTABLE_FIELDS` **/
-		private transient Set<String> unselectableFields;
 
 		/**
 		 * @description Reads a condition's field from a record, following parent relationships
@@ -884,7 +882,7 @@ public inherited sharing class InvocableSoql {
 				this.isPattern(index) ||
 				isNullCheck ||
 				isRange;
-			Boolean isSelectable = this.unselectableFields?.contains(condition?.field) == false;
+			Boolean isSelectable = this.getUnselectableFields()?.contains(condition?.field) == false;
 			return hasValue && isKnown && isSelectable && isMultiPicklist == false && isConvertedCurrency == false;
 		}
 
@@ -1063,7 +1061,7 @@ public inherited sharing class InvocableSoql {
 		private void addFields(Soql builder) {
 			List<String> fieldNames = new List<String>(this.fields ?? new List<String>{});
 			for (InvocableSoql.Condition condition : this.conditions) {
-				Boolean isSelectable = this.unselectableFields?.contains(condition?.field) == false;
+				Boolean isSelectable = this.getUnselectableFields()?.contains(condition?.field) == false;
 				if (isSelectable) {
 					fieldNames?.add(condition?.field);
 				}
@@ -1110,8 +1108,6 @@ public inherited sharing class InvocableSoql {
 		private InvocableSoql.Query describe() {
 			this.conditions = this.conditions ?? new List<InvocableSoql.Condition>{};
 			this.objectDescribe = this.describeObject();
-			String objectName = this.objectDescribe?.getName();
-			this.unselectableFields = InvocableSoql.UNSELECTABLE_FIELDS?.get(objectName) ?? new Set<String>{};
 			this.selectClausesByAccessLevel = new Map<System.AccessLevel, Set<String>>{};
 			this.queryTemplatesByAccessLevel = new Map<System.AccessLevel, String>{};
 			this.conditionFields = new List<DescribeFieldResult>{};
@@ -1216,6 +1212,15 @@ public inherited sharing class InvocableSoql {
 			Integer lastIndex = lookups?.size() - 1;
 			SObjectField lookup = (lastIndex >= 0) ? lookups?.get(lastIndex) : null;
 			return (lookup != null) ? DatabaseLayer.Utils.Schema.describeParent(lookup) : this.objectDescribe;
+		}
+
+		/**
+		 * @description Default fields the object rejects in SELECT, see `UNSELECTABLE_FIELDS`
+		 * @return The fields, or none
+		 */
+		private Set<String> getUnselectableFields() {
+			String objectName = this.objectDescribe?.getName();
+			return InvocableSoql.UNSELECTABLE_FIELDS?.get(objectName) ?? new Set<String>{};
 		}
 
 		/**
@@ -1356,8 +1361,9 @@ public inherited sharing class InvocableSoql {
 		private Soql initSoql(Soql.Criteria whereClause, System.AccessLevel accessLevel) {
 			SObjectType objectType = this.objectDescribe?.getSObjectType();
 			Soql builder = (Soql) DatabaseLayer.Soql?.newQuery(objectType)?.setAccessLevel(accessLevel);
+			Set<String> unselectableFields = this.getUnselectableFields();
 			// A new builder selects only its default Id, so this leaves out nothing the definition picked
-			builder?.selectClauses?.removeAll(this.unselectableFields);
+			builder?.selectClauses?.removeAll(unselectableFields);
 			this.addSelect(builder);
 			this.addWhere(builder, whereClause);
 			this.addOrderBy(builder);
