@@ -466,6 +466,19 @@ private class MockSoqlTest {
 	}
 
 	@IsTest
+	private static void shouldRunPluginsOnceForAQueryLocator() {
+		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
+		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
+
+		Test.startTest();
+		soql?.getQueryLocator();
+		Test.stopTest();
+
+		Assert.areEqual(1, DatabaseLayerTestUtils.SoqlPluginSpy.numPreCalls, 'Wrong number of pre-soql plugin calls');
+		Assert.areEqual(1, DatabaseLayerTestUtils.SoqlPluginSpy.numPostCalls, 'Wrong number of post-soql plugin calls');
+	}
+
+	@IsTest
 	private static void shouldRunPluginErrorLogic() {
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
 		MockSoql.setGlobalMock()?.withError();

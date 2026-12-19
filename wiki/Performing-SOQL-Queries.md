@@ -40,7 +40,7 @@ List<Account> accounts = (List<Account>) DatabaseLayer.Soql.newQuery(Account.SOb
 
 The `Soql` class supports all [Database class](https://developer.salesforce.com/docs/atlas.en-us.apexref.meta/apexref/apex_methods_system_database.htm) query methods. View all `Soql` methods [here](./The-Soql-Class#Methods).
 
-Before each query, `Soql` checks the transaction's SOQL query limit. A query that would exceed it throws a catchable [`DatabaseLayer.LimitException`](./The-DatabaseLayer.LimitException-Class) instead of the platform's uncatchable `System.LimitException`.
+Before each query, `Soql` checks the transaction's SOQL query and aggregate query limits. A query that would exceed them throws a catchable [`DatabaseLayer.LimitException`](./The-DatabaseLayer.LimitException-Class) instead of the platform's uncatchable `System.LimitException`. Some queries, like `getCursor` and custom metadata queries, aren't checked; see [What's Checked](./The-DatabaseLayer.LimitException-Class#whats-checked).
 
 ---
 

@@ -2464,28 +2464,14 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		}
 
 		/**
-		 * @description Counts the SELECT clause's relationship subqueries, which each spend an aggregate query. A
-		 * COUNT() query drops them.
+		 * @description Counts the SELECT clause's relationship subqueries, nested ones included, which each spend an
+		 * aggregate query. Semi-joins in their WHERE clauses spend none, and a COUNT() query drops them all.
 		 * @return The number of subqueries the query runs
 		 */
 		private Integer countSubqueries() {
-			Set<String> clauses = (this.operation == Soql.Operation.COUNT_QUERY) ? null : this.query?.selectClauses;
-			Integer numSubqueries = 0;
-			for (String clause : clauses ?? new Set<String>{}) {
-				numSubqueries += this.countSubqueries(clause);
-			}
-			return numSubqueries;
-		}
-
-		/**
-		 * @description Counts the relationship subqueries in one SELECT clause, nested ones included. Semi-joins in
-		 * their WHERE clauses spend no aggregate query.
-		 * @param clause The SELECT clause, ex: `(SELECT Id, (SELECT Id FROM Cases) FROM Contacts)`
-		 * @return The number of subqueries the clause runs
-		 */
-		private Integer countSubqueries(String clause) {
-			Integer numSelects = this.countMatches(Soql.SUBQUERY, clause);
-			Integer numSemiJoins = this.countMatches(Soql.SEMI_JOIN, clause);
+			String selectClause = (this.operation == Soql.Operation.COUNT_QUERY) ? '' : this.query?.getSelect();
+			Integer numSelects = this.countMatches(Soql.SUBQUERY, selectClause);
+			Integer numSemiJoins = this.countMatches(Soql.SEMI_JOIN, selectClause);
 			return numSelects - numSemiJoins;
 		}
 

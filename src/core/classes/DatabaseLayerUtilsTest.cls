@@ -94,7 +94,7 @@ private class DatabaseLayerUtilsTest {
 	private static void shouldBlockAFetchPastTheQueryLimit() {
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.queries = Limits.getLimitQueries();
-		Integer expected = fake.queries + 1;
+		String expected = 'Too many SOQL queries: ' + (fake.queries + 1);
 		Exception caught;
 
 		Test.startTest();
@@ -106,14 +106,14 @@ private class DatabaseLayerUtilsTest {
 		}
 		Test.stopTest();
 
-		Assert.areEqual('Too many SOQL queries: ' + expected, caught?.getMessage(), 'Wrong message');
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
 	}
 
 	@IsTest
 	private static void shouldBlockSubqueriesPastTheAggregateQueryLimit() {
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.aggregateQueries = Limits.getLimitAggregateQueries() - 1;
-		Integer expected = fake.aggregateQueries + 2;
+		String expected = 'Too many aggregate queries: ' + (fake.aggregateQueries + 2);
 		Exception caught;
 
 		Test.startTest();
@@ -125,14 +125,14 @@ private class DatabaseLayerUtilsTest {
 		}
 		Test.stopTest();
 
-		Assert.areEqual('Too many aggregate queries: ' + expected, caught?.getMessage(), 'Wrong message');
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
 	}
 
 	@IsTest
 	private static void shouldBlockAFetchPastTheQueryRowLimit() {
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.queryRows = Limits.getLimitQueryRows() - 1;
-		Integer expected = fake.queryRows + 2;
+		String expected = 'Too many query rows: ' + (fake.queryRows + 2);
 		Exception caught;
 
 		Test.startTest();
@@ -144,7 +144,7 @@ private class DatabaseLayerUtilsTest {
 		}
 		Test.stopTest();
 
-		Assert.areEqual('Too many query rows: ' + expected, caught?.getMessage(), 'Wrong message');
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
 	}
 
 	@IsTest
