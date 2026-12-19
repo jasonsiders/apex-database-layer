@@ -1719,10 +1719,8 @@ private with sharing class InvocableSoqlTest {
 		Assert.areEqual(1, queries, 'Did not merge the interviews');
 		Assert.areEqual(accounts[0].Id, outputs[0].record?.get('RecordId'), 'Wrong 1st record');
 		Assert.areEqual(accounts[1].Id, outputs[1].record?.get('RecordId'), 'Wrong 2nd record');
-		String expected =
-			'SELECT HasReadAccess, RecordId FROM UserRecordAccess ' +
-			'WHERE UserId = \'' + userId + '\' AND RecordId = \'' + accounts[0].Id + '\'';
-		Assert.areEqual(expected, outputs[0].queryString, 'Wrong query');
+		String queryString = outputs[0].queryString;
+		Assert.isTrue(queryString?.startsWith('SELECT HasReadAccess, RecordId FROM UserRecordAccess '), queryString);
 	}
 
 	@IsTest

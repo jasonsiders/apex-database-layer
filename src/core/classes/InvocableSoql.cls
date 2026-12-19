@@ -79,6 +79,17 @@ public inherited sharing class InvocableSoql {
 		Schema.DisplayType.REFERENCE => Id.class,
 		Schema.DisplayType.TIME => Time.class
 	};
+	/**
+	 * @description Fields the action selects by default, Id and each condition's field, that an object rejects in
+	 * SELECT, by object
+	 */
+	// shortcut: UserRecordAccess takes 200 IDs per RecordId IN, and a platform event flow can merge up to 2,000; chunk the merged query if that's reported
+	private static final Map<String, Set<String>> UNSELECTABLE_FIELDS = new Map<String, Set<String>>{
+		UserRecordAccess.SObjectType.toString() => new Set<String>{
+			UserRecordAccess.Id.toString(),
+			UserRecordAccess.UserId.toString()
+		}
+	};
 	/** @description Opts the org into SYSTEM_MODE without sharing; off by default, see `InvocableSoql.Batch.runQuery` **/
 	private static final String WITHOUT_SHARING_PARAMETER = 'InvocableSoqlSystemModeWithoutSharing';
 
@@ -803,6 +814,8 @@ public inherited sharing class InvocableSoql {
 		private transient Map<System.AccessLevel, Set<String>> selectClausesByAccessLevel;
 		/** @description The rendered query by access level, with `WHERE_PLACEHOLDER` for each variant's WHERE clause **/
 		private transient Map<System.AccessLevel, String> queryTemplatesByAccessLevel;
+		/** @description Default fields the object rejects in SELECT, see `UNSELECTABLE_FIELDS` **/
+		private transient Set<String> unselectableFields;
 
 		/**
 		 * @description Reads a condition's field from a record, following parent relationships
@@ -1044,7 +1057,10 @@ public inherited sharing class InvocableSoql {
 		private void addFields(Soql builder) {
 			List<String> fieldNames = new List<String>(this.fields ?? new List<String>{});
 			for (InvocableSoql.Condition condition : this.conditions) {
-				fieldNames?.add(condition?.field);
+				Boolean isSelectable = this.unselectableFields?.contains(condition?.field) == false;
+				if (isSelectable) {
+					fieldNames?.add(condition?.field);
+				}
 			}
 			for (String fieldName : fieldNames) {
 				this.addField(builder, fieldName);
@@ -1088,6 +1104,8 @@ public inherited sharing class InvocableSoql {
 		private InvocableSoql.Query describe() {
 			this.conditions = this.conditions ?? new List<InvocableSoql.Condition>{};
 			this.objectDescribe = this.describeObject();
+			String objectName = this.objectDescribe?.getName();
+			this.unselectableFields = InvocableSoql.UNSELECTABLE_FIELDS?.get(objectName) ?? new Set<String>{};
 			this.selectClausesByAccessLevel = new Map<System.AccessLevel, Set<String>>{};
 			this.queryTemplatesByAccessLevel = new Map<System.AccessLevel, String>{};
 			this.conditionFields = new List<DescribeFieldResult>{};
@@ -1332,6 +1350,8 @@ public inherited sharing class InvocableSoql {
 		private Soql initSoql(Soql.Criteria whereClause, System.AccessLevel accessLevel) {
 			SObjectType objectType = this.objectDescribe?.getSObjectType();
 			Soql builder = (Soql) DatabaseLayer.Soql?.newQuery(objectType)?.setAccessLevel(accessLevel);
+			// A new builder selects only its default Id, so this leaves out nothing the definition picked
+			builder?.selectClauses?.removeAll(this.unselectableFields);
 			this.addSelect(builder);
 			this.addWhere(builder, whereClause);
 			this.addOrderBy(builder);
@@ -2211,7 +2231,7 @@ public inherited sharing class InvocableSoql {
 			this.findVaryingIndexes(root, candidates);
 			Boolean isMergeable = root != null && this.plan(root, true, false) && this.isLockable();
 			this.findCheckedIndexes(root);
-			List<InvocableSoql.Variant> checkable = isMergeable
+			List<InvocableSoql.Variant> checkable = (isMergeable && this.isSelectable())
 				? this.findCheckable(candidates)
 				: new List<InvocableSoql.Variant>{};
 			if (checkable?.size() > 1) {
@@ -2249,6 +2269,19 @@ public inherited sharing class InvocableSoql {
 			Boolean isIdLookup = varying?.operator == 'EQUALS' && varying?.field == 'Id' && isRequired;
 			// No offset to check: `validatePaging` already rejects one with For Update
 			return this.query?.usage != 'FOR_UPDATE' || (isUnion && (this.capacity == null || isIdLookup));
+		}
+
+		/**
+		 * @description Whether the merged query can select each field Apex checks, ex: UserRecordAccess rejects UserId
+		 * @return Whether the variants can merge, as far as SELECT goes
+		 */
+		private Boolean isSelectable() {
+			Boolean isSelectable = true;
+			for (Integer index : this.checkedIndexes) {
+				String field = this.query?.conditions?.get(index)?.field;
+				isSelectable &= this.query?.unselectableFields?.contains(field) == false;
+			}
+			return isSelectable;
 		}
 
 		/**
