@@ -1848,6 +1848,10 @@ global inherited sharing virtual class Dml {
 			}
 		}
 
+		/**
+		 * @description Whether the operation spends DML statements and rows
+		 * @return False for publish, Async or Immediate DML on external objects, and DML on an empty list
+		 */
 		private Boolean spendsDmlLimits() {
 			Boolean isExternal = this.isOperationAsync == true || this.isOperationImmediate == true;
 			return this.operation != Dml.Operation.DO_PUBLISH && isExternal == false && this.numRecords > 0;

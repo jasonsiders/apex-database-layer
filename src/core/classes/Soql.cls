@@ -145,8 +145,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	 */
 	global SObject queryFirst() {
 		Integer originalLimit = this.rowLimit;
-		this.setRowLimit(1);
 		try {
+			this.setRowLimit(1);
 			List<SObject> results = this.query();
 			return results?.isEmpty() == false ? results?.get(0) : null;
 		} catch (Exception error) {
@@ -2475,6 +2475,12 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			return numSelects - numSemiJoins;
 		}
 
+		/**
+		 * @description Counts the pattern's matches in the text
+		 * @param regex The pattern to find
+		 * @param text The text to search
+		 * @return The number of matches
+		 */
 		private Integer countMatches(Pattern regex, String text) {
 			Matcher matcher = regex?.matcher(text ?? '');
 			Integer numMatches = 0;

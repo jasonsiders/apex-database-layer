@@ -2395,7 +2395,8 @@ private class SoqlTest {
 		}
 		Test.stopTest();
 
-		Assert.isTrue(caught?.getMessage()?.startsWith(expected), 'Wrong message: ' + caught?.getMessage());
+		Boolean hasMessage = caught?.getMessage()?.startsWith(expected);
+		Assert.isTrue(hasMessage, 'Wrong message: ' + caught?.getMessage());
 	}
 
 	@IsTest
@@ -2418,7 +2419,8 @@ private class SoqlTest {
 		}
 		Test.stopTest();
 
-		Assert.isTrue(caught?.getMessage()?.startsWith(expected), 'Wrong message: ' + caught?.getMessage());
+		Boolean hasMessage = caught?.getMessage()?.startsWith(expected);
+		Assert.isTrue(hasMessage, 'Wrong message: ' + caught?.getMessage());
 	}
 
 	@IsTest
