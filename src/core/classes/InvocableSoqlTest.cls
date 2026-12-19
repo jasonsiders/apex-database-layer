@@ -1696,6 +1696,58 @@ private with sharing class InvocableSoqlTest {
 	}
 
 	@IsTest
+	private static void shouldMergeOnObjectsThatRejectSomeDefaultFields() {
+		// A real query, since only the database rejects selecting Id or UserId from UserRecordAccess
+		DatabaseLayer.useRealSoql();
+		List<Account> accounts = new List<Account>{ new Account(Name = 'Acme'), new Account(Name = 'Beta') };
+		insert as system accounts;
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('UserRecordAccess')
+			?.addField('HasReadAccess')
+			?.addSlotCondition('UserId', 'EQUALS', 'text1');
+		query?.addSlotCondition('RecordId', 'EQUALS', 'text2');
+		Id userId = UserInfo.getUserId();
+		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
+			query?.toTextInput(userId, accounts[0].Id),
+			query?.toTextInput(userId, accounts[1].Id)
+		};
+
+		Test.startTest();
+		List<InvocableSoql.Output> outputs = InvocableSoql.invoke(inputs);
+		Integer queries = Limits.getQueries();
+		Test.stopTest();
+
+		Assert.areEqual(1, queries, 'Did not merge the interviews');
+		Assert.areEqual(accounts[0].Id, outputs[0].record?.get('RecordId'), 'Wrong 1st record');
+		Assert.areEqual(accounts[1].Id, outputs[1].record?.get('RecordId'), 'Wrong 2nd record');
+		String expected =
+			'SELECT HasReadAccess, RecordId FROM UserRecordAccess ' +
+			'WHERE UserId = \'' + userId + '\' AND RecordId = \'' + accounts[0].Id + '\'';
+		Assert.areEqual(expected, outputs[0].queryString, 'Wrong query');
+	}
+
+	@IsTest
+	private static void shouldNotMergeOnFieldsItCannotSelect() {
+		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(new List<SObject>{});
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('UserRecordAccess')
+			?.addField('HasReadAccess')
+			?.addSlotCondition('UserId', 'EQUALS', 'text1');
+		query?.addSlotCondition('RecordId', 'EQUALS', 'text2');
+		Id recordId = MockRecord.initRecordId(Account.SObjectType);
+		Id otherUserId = MockRecord.initRecordId(User.SObjectType);
+		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
+			query?.toTextInput(UserInfo.getUserId(), recordId),
+			query?.toTextInput(otherUserId, recordId)
+		};
+
+		Test.startTest();
+		InvocableSoql.invoke(inputs);
+		Test.stopTest();
+
+		// Splitting merged rows by user would need UserId, which UserRecordAccess can't select:
+		Assert.areEqual(2, spy.queries?.size(), 'Wrong # of queries');
+	}
+
+	@IsTest
 	private static void shouldMergeVaryingTextNotEquals() {
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(InvocableSoqlTest.initAccounts());
 		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
