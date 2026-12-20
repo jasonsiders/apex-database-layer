@@ -670,6 +670,23 @@ private class DatabaseLayerUtilsTest {
 		Assert.isTrue(message?.contains('Results:'), 'Did not write results: ' + message);
 	}
 
+	@IsTest
+	private static void shouldLoadPluginsWhenTheFrameworkStarts() {
+		// Mock before anything touches DatabaseLayer, so its static initializer reads the mock:
+		String pluginName = DatabaseLayerUtils.DebugLogger.class.getName();
+		DatabaseLayerParameter__mdt param = new DatabaseLayerParameter__mdt(
+			DeveloperName = 'DmlPreAndPostProcessor',
+			Value__c = pluginName
+		);
+		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(param);
+
+		Test.startTest();
+		Dml.PreAndPostProcessor plugin = DatabaseLayer.Utils.Plugins.Dml;
+		Test.stopTest();
+
+		Assert.isInstanceOfType(plugin, DatabaseLayerUtils.DebugLogger.class, 'Did not load the plugin');
+	}
+
 	// **** HELPERS **** //
 	private static Lead mockLead() {
 		return (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();

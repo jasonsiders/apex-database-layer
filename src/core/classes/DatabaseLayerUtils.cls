@@ -644,13 +644,6 @@ public without sharing class DatabaseLayerUtils {
 		public Soql.PreAndPostProcessor Soql { get; private set; }
 
 		/**
-		 * @description Default constructor that initializes plugin instances.
-		 */
-		private Plugins() {
-			this.init();
-		}
-
-		/**
 		 * @description Initializes a plugin instance based on a named DatabaseLayerParameter__mdt record.
 		 * @param parameterName The DeveloperName of the parameter containing the plugin class name
 		 * @return The instantiated plugin object, or null if initialization fails
@@ -672,8 +665,7 @@ public without sharing class DatabaseLayerUtils {
 		 * @description Initialize the Dml/Soql plugins based on current DatabaseLayerParameter__mdt values
 		 */
 		/* prettier-ignore */
-		@TestVisible
-		private void init() {
+		public void init() {
 			DatabaseLayer.Utils?.resetParameters();
 			this.Dml = (Dml.PreAndPostProcessor) this.initPlugin('DmlPreAndPostProcessor');
 			this.Soql = (Soql.PreAndPostProcessor) this.initPlugin('SoqlPreAndPostProcessor');
