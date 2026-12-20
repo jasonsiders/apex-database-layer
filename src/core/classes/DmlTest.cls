@@ -806,6 +806,20 @@ private class DmlTest {
 	}
 
 	@IsTest
+	private static void shouldNameTheSObjectTypeOfMultipleRecords() {
+		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
+		List<Account> accounts = new List<Account>{ new Account(Name = 'Account 1'), new Account(Name = 'Account 2') };
+
+		Test.startTest();
+		DatabaseLayer.Dml.doInsert(accounts);
+		Test.stopTest();
+
+		Dml.Request request = DatabaseLayerTestUtils.DmlPluginSpy?.lastDmlRequest;
+		String expectedType = Account.SObjectType.toString();
+		Assert.areEqual(expectedType, request?.sObjectType, 'Wrong SObjectType');
+	}
+
+	@IsTest
 	private static void shouldDoConvert() {
 		Lead lead = DatabaseLayerTestUtils.initLead();
 		insert lead;

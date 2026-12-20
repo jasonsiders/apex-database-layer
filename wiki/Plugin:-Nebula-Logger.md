@@ -79,12 +79,6 @@ If an exception is thrown during a SOQL operation, the logger adds an `ERROR` en
 ["DatabaseLayer", "DatabaseLayerUtils", "Dml", "MockDml", "MockRecord", "MockSoql", "Soql"]
 ```
 
-#### `MockSoql`: Additional query logs for non-standard SOQL operations
-
-Many `MockSoql` query operations use the `query` method as the basis for building mock results. This may result in additional logs being issued.
-
-For example, `MockSoql.getQueryLocator` calls `MockSoql.query` to generate the list of records to be returned, and then wraps the results in a `Soql.QueryLocator`. In this scenario, the logger adds 4 `FINEST` entries: one before/after `MockSoql.getQueryLocator`, and one before/after `MockSoql.query`.
-
 ---
 
 ## Migrating From The `plugin-nebula-logger` Package

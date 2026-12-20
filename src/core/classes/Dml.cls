@@ -1874,7 +1874,7 @@ global inherited sharing virtual class Dml {
 				return this.records?.get(0)?.getSObjectType()?.toString();
 			} else {
 				// Return the List type, or "SObject" if unknown:
-				return this.records?.toString() ?? SObject.class.getName();
+				return this.records?.getSObjectType()?.toString() ?? SObject.class.getName();
 			}
 		}
 

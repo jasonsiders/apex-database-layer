@@ -680,6 +680,22 @@ private class DatabaseLayerUtilsTest {
 		Assert.isInstanceOfType(plugin, DatabaseLayerUtils.DebugLogger.class, 'Did not load the plugin');
 	}
 
+	@IsTest
+	private static void shouldSkipPluginsOfTheWrongType() {
+		// Mock before anything touches DatabaseLayer, so its static initializer reads the mock:
+		DatabaseLayerParameter__mdt param = new DatabaseLayerParameter__mdt(
+			DeveloperName = 'DmlPreAndPostProcessor',
+			Value__c = 'Account'
+		);
+		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(param);
+
+		Test.startTest();
+		Dml.PreAndPostProcessor plugin = DatabaseLayer.Utils.Plugins.Dml;
+		Test.stopTest();
+
+		Assert.isNull(plugin, 'Loaded a plugin of the wrong type');
+	}
+
 	// **** HELPER **** //
 	/**
 	 * @description Runs an update that MockDml fails, and catches its DmlException

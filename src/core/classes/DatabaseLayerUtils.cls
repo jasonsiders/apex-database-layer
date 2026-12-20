@@ -112,7 +112,9 @@ public without sharing class DatabaseLayerUtils {
 	private static System.Callable findNebulaLogger() {
 		System.Type callableType = System.Type.forName('Nebula', 'CallableLogger') ??
 			System.Type.forName('CallableLogger');
-		return (System.Callable) callableType?.newInstance();
+		Object logger = callableType?.newInstance();
+		// An unrelated class named CallableLogger falls back to System.debug, instead of failing the plugin
+		return (logger instanceof System.Callable) ? (System.Callable) logger : null;
 	}
 
 	@TestVisible
@@ -704,8 +706,11 @@ public without sharing class DatabaseLayerUtils {
 		/* prettier-ignore */
 		public void init() {
 			DatabaseLayer.Utils?.resetParameters();
-			this.Dml = (Dml.PreAndPostProcessor) this.initPlugin('DmlPreAndPostProcessor');
-			this.Soql = (Soql.PreAndPostProcessor) this.initPlugin('SoqlPreAndPostProcessor');
+			Object dmlPlugin = this.initPlugin('DmlPreAndPostProcessor');
+			Object soqlPlugin = this.initPlugin('SoqlPreAndPostProcessor');
+			// Skips a plugin of the wrong type, since a TypeException here would break every DatabaseLayer call
+			this.Dml = (dmlPlugin instanceof Dml.PreAndPostProcessor) ? (Dml.PreAndPostProcessor) dmlPlugin : null;
+			this.Soql = (soqlPlugin instanceof Soql.PreAndPostProcessor) ? (Soql.PreAndPostProcessor) soqlPlugin : null;
 		}
 	}
 
