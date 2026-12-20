@@ -21,6 +21,8 @@ System.debug(query);
 
 As shown above, printing the query will output the actual query to be executed.
 
+A new query selects `Id` by default, except from `UserRecordAccess`, which rejects `Id` in SELECT.
+
 ---
 
 ## Executing Queries

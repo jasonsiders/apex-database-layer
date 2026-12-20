@@ -777,7 +777,10 @@ public inherited sharing class InvocableSoql {
 		public List<InvocableSoql.Condition> conditions;
 		/** @description Blank or AND (default) for all conditions, OR for any, or custom, ex: "1 AND (2 OR 3)" **/
 		public String conditionLogic;
-		/** @description Field API names to select, including parent fields, ex: "Account.Owner.Name"; Id is implied **/
+		/**
+		 * @description Field API names to select, including parent fields, ex: "Account.Owner.Name"; Id is implied,
+		 * except on objects that reject it, ex: UserRecordAccess
+		 */
 		public List<String> fields;
 		/** @description The object to query, ex: "Contact" **/
 		public String objectApiName;
@@ -845,7 +848,8 @@ public inherited sharing class InvocableSoql {
 		/**
 		 * @description Whether Apex can check the condition on a row as SOQL would. Date literals, Includes, and
 		 * Excludes can't be, nor can multi-select picklists, which compare sets of values; currencies in an org with
-		 * several, which SOQL converts; or text ranges, which follow SOQL's sort order
+		 * several, which SOQL converts; text ranges, which follow SOQL's sort order; or fields the object rejects in
+		 * SELECT, ex: UserId on UserRecordAccess
 		 * @param index The condition's index
 		 * @return Whether a merged query's split can check the condition
 		 */
@@ -866,7 +870,8 @@ public inherited sharing class InvocableSoql {
 				this.isPattern(index) ||
 				isNullCheck ||
 				isRange;
-			return hasValue && isKnown && isMultiPicklist == false && isConvertedCurrency == false;
+			Boolean isSelectable = this.isSelectable(index);
+			return hasValue && isKnown && isSelectable && isMultiPicklist == false && isConvertedCurrency == false;
 		}
 
 		/**
@@ -1038,17 +1043,31 @@ public inherited sharing class InvocableSoql {
 		}
 
 		/**
-		 * @description Adds each field to SELECT, plus each condition's field, so merged results can be split by it
+		 * @description Adds each field to SELECT, see `getSelectedFields`
 		 * @param builder The query being built
 		 */
 		private void addFields(Soql builder) {
-			List<String> fieldNames = new List<String>(this.fields ?? new List<String>{});
-			for (InvocableSoql.Condition condition : this.conditions) {
-				fieldNames?.add(condition?.field);
-			}
+			List<String> fieldNames = this.getSelectedFields();
 			for (String fieldName : fieldNames) {
 				this.addField(builder, fieldName);
 			}
+		}
+
+		/**
+		 * @description The fields to select, plus each condition's field the object accepts in SELECT, so merged
+		 * results can be split by it
+		 * @return The field names, ex: "Account.Owner.Name"
+		 */
+		private List<String> getSelectedFields() {
+			List<String> fieldNames = new List<String>(this.fields ?? new List<String>{});
+			for (Integer index = 0; index < this.conditions?.size(); index++) {
+				Boolean isSelectable = this.isSelectable(index);
+				if (isSelectable) {
+					String fieldName = this.conditions?.get(index)?.field;
+					fieldNames?.add(fieldName);
+				}
+			}
+			return fieldNames;
 		}
 
 		/**
@@ -1192,6 +1211,19 @@ public inherited sharing class InvocableSoql {
 			Integer lastIndex = lookups?.size() - 1;
 			SObjectField lookup = (lastIndex >= 0) ? lookups?.get(lastIndex) : null;
 			return (lookup != null) ? DatabaseLayer.Utils.Schema.describeParent(lookup) : this.objectDescribe;
+		}
+
+		// shortcut: UserRecordAccess takes 200 IDs per RecordId IN, which a merged query passes once its interviews hold
+		// more distinct record IDs, ex: from IN collections or a platform event batch; chunk the merged query if reported
+		/**
+		 * @description Whether the object accepts the condition's field in SELECT, to split merged rows by it.
+		 * UserRecordAccess rejects UserId; Soql leaves out its default Id, and SOQL rejects Id in its WHERE
+		 * @param index The condition's index
+		 * @return False for UserId on UserRecordAccess
+		 */
+		private Boolean isSelectable(Integer index) {
+			SObjectField field = this.conditionFields?.get(index)?.getSObjectField();
+			return field != UserRecordAccess.UserId;
 		}
 
 		/**

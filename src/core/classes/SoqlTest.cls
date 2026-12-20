@@ -1405,6 +1405,44 @@ private class SoqlTest {
 	}
 
 	@IsTest
+	private static void shouldNotSelectIdFromObjectsThatRejectIt() {
+		Id userId = UserInfo.getUserId();
+		Soql soql = DatabaseLayer.Soql.newQuery(UserRecordAccess.SObjectType)
+			?.addSelect(UserRecordAccess.HasReadAccess)
+			?.addSelect(UserRecordAccess.RecordId)
+			?.addWhere(UserRecordAccess.UserId, Soql.EQUALS, userId)
+			?.addWhere(UserRecordAccess.RecordId, Soql.EQUALS, userId)
+			?.toSoql();
+		String expected =
+			'SELECT HasReadAccess, RecordId ' +
+			'FROM UserRecordAccess ' +
+			'WHERE UserId = \'' +
+			userId +
+			'\' AND RecordId = \'' +
+			userId +
+			'\'';
+
+		Test.startTest();
+		SoqlTest.validateQuery(soql, expected);
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldNotSelectIdFromObjectsThatRejectItAfterReset() {
+		// Lower case, since SOQL object names ignore case:
+		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.setFrom('userrecordaccess')?.toSoql();
+		Set<String> selectedBeforeReset = soql?.selectClauses?.clone();
+
+		Test.startTest();
+		soql?.addSelect(UserRecordAccess.HasReadAccess)?.reset();
+		Test.stopTest();
+
+		Set<String> selectedAfterReset = soql?.selectClauses;
+		Assert.areEqual(new Set<String>{}, selectedBeforeReset, 'Selected Id after changing the object');
+		Assert.areEqual(new Set<String>{}, selectedAfterReset, 'Selected Id after reset');
+	}
+
+	@IsTest
 	private static void shouldGenerateInnerQuery() {
 		Test.startTest();
 		String result = new Soql.InnerQuery(Account.SObjectType)?.addSelect(Account.OwnerId)?.toString();

@@ -24,6 +24,10 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	// A bare bind name, ex: `:name`, which SoqlQuoteAllStrings leaves unquoted; an Apex name starts with a letter
 	private static final Pattern BIND_NAME = Pattern.compile(':[A-Za-z]\\w*');
 	private static final String ID_REFERENCE = 'Id';
+	// Objects that reject Id in SELECT, so their queries skip the default Id; lowercase, since SOQL ignores case
+	private static final Set<String> ID_REJECTING_OBJECTS = new Set<String>{
+		UserRecordAccess.SObjectType.toString().toLowerCase()
+	};
 	// The DatabaseLayerParameter__mdt record that opts in to quoting every String but a bind
 	private static final String QUOTE_ALL_STRINGS_PARAMETER = 'SoqlQuoteAllStrings';
 	// A subquery anywhere in a SELECT clause written as text, ex: `Name, (SELECT Id FROM Contacts)`
@@ -672,6 +676,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			this.havingCriteria = new Soql.ConditionalLogic();
 			this.orderByClauses = new List<String>();
 			this.selectClauses = new Set<String>{ ID_REFERENCE };
+			this.deselectRejectedId();
 			this.whereCriteria = new Soql.ConditionalLogic();
 			return this;
 		}
@@ -1148,6 +1153,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 */
 		global Soql.Builder setFrom(String entityName) {
 			this.entity = entityName;
+			this.deselectRejectedId();
 			return this;
 		}
 
@@ -1542,6 +1548,17 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			this.selectables?.add(clause);
 			// A field added back after a deselect stays when pending selectAll requests expand
 			this.pendingSelectAll?.include(clause);
+		}
+
+		/**
+		 * @description Removes Id from SELECT when the queried object rejects it, ignoring case, as SOQL does
+		 */
+		private void deselectRejectedId() {
+			String objectName = this.entity?.toLowerCase();
+			Boolean isRejected = ID_REJECTING_OBJECTS.contains(objectName);
+			if (isRejected) {
+				this.deselect(ID_REFERENCE);
+			}
 		}
 
 		/**
