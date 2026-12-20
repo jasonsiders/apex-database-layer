@@ -508,17 +508,9 @@ private class DatabaseLayerUtilsTest {
 	@IsTest
 	private static void shouldLogFailedDmlToNebula() {
 		FakeCallableLogger nebula = DatabaseLayerUtilsTest.useFakeNebula(true);
-		MockDml.shouldFail();
-
-		Lead record = DatabaseLayerUtilsTest.mockLead();
 
 		Test.startTest();
-		try {
-			DatabaseLayer.Dml.doUpdate(record);
-			Assert.fail('A System.DmlException was not thrown');
-		} catch (System.DmlException error) {
-			// Expected
-		}
+		DatabaseLayerUtilsTest.failUpdate();
 		Test.stopTest();
 
 		Map<String, Object> entry = nebula.entries[1];
@@ -585,17 +577,9 @@ private class DatabaseLayerUtilsTest {
 	private static void shouldLogAtConfiguredLevels() {
 		DatabaseLayerUtilsTest.mockLogLevels('debug', 'WARN');
 		FakeCallableLogger nebula = DatabaseLayerUtilsTest.useFakeNebula(true);
-		MockDml.shouldFail();
-
-		Lead record = DatabaseLayerUtilsTest.mockLead();
 
 		Test.startTest();
-		try {
-			DatabaseLayer.Dml.doUpdate(record);
-			Assert.fail('A System.DmlException was not thrown');
-		} catch (System.DmlException error) {
-			// Expected
-		}
+		DatabaseLayerUtilsTest.failUpdate();
 		Test.stopTest();
 
 		Assert.areEqual('DEBUG', nebula.entries[0]?.get('loggingLevel'), 'Wrong pre and post level');
@@ -606,17 +590,9 @@ private class DatabaseLayerUtilsTest {
 	private static void shouldLogAtDefaultLevelsWhenConfiguredLevelsAreInvalid() {
 		DatabaseLayerUtilsTest.mockLogLevels('bogus', 'bogus');
 		FakeCallableLogger nebula = DatabaseLayerUtilsTest.useFakeNebula(true);
-		MockDml.shouldFail();
-
-		Lead record = DatabaseLayerUtilsTest.mockLead();
 
 		Test.startTest();
-		try {
-			DatabaseLayer.Dml.doUpdate(record);
-			Assert.fail('A System.DmlException was not thrown');
-		} catch (System.DmlException error) {
-			// Expected
-		}
+		DatabaseLayerUtilsTest.failUpdate();
 		Test.stopTest();
 
 		Assert.areEqual('FINEST', nebula.entries[0]?.get('loggingLevel'), 'Wrong pre and post level');
@@ -625,15 +601,10 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldFallBackToSystemDebugWithoutNebula() {
-		DatabaseLayerUtils.nebulaLogger = null;
-		DatabaseLayer.useMocks();
-		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerUtils.NebulaLogger.class.getName());
-		Lead record = DatabaseLayerUtilsTest.mockLead();
-		MockSoql.setGlobalMock()?.withResults(new List<Lead>{ record });
+		DatabaseLayerUtilsTest.useLogger(DatabaseLayerUtils.NebulaLogger.class);
 
 		Test.startTest();
-		DatabaseLayer.Dml.doUpdate(record);
-		List<Lead> leads = DatabaseLayer.Soql.newQuery(Lead.SObjectType)?.query();
+		List<Lead> leads = DatabaseLayerUtilsTest.updateAndQuery();
 		Test.stopTest();
 
 		Assert.isInstanceOfType(DatabaseLayer.Utils.Plugins.Dml, DatabaseLayerUtils.NebulaLogger.class, 'Wrong plugin');
@@ -642,14 +613,10 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldLogOperationsWithSystemDebug() {
-		DatabaseLayer.useMocks();
-		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerUtils.DebugLogger.class.getName());
-		Lead record = DatabaseLayerUtilsTest.mockLead();
-		MockSoql.setGlobalMock()?.withResults(new List<Lead>{ record });
+		DatabaseLayerUtilsTest.useLogger(DatabaseLayerUtils.DebugLogger.class);
 
 		Test.startTest();
-		DatabaseLayer.Dml.doUpdate(record);
-		List<Lead> leads = DatabaseLayer.Soql.newQuery(Lead.SObjectType)?.query();
+		List<Lead> leads = DatabaseLayerUtilsTest.updateAndQuery();
 		Test.stopTest();
 
 		Assert.isInstanceOfType(DatabaseLayer.Utils.Plugins.Soql, DatabaseLayerUtils.DebugLogger.class, 'Wrong plugin');
@@ -688,6 +655,30 @@ private class DatabaseLayerUtilsTest {
 	}
 
 	// **** HELPERS **** //
+	private static void failUpdate() {
+		Lead record = DatabaseLayerUtilsTest.mockLead();
+		MockDml.shouldFail();
+		try {
+			DatabaseLayer.Dml.doUpdate(record);
+			Assert.fail('A System.DmlException was not thrown');
+		} catch (System.DmlException error) {
+			// Expected
+		}
+	}
+
+	private static List<Lead> updateAndQuery() {
+		Lead record = DatabaseLayerUtilsTest.mockLead();
+		MockSoql.setGlobalMock()?.withResults(new List<Lead>{ record });
+		DatabaseLayer.Dml.doUpdate(record);
+		return DatabaseLayer.Soql.newQuery(Lead.SObjectType)?.query();
+	}
+
+	private static void useLogger(System.Type loggerType) {
+		String loggerName = loggerType.getName();
+		DatabaseLayer.useMocks();
+		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(loggerName);
+	}
+
 	private static Lead mockLead() {
 		return (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
 	}
@@ -700,9 +691,8 @@ private class DatabaseLayerUtilsTest {
 
 	private static FakeCallableLogger useFakeNebula(Boolean isUpstreamReleased) {
 		FakeCallableLogger nebula = new FakeCallableLogger(isUpstreamReleased);
-		DatabaseLayerUtils.nebulaLogger = nebula;
-		DatabaseLayer.useMocks();
-		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerUtils.NebulaLogger.class.getName());
+		DatabaseLayerUtils.mockNebulaLogger = nebula;
+		DatabaseLayerUtilsTest.useLogger(DatabaseLayerUtils.NebulaLogger.class);
 		return nebula;
 	}
 

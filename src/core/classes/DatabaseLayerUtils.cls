@@ -47,9 +47,9 @@ public without sharing class DatabaseLayerUtils {
 	@SuppressWarnings('PMD.PropertyNamingConventions')
 	public DatabaseLayerUtils.SObjects SObjects { get; private set; }
 
-	/** @description Nebula Logger's CallableLogger, or null when Nebula isn't installed **/
+	/** @description Replaces Nebula's CallableLogger in tests, since CI orgs don't have Nebula installed **/
 	@TestVisible
-	private static System.Callable nebulaLogger = DatabaseLayerUtils.findNebulaLogger();
+	private static System.Callable mockNebulaLogger;
 
 	private Map<String, String> parameters {
 		get {
@@ -220,8 +220,6 @@ public without sharing class DatabaseLayerUtils {
 	 */
 	@SuppressWarnings('PMD.AvoidDebugStatements')
 	public virtual class DebugLogger implements Dml.PreAndPostProcessor, Soql.PreAndPostProcessor {
-		/** @description Separates the parts of each entry's message **/
-		private final String delimiter = '\n---\n';
 		/** @description The level of entries logged before and after each operation **/
 		private final System.LoggingLevel preAndPostLevel;
 		/** @description The level of entries logged when an operation fails **/
@@ -316,8 +314,25 @@ public without sharing class DatabaseLayerUtils {
 			List<Object> databaseResults,
 			Exception error
 		) {
-			String message = this.formatMessage(lines, records, databaseResults);
-			System.debug(level, message);
+			// Skip serializing records that no debug log would show
+			if (level != System.LoggingLevel.NONE) {
+				String message = this.formatMessage(lines, records, databaseResults);
+				System.debug(level, message);
+			}
+		}
+
+		/**
+		 * @description Builds an entry's message, with any records and results the entry can't attach
+		 * @param lines The parts of the entry's message
+		 * @param records The records to write into the message, or null
+		 * @param databaseResults The Database.*Results to write into the message, or null
+		 * @return The message
+		 */
+		@TestVisible
+		protected String formatMessage(List<String> lines, List<SObject> records, List<Object> databaseResults) {
+			this.addSerialized(lines, 'Records', records);
+			this.addSerialized(lines, 'Results', databaseResults);
+			return String.join(lines, '\n---\n');
 		}
 
 		/**
@@ -326,34 +341,11 @@ public without sharing class DatabaseLayerUtils {
 		 * @param label The value's label, ex: Results
 		 * @param value The value to serialize, or null
 		 */
-		protected void addSerialized(List<String> lines, String label, Object value) {
+		private void addSerialized(List<String> lines, String label, Object value) {
 			if (value != null) {
 				String serialized = JSON.serialize(value);
 				lines.add(label + ':\n' + serialized);
 			}
-		}
-
-		/**
-		 * @description Joins the parts of an entry's message
-		 * @param lines The parts of the entry's message
-		 * @return The message
-		 */
-		protected String joinLines(List<String> lines) {
-			return String.join(lines, this.delimiter);
-		}
-
-		/**
-		 * @description Builds a System.debug message, since System.debug can't attach records or results
-		 * @param lines The parts of the entry's message
-		 * @param records The records the operation read or changed, or null
-		 * @param databaseResults The Database.*Results a DML operation returned, or null
-		 * @return The message
-		 */
-		@TestVisible
-		private String formatMessage(List<String> lines, List<SObject> records, List<Object> databaseResults) {
-			this.addSerialized(lines, 'Records', records);
-			this.addSerialized(lines, 'Results', databaseResults);
-			return this.joinLines(lines);
 		}
 
 		/**
@@ -523,24 +515,17 @@ public without sharing class DatabaseLayerUtils {
 	 * Like the DebugLogger, it never saves the log; the caller's own Logger.saveLog call saves its entries.
 	 */
 	public class NebulaLogger extends DatabaseLayerUtils.DebugLogger {
-		/** @description Framework classes to leave out of each entry's origin, so it shows the caller **/
-		private final List<System.Type> ignoredOrigins = new List<System.Type>{
-			DatabaseLayer.class,
-			DatabaseLayerUtils.class,
-			Dml.class,
-			MockDml.class,
-			MockRecord.class,
-			MockSoql.class,
-			Soql.class
-		};
+		/** @description Nebula Logger's CallableLogger, or null when Nebula isn't installed **/
+		private final System.Callable nebula;
 		/** @description Whether this Nebula version has the ignoreOrigin action and databaseResultList argument **/
 		private final Boolean isUpstreamReleased;
 
 		/**
-		 * @description Tells Nebula to ignore the framework's classes in each entry's origin
+		 * @description Finds Nebula, and tells it to ignore the framework's classes in each entry's origin
 		 */
 		public NebulaLogger() {
-			this.isUpstreamReleased = DatabaseLayerUtils.nebulaLogger != null && this.ignoreOrigins();
+			this.nebula = DatabaseLayerUtils.mockNebulaLogger ?? DatabaseLayerUtils.findNebulaLogger();
+			this.isUpstreamReleased = this.nebula != null && this.ignoreOrigins();
 		}
 
 		/**
@@ -559,11 +544,11 @@ public without sharing class DatabaseLayerUtils {
 			List<Object> databaseResults,
 			Exception error
 		) {
-			if (DatabaseLayerUtils.nebulaLogger == null) {
+			if (this.nebula == null) {
 				super.writeEntry(level, lines, records, databaseResults, error);
-			} else {
+			} else if (level != System.LoggingLevel.NONE) {
 				Map<String, Object> entry = this.buildEntry(level, lines, records, databaseResults, error);
-				DatabaseLayerUtils.nebulaLogger.call('newEntry', entry);
+				this.nebula.call('newEntry', entry);
 			}
 		}
 
@@ -586,11 +571,11 @@ public without sharing class DatabaseLayerUtils {
 		) {
 			List<Object> attachedResults = this.isUpstreamReleased ? databaseResults : null;
 			List<Object> writtenResults = this.isUpstreamReleased ? null : databaseResults;
-			this.addSerialized(lines, 'Results', writtenResults);
+			String message = this.formatMessage(lines, null, writtenResults);
 			// Nebula v4.14.10 through v4.15.x read tags as a List<String>
 			Map<String, Object> entry = new Map<String, Object>{
 				'loggingLevel' => level?.name(),
-				'message' => this.joinLines(lines),
+				'message' => message,
 				'tags' => new List<String>{ 'apex-database-layer' }
 			};
 			// Nebula throws on a null value for these arguments, so leave each out instead
@@ -606,10 +591,19 @@ public without sharing class DatabaseLayerUtils {
 		 * lack the databaseResultList argument
 		 */
 		private Boolean ignoreOrigins() {
+			List<System.Type> origins = new List<System.Type>{
+				DatabaseLayer.class,
+				DatabaseLayerUtils.class,
+				Dml.class,
+				MockDml.class,
+				MockRecord.class,
+				MockSoql.class,
+				Soql.class
+			};
 			Boolean isSupported = false;
-			for (System.Type origin : this.ignoredOrigins) {
+			for (System.Type origin : origins) {
 				Map<String, Object> arguments = new Map<String, Object>{ 'apexType' => origin };
-				Object output = DatabaseLayerUtils.nebulaLogger.call('ignoreOrigin', arguments);
+				Object output = this.nebula.call('ignoreOrigin', arguments);
 				isSupported = ((Map<String, Object>) output)?.get('isSuccess') == true;
 			}
 			return isSupported;
