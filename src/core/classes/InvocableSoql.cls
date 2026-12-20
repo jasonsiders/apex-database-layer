@@ -82,8 +82,8 @@ public inherited sharing class InvocableSoql {
 	// shortcut: UserRecordAccess takes 200 IDs per RecordId IN, which a merged query passes once its interviews hold
 	// more distinct record IDs, ex: from IN collections or a platform event batch; chunk the merged query if reported
 	/**
-	 * @description Fields the action selects by default, Id and each condition's field, that an object rejects in
-	 * SELECT, by object
+	 * @description Condition fields an object rejects in SELECT, by object, so the action never selects them to split
+	 * merged rows; Soql leaves out the default Id itself
 	 */
 	private static final Map<String, Set<String>> UNSELECTABLE_FIELDS = new Map<String, Set<String>>{
 		UserRecordAccess.SObjectType.toString() => new Set<String>{
@@ -791,7 +791,7 @@ public inherited sharing class InvocableSoql {
 		public String conditionLogic;
 		/**
 		 * @description Field API names to select, including parent fields, ex: "Account.Owner.Name"; Id is implied,
-		 * unless `UNSELECTABLE_FIELDS` lists it for the object
+		 * except on objects that reject it, ex: UserRecordAccess
 		 */
 		public List<String> fields;
 		/** @description The object to query, ex: "Contact" **/
@@ -1215,8 +1215,8 @@ public inherited sharing class InvocableSoql {
 		}
 
 		/**
-		 * @description Whether the object accepts a default field in SELECT, ignoring case, as SOQL does
-		 * @param fieldName A field the action would select on its own, ex: a condition's field
+		 * @description Whether the object accepts a condition's field in SELECT, ignoring case, as SOQL does
+		 * @param fieldName The condition's field
 		 * @return False for a field `UNSELECTABLE_FIELDS` lists for the object
 		 */
 		private Boolean isSelectable(String fieldName) {
@@ -1228,7 +1228,7 @@ public inherited sharing class InvocableSoql {
 		}
 
 		/**
-		 * @description Default fields the object rejects in SELECT, see `UNSELECTABLE_FIELDS`
+		 * @description Condition fields the object rejects in SELECT, see `UNSELECTABLE_FIELDS`
 		 * @return The fields, or none
 		 */
 		private Set<String> getUnselectableFields() {
@@ -1374,9 +1374,6 @@ public inherited sharing class InvocableSoql {
 		private Soql initSoql(Soql.Criteria whereClause, System.AccessLevel accessLevel) {
 			SObjectType objectType = this.objectDescribe?.getSObjectType();
 			Soql builder = (Soql) DatabaseLayer.Soql?.newQuery(objectType)?.setAccessLevel(accessLevel);
-			Set<String> unselectableFields = this.getUnselectableFields();
-			// A new builder selects only its default Id, so this leaves out nothing the definition picked
-			builder?.selectClauses?.removeAll(unselectableFields);
 			this.addSelect(builder);
 			this.addWhere(builder, whereClause);
 			this.addOrderBy(builder);
