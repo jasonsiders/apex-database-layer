@@ -1431,9 +1431,9 @@ private class SoqlTest {
 	private static void shouldNotSelectIdFromObjectsThatRejectItAfterReset() {
 		// Lower case, since SOQL object names ignore case:
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.setFrom('userrecordaccess')?.toSoql();
+		Set<String> selectedBeforeReset = soql?.selectClauses?.clone();
 
 		Test.startTest();
-		Set<String> selectedBeforeReset = soql?.selectClauses?.clone();
 		soql?.addSelect(UserRecordAccess.HasReadAccess)?.reset();
 		Test.stopTest();
 

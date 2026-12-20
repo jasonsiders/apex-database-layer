@@ -79,18 +79,6 @@ public inherited sharing class InvocableSoql {
 		Schema.DisplayType.REFERENCE => Id.class,
 		Schema.DisplayType.TIME => Time.class
 	};
-	// shortcut: UserRecordAccess takes 200 IDs per RecordId IN, which a merged query passes once its interviews hold
-	// more distinct record IDs, ex: from IN collections or a platform event batch; chunk the merged query if reported
-	/**
-	 * @description Condition fields an object rejects in SELECT, by object, so the action never selects them to split
-	 * merged rows; Soql leaves out the default Id itself
-	 */
-	private static final Map<String, Set<String>> UNSELECTABLE_FIELDS = new Map<String, Set<String>>{
-		UserRecordAccess.SObjectType.toString() => new Set<String>{
-			UserRecordAccess.Id.toString(),
-			UserRecordAccess.UserId.toString()
-		}
-	};
 	/** @description Opts the org into SYSTEM_MODE without sharing; off by default, see `InvocableSoql.Batch.runQuery` **/
 	private static final String WITHOUT_SHARING_PARAMETER = 'InvocableSoqlSystemModeWithoutSharing';
 
@@ -882,7 +870,7 @@ public inherited sharing class InvocableSoql {
 				this.isPattern(index) ||
 				isNullCheck ||
 				isRange;
-			Boolean isSelectable = this.isSelectable(condition?.field);
+			Boolean isSelectable = this.isSelectable(index);
 			return hasValue && isKnown && isSelectable && isMultiPicklist == false && isConvertedCurrency == false;
 		}
 
@@ -1055,20 +1043,31 @@ public inherited sharing class InvocableSoql {
 		}
 
 		/**
-		 * @description Adds each field to SELECT, plus each condition's field, so merged results can be split by it
+		 * @description Adds each field to SELECT, see `getSelectedFields`
 		 * @param builder The query being built
 		 */
 		private void addFields(Soql builder) {
-			List<String> fieldNames = new List<String>(this.fields ?? new List<String>{});
-			for (InvocableSoql.Condition condition : this.conditions) {
-				Boolean isSelectable = this.isSelectable(condition?.field);
-				if (isSelectable) {
-					fieldNames?.add(condition?.field);
-				}
-			}
+			List<String> fieldNames = this.getSelectedFields();
 			for (String fieldName : fieldNames) {
 				this.addField(builder, fieldName);
 			}
+		}
+
+		/**
+		 * @description The fields to select, plus each condition's field the object accepts in SELECT, so merged
+		 * results can be split by it
+		 * @return The field names, ex: "Account.Owner.Name"
+		 */
+		private List<String> getSelectedFields() {
+			List<String> fieldNames = new List<String>(this.fields ?? new List<String>{});
+			for (Integer index = 0; index < this.conditions?.size(); index++) {
+				Boolean isSelectable = this.isSelectable(index);
+				if (isSelectable) {
+					String fieldName = this.conditions?.get(index)?.field;
+					fieldNames?.add(fieldName);
+				}
+			}
+			return fieldNames;
 		}
 
 		/**
@@ -1214,26 +1213,17 @@ public inherited sharing class InvocableSoql {
 			return (lookup != null) ? DatabaseLayer.Utils.Schema.describeParent(lookup) : this.objectDescribe;
 		}
 
+		// shortcut: UserRecordAccess takes 200 IDs per RecordId IN, which a merged query passes once its interviews hold
+		// more distinct record IDs, ex: from IN collections or a platform event batch; chunk the merged query if reported
 		/**
-		 * @description Whether the object accepts a condition's field in SELECT, ignoring case, as SOQL does
-		 * @param fieldName The condition's field
-		 * @return False for a field `UNSELECTABLE_FIELDS` lists for the object
+		 * @description Whether the object accepts the condition's field in SELECT, to split merged rows by it.
+		 * UserRecordAccess rejects UserId; Soql leaves out its default Id, and SOQL rejects Id in its WHERE
+		 * @param index The condition's index
+		 * @return False for UserId on UserRecordAccess
 		 */
-		private Boolean isSelectable(String fieldName) {
-			Boolean isSelectable = true;
-			for (String unselectableField : this.getUnselectableFields()) {
-				isSelectable &= unselectableField?.equalsIgnoreCase(fieldName) == false;
-			}
-			return isSelectable;
-		}
-
-		/**
-		 * @description Condition fields the object rejects in SELECT, see `UNSELECTABLE_FIELDS`
-		 * @return The fields, or none
-		 */
-		private Set<String> getUnselectableFields() {
-			String objectName = this.objectDescribe?.getName();
-			return InvocableSoql.UNSELECTABLE_FIELDS?.get(objectName) ?? new Set<String>{};
+		private Boolean isSelectable(Integer index) {
+			SObjectField field = this.conditionFields?.get(index)?.getSObjectField();
+			return field != UserRecordAccess.UserId;
 		}
 
 		/**

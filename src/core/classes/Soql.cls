@@ -1552,7 +1552,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @description Removes Id from SELECT when the queried object rejects it, ignoring case, as SOQL does
 		 */
 		private void deselectRejectedId() {
-			Boolean isRejected = this.entity?.equalsIgnoreCase(USER_RECORD_ACCESS) == true;
+			Boolean isRejected = USER_RECORD_ACCESS.equalsIgnoreCase(this.entity);
 			if (isRejected) {
 				this.deselect(ID_REFERENCE);
 			}

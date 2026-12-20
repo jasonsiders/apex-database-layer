@@ -1737,9 +1737,10 @@ private with sharing class InvocableSoqlTest {
 			?.addSlotCondition('userid', 'EQUALS', 'text1');
 		query?.addSlotCondition('RecordId', 'EQUALS', 'text2');
 		Id recordId = MockRecord.initRecordId(Account.SObjectType);
+		Id userId = UserInfo.getUserId();
 		Id otherUserId = MockRecord.initRecordId(User.SObjectType);
 		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
-			query?.toTextInput(UserInfo.getUserId(), recordId),
+			query?.toTextInput(userId, recordId),
 			query?.toTextInput(otherUserId, recordId)
 		};
 
