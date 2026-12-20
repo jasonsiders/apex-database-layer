@@ -24,6 +24,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	// A bare bind name, ex: `:name`, which SoqlQuoteAllStrings leaves unquoted; an Apex name starts with a letter
 	private static final Pattern BIND_NAME = Pattern.compile(':[A-Za-z]\\w*');
 	private static final String ID_REFERENCE = 'Id';
+	// The only object that rejects Id in SELECT, so its queries skip the default Id
+	private static final String USER_RECORD_ACCESS = UserRecordAccess.SObjectType.toString();
 	// The DatabaseLayerParameter__mdt record that opts in to quoting every String but a bind
 	private static final String QUOTE_ALL_STRINGS_PARAMETER = 'SoqlQuoteAllStrings';
 	// A subquery anywhere in a SELECT clause written as text, ex: `Name, (SELECT Id FROM Contacts)`
@@ -672,6 +674,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			this.havingCriteria = new Soql.ConditionalLogic();
 			this.orderByClauses = new List<String>();
 			this.selectClauses = new Set<String>{ ID_REFERENCE };
+			this.deselectRejectedId();
 			this.whereCriteria = new Soql.ConditionalLogic();
 			return this;
 		}
@@ -1148,6 +1151,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 */
 		global Soql.Builder setFrom(String entityName) {
 			this.entity = entityName;
+			this.deselectRejectedId();
 			return this;
 		}
 
@@ -1542,6 +1546,16 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			this.selectables?.add(clause);
 			// A field added back after a deselect stays when pending selectAll requests expand
 			this.pendingSelectAll?.include(clause);
+		}
+
+		/**
+		 * @description Removes Id from SELECT when the queried object rejects it, ignoring case, as SOQL does
+		 */
+		private void deselectRejectedId() {
+			Boolean isRejected = this.entity?.equalsIgnoreCase(USER_RECORD_ACCESS) == true;
+			if (isRejected) {
+				this.deselect(ID_REFERENCE);
+			}
 		}
 
 		/**
