@@ -39,4 +39,6 @@ The debug logger also writes the records each operation used, and any database r
 
 Before and after entries use the `FINEST` level, and entries for a failed operation use `ERROR`. To change them, see the [`LoggerPreAndPostLevel` and `LoggerErrorLevel`](./DatabaseLayerParameter__mdt) parameters. `System.debug` output at `FINEST` only shows in debug logs whose Apex Code level is `FINEST`.
 
+The debug logger serializes every record into its messages, even when no debug log is recording. On large DML operations or queries, this can use up the heap limit. Turn it on while debugging, rather than leaving it on for bulk jobs, or set `LoggerPreAndPostLevel` to `NONE` to keep only failures.
+
 To log somewhere else, write your own plugin, or extend `DatabaseLayerUtils.DebugLogger` and override its `writeEntry` method.

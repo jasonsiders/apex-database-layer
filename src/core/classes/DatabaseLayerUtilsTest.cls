@@ -587,6 +587,19 @@ private class DatabaseLayerUtilsTest {
 	}
 
 	@IsTest
+	private static void shouldSkipEntriesAtLevelNone() {
+		DatabaseLayerUtilsTest.mockLogLevels('NONE', 'ERROR');
+		FakeCallableLogger nebula = DatabaseLayerUtilsTest.useFakeNebula(true);
+
+		Test.startTest();
+		DatabaseLayerUtilsTest.failUpdate();
+		Test.stopTest();
+
+		Assert.areEqual(1, nebula.entries?.size(), 'Did not skip the NONE entries');
+		Assert.areEqual('ERROR', nebula.entries[0]?.get('loggingLevel'), 'Wrong entry');
+	}
+
+	@IsTest
 	private static void shouldLogAtDefaultLevelsWhenConfiguredLevelsAreInvalid() {
 		DatabaseLayerUtilsTest.mockLogLevels('bogus', 'bogus');
 		FakeCallableLogger nebula = DatabaseLayerUtilsTest.useFakeNebula(true);
