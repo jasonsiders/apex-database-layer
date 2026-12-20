@@ -21,7 +21,7 @@ The following parameters are recognized by the framework. Any other `DeveloperNa
 | ----------------- | ----------------------------------------------------------------------------------------------------------------- |
 | **Purpose**       | Registers a plugin to run before and after every DML operation                                                    |
 | **Value**         | Fully-qualified Apex class name implementing [`Dml.PreAndPostProcessor`](./The-Dml.PreAndPostProcessor-Interface) |
-| **Example Value** | `MyDmlLogger`                                                                                                     |
+| **Example Value** | `MyDmlLogger`, or a [built-in logger](./The-Plugin-Framework#built-in-loggers): `DatabaseLayerUtils.DebugLogger`  |
 
 See [Plugin: Dml.PreAndPostProcessor](./Plugin:-Dml.PreAndPostProcessor) for full setup instructions.
 
@@ -31,9 +31,25 @@ See [Plugin: Dml.PreAndPostProcessor](./Plugin:-Dml.PreAndPostProcessor) for ful
 | ----------------- | ------------------------------------------------------------------------------------------------------------------- |
 | **Purpose**       | Registers a plugin to run before and after every SOQL operation                                                     |
 | **Value**         | Fully-qualified Apex class name implementing [`Soql.PreAndPostProcessor`](./The-Soql.PreAndPostProcessor-Interface) |
-| **Example Value** | `MySoqlLogger`                                                                                                      |
+| **Example Value** | `MySoqlLogger`, or a [built-in logger](./The-Plugin-Framework#built-in-loggers): `DatabaseLayerUtils.DebugLogger`   |
 
 See [Plugin: Soql.PreAndPostProcessor](./Plugin:-Soql.PreAndPostProcessor) for full setup instructions.
+
+### `LoggerPreAndPostLevel`
+
+|                   |                                                                                                                                     |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **Purpose**       | Sets the level of the entries the [built-in loggers](./The-Plugin-Framework#built-in-loggers) write before and after each operation |
+| **Value**         | A `System.LoggingLevel` name, in any case, ex: `DEBUG`. Any other value, or no record, uses `FINEST`                                |
+| **Example Value** | `DEBUG`                                                                                                                             |
+
+### `LoggerErrorLevel`
+
+|                   |                                                                                                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **Purpose**       | Sets the level of the entries the [built-in loggers](./The-Plugin-Framework#built-in-loggers) write when an operation fails |
+| **Value**         | A `System.LoggingLevel` name, in any case, ex: `WARN`. Any other value, or no record, uses `ERROR`                          |
+| **Example Value** | `WARN`                                                                                                                      |
 
 ### `InvocableSoqlSystemModeWithoutSharing`
 

@@ -1,102 +1,106 @@
-This plugin leverages the [Plugin Framework](./The-Plugin-Framework) to automatically logs details about your DML and SOQL operations, via _Nebula Logger_.
+`DatabaseLayerUtils.NebulaLogger` is a built-in [plugin](./The-Plugin-Framework) that logs details about your DML and SOQL operations to _Nebula Logger_.
 
-[Nebula Logger](https://github.com/jongpie/NebulaLogger/tree/main) is a popular logging framework for Salesforce. Like Apex Database Layer, it's free, and open-source.
+[Nebula Logger](https://github.com/jongpie/NebulaLogger/tree/main) is a popular logging framework for Salesforce. Like Apex Database Layer, it's free and open-source.
+
+The logger calls Nebula through Nebula's `CallableLogger` class, so Apex Database Layer doesn't depend on Nebula. It works with both managed and unlocked installs of Nebula.
 
 ## Getting Started
 
 ### Prerequisites
 
-To use this plugin, you must have the most recent version of [Apex Database Layer](https://github.com/jasonsiders/apex-database-layer) and [Nebula Logger](https://github.com/jongpie/NebulaLogger/tree/main) installed.
+- Apex Database Layer v4.5.0 or later
+- Nebula Logger v4.14.10 or later, the first version with `CallableLogger`
 
-### Installation
-
-If you're using both the latest & unmanaged versions of _Apex Database Layer_ and _Nebula Logger_ installed, you may install this plugin as an unlocked package.
-
-First, locate the latest version of the plugin package, called `nebula-logger-plugin@latest` in [`sfdx-project.json`](https://github.com/jasonsiders/apex-database-layer/blob/main/sfdx-project.json):
-
-```sh
-sf package install --package <<package_version_id>> --wait 10
-```
-
-> :warning: **Note:** If you are using a managed version of _Apex Database Layer_ and/or _Nebula Logger_, you won't be able to formally install the package. Instead, manually copy the contents of these two Apex Classes in your desired environment:
->
-> - [`DatabaseLayerNebulaLoggerAdapter.cls`](https://github.com/jasonsiders/apex-database-layer/blob/main/plugins/nebula-logger/source/classes/DatabaseLayerNebulaLoggerAdapter.cls)
-> - [`DatabaseLayerNebulaLoggerAdapterTest.cls`](https://github.com/jasonsiders/apex-database-layer/blob/main/plugins/nebula-logger/source/classes/DatabaseLayerNebulaLoggerAdapterTest.cls))
+If Nebula isn't installed, the logger writes the same entries with `System.debug`, like the [debug logger](./The-Plugin-Framework#built-in-loggers).
 
 ### Setup
 
-No manual setup required. The plugin package includes pre-configured `DatabaseLayerParameter__mdt` records that automatically register `DatabaseLayerNebulaLoggerAdapter` as the DML and SOQL processor.
+Create two `DatabaseLayerParameter__mdt` records:
 
-> **Note:** If you are copying the Apex classes manually (managed package scenario), you will also need to manually create these two `DatabaseLayerParameter__mdt` records:
->
-> | DeveloperName             | Value                              |
-> | ------------------------- | ---------------------------------- |
-> | `DmlPreAndPostProcessor`  | `DatabaseLayerNebulaLoggerAdapter` |
-> | `SoqlPreAndPostProcessor` | `DatabaseLayerNebulaLoggerAdapter` |
+| DeveloperName             | Value                             |
+| ------------------------- | --------------------------------- |
+| `DmlPreAndPostProcessor`  | `DatabaseLayerUtils.NebulaLogger` |
+| `SoqlPreAndPostProcessor` | `DatabaseLayerUtils.NebulaLogger` |
 
-**Note:** Once configured, these custom metadata records won't be altered by upgrading the _Apex Database Layer_ package, or the plugin package itself.
+To log only DML or only SOQL operations, create only that record. To change the level of each entry, see the [`LoggerPreAndPostLevel` and `LoggerErrorLevel`](./DatabaseLayerParameter__mdt) parameters.
 
 ---
 
 ## Usage
 
-Whenever a DML or SOQL operation runs, the plugin will log the details of those operations to Nebula Logger. This results in log entries with the `apex-database-layer` _Log Entry Tag_.
+Whenever a DML or SOQL operation runs, the logger adds an entry to Nebula's log with the `apex-database-layer` _Log Entry Tag_.
+
+The logger never saves the log. Its entries are saved with the rest of the transaction's entries, the next time your code calls `Logger.saveLog()`.
 
 ### DML Logging
 
-Just before a DML operation is processed, the plugin will issue a `FINEST` log entry summarizing the action that's about to take place.
+Just before a DML operation is processed, the logger adds a `FINEST` entry summarizing the action that's about to take place:
 
-- The [`Dml.Request`](./The-Dml.Request-Class) is serialized and shown in the message body
+- The operation and the serialized [`Dml.Request`](./The-Dml.Request-Class) are shown in the message body
 - The records being operated on are shown in the `Related Records` tab
 
-<img width="1400" alt="image" src="https://github.com/user-attachments/assets/d9e8cfd1-5f87-4a0e-ad60-abe0593902fe" />
-<img width="1400" alt="image" src="https://github.com/user-attachments/assets/04beeed6-ddbf-476e-84ee-2aaf3a029a9a" />
+After a DML operation is processed, the logger adds another `FINEST` entry:
 
-After a DML operation is processed, the plugin issues another `FINEST` log entry summarizing the action that took place.
-
-- The [`Dml.Request`](./The-Dml.Request-Class) is serialized and shown in the message body
+- The operation and the serialized [`Dml.Request`](./The-Dml.Request-Class) are shown in the message body
 - The records that were operated on are shown in the `Related Records` tab
-- The relevant database result objects (ex., `Database.SaveResult`) are shown in the `Related Records` tab
+- The relevant database result objects (ex., `Database.SaveResult`) are shown in the `Related Records` tab. On Nebula versions without the [upstream change](#upstream-change-to-nebula), they're shown in the message body instead
 
-<img width="1400" alt="image" src="https://github.com/user-attachments/assets/f4f18658-2021-4d14-941d-30394a984ba3" />
-<img width="1402" alt="image" src="https://github.com/user-attachments/assets/975e8713-9300-41f3-be4d-0b8b276f2e89" />
+If an exception is thrown during a DML operation, the logger adds an `ERROR` entry:
 
-If an exception is thrown during a DML operation, an `ERROR` log entry is issued:
-
-- The `Exception` message is shown in the message body
-- The [`Dml.Request`](./The-Dml.Request-Class) is serialized and shown in the message body
+- The operation, the `Exception` message, and the serialized [`Dml.Request`](./The-Dml.Request-Class) are shown in the message body
+- The `Exception` details are shown in the entry's exception fields
 - The records that were operated on are shown in the `Related Records` tab
-
-<img width="1403" alt="image" src="https://github.com/user-attachments/assets/9c3ff70f-e955-4b5c-bd49-b8cabdf3a5dd" />
 
 ### SOQL Logging
 
-Just before a SOQL operation is processed, the plugin issues a `FINEST` log entry summarizing the query about to take place:
+Just before a SOQL operation is processed, the logger adds a `FINEST` entry. The text of the query is shown in the message body.
 
-- The text of the query is available in the message body
+After a SOQL operation is processed, the logger adds another `FINEST` entry:
 
-<img width="1429" alt="image" src="https://github.com/user-attachments/assets/fa66b1a5-3aea-41e3-b27d-abe183694548" />
+- The text of the query is shown in the message body
+- The resulting SObject records are shown in the `Related Records` tab
+    - Note: Other query operations (ex., `getCursor`, `countQuery`) that do _not_ output SObjects show their results in the message body instead
 
-After a SOQL operation is processed, the plugin issues another `FINEST` log entry summarizing the query and its results:
+If an exception is thrown during a SOQL operation, the logger adds an `ERROR` entry:
 
-- The text of the query is available in the message body
-- The resulting SObject records are available in the `Related Records` tab
-    - Note: Other query operations (ex., `getCursor`, `countQuery`) that do _not_ output SObjects will be printed in the message body instead
-
-<img width="1431" alt="image" src="https://github.com/user-attachments/assets/51b574ed-ef2f-42ef-b97d-96f965290982" />
-<img width="1406" alt="image" src="https://github.com/user-attachments/assets/e37a5a19-72b0-4701-aa17-06c16343b034" />
-
-If an exception is thrown during a SOQL operation, an `ERROR` log entry is issued:
-
-- The text of the query is available in the message body
-- The `Exception` message is shown in the message body
-
-<img width="1402" alt="image" src="https://github.com/user-attachments/assets/2e879830-1a85-4e7f-881b-dc8f154aeb0b" />
+- The text of the query and the `Exception` message are shown in the message body
+- The `Exception` details are shown in the entry's exception fields
 
 ### Considerations
+
+#### Upstream change to Nebula
+
+[jongpie/NebulaLogger#1037](https://github.com/jongpie/NebulaLogger/pull/1037) adds two features to `CallableLogger`: an `ignoreOrigin` action, and a `databaseResultList` argument. The logger checks for them at runtime, so it needs no setup either way. Until your Nebula version includes them:
+
+- Database result objects are shown in the message body, instead of the `Related Records` tab
+- Each entry's origin shows one of the framework's classes, instead of the code that called it. On Nebula v4.18.1 or later, set the `Value__c` of Nebula's `LoggerParameter.IgnoredApexOrigins` record to a JSON array of the framework's classes:
+
+```json
+["DatabaseLayer", "DatabaseLayerUtils", "Dml", "MockDml", "MockRecord", "MockSoql", "Soql"]
+```
 
 #### `MockSoql`: Additional query logs for non-standard SOQL operations
 
 Many `MockSoql` query operations use the `query` method as the basis for building mock results. This may result in additional logs being issued.
 
-For example, `MockSoql.getQueryLocator` calls `MockSoql.query` to generate the list of records to be returned, and then wraps the results in a `Soql.QueryLocator`. In this scenario, the plugin issues 4 `FINEST` logs: one before/after `MockSoql.getQueryLocator`, and one before/after `MockSoql.query`.
+For example, `MockSoql.getQueryLocator` calls `MockSoql.query` to generate the list of records to be returned, and then wraps the results in a `Soql.QueryLocator`. In this scenario, the logger adds 4 `FINEST` entries: one before/after `MockSoql.getQueryLocator`, and one before/after `MockSoql.query`.
+
+---
+
+## Migrating From The `plugin-nebula-logger` Package
+
+Earlier versions logged to Nebula through a separate `plugin-nebula-logger` package. That package is deprecated, and won't get new versions. To switch to the built-in logger:
+
+1. Upgrade Apex Database Layer to v4.5.0 or later.
+2. Uninstall the `plugin-nebula-logger` package. This also deletes the two `DatabaseLayerParameter__mdt` records it installed.
+3. Create the two records in [Setup](#setup).
+
+> **Note:** Apex Database Layer v4.0.0 through v4.4.1 don't load plugins outside of Apex tests, so the plugin package logs nothing on those versions. Upgrade to v4.5.0 or later either way.
+
+To keep using the plugin, install its last version, `plugin-nebula-logger@1.1.0-1`:
+
+```sh
+sf package install --package 04tDn0000011P8XIAU --wait 10
+```
+
+Its source code is at the [`plugin-nebula/v1.1.0`](https://github.com/jasonsiders/apex-database-layer/tree/plugin-nebula/v1.1.0/plugins/nebula-logger) tag.

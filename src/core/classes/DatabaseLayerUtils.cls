@@ -110,7 +110,8 @@ public without sharing class DatabaseLayerUtils {
 	 * @return A new CallableLogger, or null when Nebula isn't installed
 	 */
 	private static System.Callable findNebulaLogger() {
-		System.Type callableType = System.Type.forName('Nebula', 'CallableLogger') ?? System.Type.forName('CallableLogger');
+		System.Type callableType = System.Type.forName('Nebula', 'CallableLogger') ??
+			System.Type.forName('CallableLogger');
 		return (System.Callable) callableType?.newInstance();
 	}
 

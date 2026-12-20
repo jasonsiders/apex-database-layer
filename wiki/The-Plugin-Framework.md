@@ -17,3 +17,26 @@ For the full list of supported parameter names and what they configure, see [Dat
 - [Dml.PreAndPostProcessor](./Plugin:-Dml.PreAndPostProcessor): Defines logic to be run immediately before and/or immediately after a DML operation. Use this plugin for specialized logic, like logging, for example.
 
 - [Soql.PreAndPostProcessor](./Plugin:-Soql.PreAndPostProcessor): Defines logic to be run immediately before and/or immediately after a SOQL operation. Use this plugin for specialized logic, like logging, for example.
+
+> _**Note**: Apex Database Layer v4.0.0 through v4.4.1 don't load plugins outside of Apex tests. Use v4.5.0 or later._
+
+## Built-in Loggers
+
+The framework includes two plugins that log each DML and SOQL operation. Both implement `Dml.PreAndPostProcessor` and `Soql.PreAndPostProcessor`. Neither runs by default: to use one, set the `Value__c` of the `DmlPreAndPostProcessor` and/or `SoqlPreAndPostProcessor` parameter to its name.
+
+| Logger        | `Value__c`                        | Logs to                                                                                 |
+| ------------- | --------------------------------- | --------------------------------------------------------------------------------------- |
+| Debug logger  | `DatabaseLayerUtils.DebugLogger`  | `System.debug`                                                                          |
+| Nebula Logger | `DatabaseLayerUtils.NebulaLogger` | [Nebula Logger](./Plugin:-Nebula-Logger), or `System.debug` when Nebula isn't installed |
+
+Each logger writes an entry just before and just after each operation, and another when an operation fails:
+
+- DML entries show the operation, ex: `DML: Processed UPDATE`, and the serialized [`Dml.Request`](./The-Dml.Request-Class)
+- SOQL entries show the operation, ex: `SOQL: Processed QUERY`, and the text of the query
+- Entries for a failed operation also show the `Exception`
+
+The debug logger also writes the records each operation used, and any database result objects (ex., `Database.SaveResult`), into the message.
+
+Before and after entries use the `FINEST` level, and entries for a failed operation use `ERROR`. To change them, see the [`LoggerPreAndPostLevel` and `LoggerErrorLevel`](./DatabaseLayerParameter__mdt) parameters. `System.debug` output at `FINEST` only shows in debug logs whose Apex Code level is `FINEST`.
+
+To log somewhere else, write your own plugin, or extend `DatabaseLayerUtils.DebugLogger` and override its `writeEntry` method.
