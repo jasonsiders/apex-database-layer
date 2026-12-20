@@ -47,6 +47,10 @@ public without sharing class DatabaseLayerUtils {
 	@SuppressWarnings('PMD.PropertyNamingConventions')
 	public DatabaseLayerUtils.SObjects SObjects { get; private set; }
 
+	/** @description Nebula Logger's CallableLogger, or null when Nebula isn't installed **/
+	@TestVisible
+	private static System.Callable nebulaLogger = DatabaseLayerUtils.findNebulaLogger();
+
 	private Map<String, String> parameters {
 		get {
 			this.parameters = this.parameters ?? this.loadParameters();
@@ -99,6 +103,15 @@ public without sharing class DatabaseLayerUtils {
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * @description Finds Nebula's CallableLogger: managed installs use the Nebula namespace, unlocked ones none
+	 * @return A new CallableLogger, or null when Nebula isn't installed
+	 */
+	private static System.Callable findNebulaLogger() {
+		System.Type callableType = System.Type.forName('Nebula', 'CallableLogger') ?? System.Type.forName('CallableLogger');
+		return (System.Callable) callableType?.newInstance();
 	}
 
 	@TestVisible
@@ -196,6 +209,188 @@ public without sharing class DatabaseLayerUtils {
 				: new DatabaseLayerUtils.CachedDescribe(objectType);
 			this.describes?.put(objectType, describe);
 			return describe;
+		}
+	}
+
+	/**
+	 * @description Logs each DML and SOQL operation with System.debug: before and after it runs, and when it fails.
+	 * Register it as the DmlPreAndPostProcessor and/or SoqlPreAndPostProcessor parameter. The LoggerPreAndPostLevel
+	 * and LoggerErrorLevel parameters set its levels. Subclasses override writeEntry to log elsewhere.
+	 */
+	@SuppressWarnings('PMD.AvoidDebugStatements')
+	public virtual class DebugLogger implements Dml.PreAndPostProcessor, Soql.PreAndPostProcessor {
+		/** @description Separates the parts of each entry's message **/
+		private final String delimiter = '\n---\n';
+		/** @description The level of entries logged before and after each operation **/
+		private final System.LoggingLevel preAndPostLevel;
+		/** @description The level of entries logged when an operation fails **/
+		private final System.LoggingLevel errorLevel;
+
+		/**
+		 * @description Reads the log levels from the LoggerPreAndPostLevel and LoggerErrorLevel parameters
+		 */
+		public DebugLogger() {
+			this.preAndPostLevel = this.getLevel('LoggerPreAndPostLevel', System.LoggingLevel.FINEST);
+			this.errorLevel = this.getLevel('LoggerErrorLevel', System.LoggingLevel.ERROR);
+		}
+
+		/**
+		 * @description Logs a DML operation before it runs
+		 * @param request The DML request about to run
+		 */
+		public void processPreDml(Dml.Request request) {
+			List<String> lines = this.describeDml('Processing', request);
+			this.writeEntry(this.preAndPostLevel, lines, request?.records, null, null);
+		}
+
+		/**
+		 * @description Logs a DML operation after it runs
+		 * @param request The DML request that ran
+		 * @param databaseResults The Database.*Results the operation returned
+		 */
+		public void processPostDml(Dml.Request request, List<Object> databaseResults) {
+			List<String> lines = this.describeDml('Processed', request);
+			this.writeEntry(this.preAndPostLevel, lines, request?.records, databaseResults, null);
+		}
+
+		/**
+		 * @description Logs a DML operation that failed
+		 * @param request The DML request that failed
+		 * @param error The exception the operation threw
+		 */
+		public void processDmlError(Dml.Request request, Exception error) {
+			List<String> lines = this.describeDml('Error processing', request);
+			lines.add(String.valueOf(error));
+			this.writeEntry(this.errorLevel, lines, request?.records, null, error);
+		}
+
+		/**
+		 * @description Logs a SOQL operation before it runs
+		 * @param request The SOQL request about to run
+		 */
+		public void processPreSoql(Soql.Request request) {
+			List<String> lines = this.describeSoql('Processing', request);
+			this.writeEntry(this.preAndPostLevel, lines, null, null, null);
+		}
+
+		/**
+		 * @description Logs a SOQL operation after it runs. Results other than records, ex: a count, go in the message.
+		 * @param request The SOQL request that ran
+		 * @param results The operation's results
+		 */
+		public void processPostSoql(Soql.Request request, Object results) {
+			List<String> lines = this.describeSoql('Processed', request);
+			List<SObject> records = (results instanceof List<SObject>) ? (List<SObject>) results : null;
+			if (records == null) {
+				// String.valueOf, since cursors and query locators can't be serialized
+				lines.add('Results:\n' + String.valueOf(results));
+			}
+			this.writeEntry(this.preAndPostLevel, lines, records, null, null);
+		}
+
+		/**
+		 * @description Logs a SOQL operation that failed
+		 * @param request The SOQL request that failed
+		 * @param error The exception the operation threw
+		 */
+		public void processSoqlError(Soql.Request request, Exception error) {
+			List<String> lines = this.describeSoql('Error processing', request);
+			lines.add(String.valueOf(error));
+			this.writeEntry(this.errorLevel, lines, null, null, error);
+		}
+
+		/**
+		 * @description Writes one entry with System.debug, with any records and results in its message
+		 * @param level The entry's level
+		 * @param lines The parts of the entry's message
+		 * @param records The records the operation read or changed, or null
+		 * @param databaseResults The Database.*Results a DML operation returned, or null
+		 * @param error The exception a failed operation threw, or null
+		 */
+		@SuppressWarnings('PMD.ExcessiveParameterList')
+		protected virtual void writeEntry(
+			System.LoggingLevel level,
+			List<String> lines,
+			List<SObject> records,
+			List<Object> databaseResults,
+			Exception error
+		) {
+			String message = this.formatMessage(lines, records, databaseResults);
+			System.debug(level, message);
+		}
+
+		/**
+		 * @description Adds a serialized value to an entry's message, when there is one
+		 * @param lines The parts of the entry's message
+		 * @param label The value's label, ex: Results
+		 * @param value The value to serialize, or null
+		 */
+		protected void addSerialized(List<String> lines, String label, Object value) {
+			if (value != null) {
+				String serialized = JSON.serialize(value);
+				lines.add(label + ':\n' + serialized);
+			}
+		}
+
+		/**
+		 * @description Joins the parts of an entry's message
+		 * @param lines The parts of the entry's message
+		 * @return The message
+		 */
+		protected String joinLines(List<String> lines) {
+			return String.join(lines, this.delimiter);
+		}
+
+		/**
+		 * @description Builds a System.debug message, since System.debug can't attach records or results
+		 * @param lines The parts of the entry's message
+		 * @param records The records the operation read or changed, or null
+		 * @param databaseResults The Database.*Results a DML operation returned, or null
+		 * @return The message
+		 */
+		@TestVisible
+		private String formatMessage(List<String> lines, List<SObject> records, List<Object> databaseResults) {
+			this.addSerialized(lines, 'Records', records);
+			this.addSerialized(lines, 'Results', databaseResults);
+			return this.joinLines(lines);
+		}
+
+		/**
+		 * @description Describes a DML operation, ex: "DML: Processed UPDATE", and its request
+		 * @param action What is happening to the operation, ex: Processed
+		 * @param request The DML request
+		 * @return The parts of the entry's message
+		 */
+		private List<String> describeDml(String action, Dml.Request request) {
+			String operationName = request?.operation?.name()?.removeStart('DO_');
+			String serializedRequest = JSON.serialize(request);
+			return new List<String>{ 'DML: ' + action + ' ' + operationName, 'Request:\n' + serializedRequest };
+		}
+
+		/**
+		 * @description Describes a SOQL operation, ex: "SOQL: Processed QUERY", and its query
+		 * @param action What is happening to the operation, ex: Processed
+		 * @param request The SOQL request
+		 * @return The parts of the entry's message
+		 */
+		private List<String> describeSoql(String action, Soql.Request request) {
+			return new List<String>{ 'SOQL: ' + action + ' ' + request?.operation, request?.queryString };
+		}
+
+		/**
+		 * @description Reads a log level parameter
+		 * @param parameterName The parameter's DeveloperName
+		 * @param defaultLevel The level to use when there's no parameter, or its value isn't a System.LoggingLevel
+		 * @return The level
+		 */
+		private System.LoggingLevel getLevel(String parameterName, System.LoggingLevel defaultLevel) {
+			String levelName = DatabaseLayer.Utils?.getParameter(parameterName);
+			System.LoggingLevel result = defaultLevel;
+			for (System.LoggingLevel level : System.LoggingLevel.values()) {
+				// Apex compares Strings without case, so "debug" matches DEBUG
+				result = (level.name() == levelName) ? level : result;
+			}
+			return result;
 		}
 	}
 
@@ -317,6 +512,117 @@ public without sharing class DatabaseLayerUtils {
 				String message = 'Too many ' + limitName + ': ' + usage;
 				DatabaseLayer.LimitException error = new DatabaseLayer.LimitException(message);
 				throw error;
+			}
+		}
+	}
+
+	/**
+	 * @description Logs each DML and SOQL operation to Nebula Logger through its CallableLogger class, so this
+	 * package doesn't depend on Nebula. Needs Nebula v4.14.10 or later; without Nebula, it logs with System.debug.
+	 * Like the DebugLogger, it never saves the log; the caller's own Logger.saveLog call saves its entries.
+	 */
+	public class NebulaLogger extends DatabaseLayerUtils.DebugLogger {
+		/** @description Framework classes to leave out of each entry's origin, so it shows the caller **/
+		private final List<System.Type> ignoredOrigins = new List<System.Type>{
+			DatabaseLayer.class,
+			DatabaseLayerUtils.class,
+			Dml.class,
+			MockDml.class,
+			MockRecord.class,
+			MockSoql.class,
+			Soql.class
+		};
+		/** @description Whether this Nebula version has the ignoreOrigin action and databaseResultList argument **/
+		private final Boolean isUpstreamReleased;
+
+		/**
+		 * @description Tells Nebula to ignore the framework's classes in each entry's origin
+		 */
+		public NebulaLogger() {
+			this.isUpstreamReleased = DatabaseLayerUtils.nebulaLogger != null && this.ignoreOrigins();
+		}
+
+		/**
+		 * @description Adds one entry to Nebula's log, tagged apex-database-layer, or logs with System.debug without Nebula
+		 * @param level The entry's level
+		 * @param lines The parts of the entry's message
+		 * @param records The records the operation read or changed, or null
+		 * @param databaseResults The Database.*Results a DML operation returned, or null
+		 * @param error The exception a failed operation threw, or null
+		 */
+		@SuppressWarnings('PMD.ExcessiveParameterList')
+		protected override void writeEntry(
+			System.LoggingLevel level,
+			List<String> lines,
+			List<SObject> records,
+			List<Object> databaseResults,
+			Exception error
+		) {
+			if (DatabaseLayerUtils.nebulaLogger == null) {
+				super.writeEntry(level, lines, records, databaseResults, error);
+			} else {
+				Map<String, Object> entry = this.buildEntry(level, lines, records, databaseResults, error);
+				DatabaseLayerUtils.nebulaLogger.call('newEntry', entry);
+			}
+		}
+
+		/**
+		 * @description Builds the arguments of CallableLogger's newEntry action
+		 * @param level The entry's level
+		 * @param lines The parts of the entry's message
+		 * @param records The records the operation read or changed, or null
+		 * @param databaseResults The Database.*Results a DML operation returned, or null
+		 * @param error The exception a failed operation threw, or null
+		 * @return The arguments
+		 */
+		@SuppressWarnings('PMD.ExcessiveParameterList')
+		private Map<String, Object> buildEntry(
+			System.LoggingLevel level,
+			List<String> lines,
+			List<SObject> records,
+			List<Object> databaseResults,
+			Exception error
+		) {
+			List<Object> attachedResults = this.isUpstreamReleased ? databaseResults : null;
+			List<Object> writtenResults = this.isUpstreamReleased ? null : databaseResults;
+			this.addSerialized(lines, 'Results', writtenResults);
+			// Nebula v4.14.10 through v4.15.x read tags as a List<String>
+			Map<String, Object> entry = new Map<String, Object>{
+				'loggingLevel' => level?.name(),
+				'message' => this.joinLines(lines),
+				'tags' => new List<String>{ 'apex-database-layer' }
+			};
+			// Nebula throws on a null value for these arguments, so leave each out instead
+			this.putIfPresent(entry, 'recordList', records);
+			this.putIfPresent(entry, 'exception', error);
+			this.putIfPresent(entry, 'databaseResultList', attachedResults);
+			return entry;
+		}
+
+		/**
+		 * @description Tells Nebula to ignore each framework class in entry origins
+		 * @return Whether Nebula has the ignoreOrigin action. Older versions return isSuccess false for it, and also
+		 * lack the databaseResultList argument
+		 */
+		private Boolean ignoreOrigins() {
+			Boolean isSupported = false;
+			for (System.Type origin : this.ignoredOrigins) {
+				Map<String, Object> arguments = new Map<String, Object>{ 'apexType' => origin };
+				Object output = DatabaseLayerUtils.nebulaLogger.call('ignoreOrigin', arguments);
+				isSupported = ((Map<String, Object>) output)?.get('isSuccess') == true;
+			}
+			return isSupported;
+		}
+
+		/**
+		 * @description Adds an argument when it has a value
+		 * @param entry The newEntry arguments
+		 * @param key The argument's name
+		 * @param value The argument's value, or null
+		 */
+		private void putIfPresent(Map<String, Object> entry, String key, Object value) {
+			if (value != null) {
+				entry.put(key, value);
 			}
 		}
 	}

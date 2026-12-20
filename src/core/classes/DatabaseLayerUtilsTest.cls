@@ -457,4 +457,274 @@ private class DatabaseLayerUtilsTest {
 
 		Assert.areEqual(Contact.SObjectType, describe?.getSObjectType(), 'Wrong object');
 	}
+
+	@IsTest
+	private static void shouldLogDmlOperationsToNebula() {
+		FakeCallableLogger nebula = DatabaseLayerUtilsTest.useFakeNebula(true);
+		Lead record = DatabaseLayerUtilsTest.mockLead();
+
+		Test.startTest();
+		DatabaseLayer.Dml.doUpdate(record);
+		Test.stopTest();
+
+		Assert.areEqual(2, nebula.entries?.size(), 'Wrong # of entries');
+		Map<String, Object> entry = nebula.entries[1];
+		String message = (String) entry?.get('message');
+		Assert.areEqual('FINEST', entry?.get('loggingLevel'), 'Wrong level');
+		Assert.isTrue(message?.startsWith('DML: Processed UPDATE'), 'Wrong message: ' + message);
+		Assert.isFalse(message?.contains('Results:'), 'Wrote attached results into the message');
+		Assert.areEqual(new List<SObject>{ record }, entry?.get('recordList'), 'Wrong records');
+		Assert.isInstanceOfType(entry?.get('databaseResultList'), List<Database.SaveResult>.class, 'Wrong results');
+		Assert.isInstanceOfType(entry?.get('tags'), List<String>.class, 'Older Nebula versions need a List<String>');
+		Assert.areEqual(new List<String>{ 'apex-database-layer' }, entry?.get('tags'), 'Wrong tags');
+	}
+
+	@IsTest
+	private static void shouldWriteResultsIntoTheMessageForOlderNebulaVersions() {
+		FakeCallableLogger nebula = DatabaseLayerUtilsTest.useFakeNebula(false);
+		Lead record = DatabaseLayerUtilsTest.mockLead();
+
+		Test.startTest();
+		DatabaseLayer.Dml.doUpdate(record);
+		Test.stopTest();
+
+		Map<String, Object> entry = nebula.entries[1];
+		String message = (String) entry?.get('message');
+		Assert.isFalse(entry?.containsKey('databaseResultList'), 'Attached results Nebula cannot read');
+		Assert.isTrue(message?.contains('Results:'), 'Did not write results into the message: ' + message);
+	}
+
+	@IsTest
+	private static void shouldIgnoreFrameworkOriginsInNebula() {
+		Test.startTest();
+		FakeCallableLogger nebula = DatabaseLayerUtilsTest.useFakeNebula(true);
+		Test.stopTest();
+
+		for (System.Type origin : new List<System.Type>{ Dml.class, Soql.class, DatabaseLayerUtils.class }) {
+			Assert.isTrue(nebula.ignoredOrigins?.contains(origin), 'Did not ignore ' + origin);
+		}
+	}
+
+	@IsTest
+	private static void shouldLogFailedDmlToNebula() {
+		FakeCallableLogger nebula = DatabaseLayerUtilsTest.useFakeNebula(true);
+		MockDml.shouldFail();
+
+		Lead record = DatabaseLayerUtilsTest.mockLead();
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Dml.doUpdate(record);
+			Assert.fail('A System.DmlException was not thrown');
+		} catch (System.DmlException error) {
+			// Expected
+		}
+		Test.stopTest();
+
+		Map<String, Object> entry = nebula.entries[1];
+		String message = (String) entry?.get('message');
+		Assert.areEqual('ERROR', entry?.get('loggingLevel'), 'Wrong level');
+		Assert.isTrue(message?.startsWith('DML: Error processing UPDATE'), 'Wrong message: ' + message);
+		Assert.isInstanceOfType(entry?.get('exception'), System.DmlException.class, 'Did not attach the error');
+	}
+
+	@IsTest
+	private static void shouldLogSoqlRecordsToNebula() {
+		FakeCallableLogger nebula = DatabaseLayerUtilsTest.useFakeNebula(true);
+		Lead record = DatabaseLayerUtilsTest.mockLead();
+		MockSoql.setGlobalMock()?.withResults(new List<Lead>{ record });
+
+		Test.startTest();
+		DatabaseLayer.Soql.newQuery(Lead.SObjectType)?.query();
+		Test.stopTest();
+
+		Assert.areEqual(2, nebula.entries?.size(), 'Wrong # of entries');
+		Map<String, Object> entry = nebula.entries[1];
+		String message = (String) entry?.get('message');
+		Assert.areEqual('FINEST', entry?.get('loggingLevel'), 'Wrong level');
+		Assert.isTrue(message?.startsWith('SOQL: Processed QUERY'), 'Wrong message: ' + message);
+		Assert.areEqual(new List<SObject>{ record }, entry?.get('recordList'), 'Wrong records');
+	}
+
+	@IsTest
+	private static void shouldWriteOtherSoqlResultsIntoTheNebulaMessage() {
+		FakeCallableLogger nebula = DatabaseLayerUtilsTest.useFakeNebula(true);
+
+		Test.startTest();
+		DatabaseLayer.Soql.newQuery(Lead.SObjectType)?.countQuery();
+		Test.stopTest();
+
+		Map<String, Object> entry = nebula.entries[nebula.entries.size() - 1];
+		String message = (String) entry?.get('message');
+		Assert.isTrue(message?.contains('Results:'), 'Did not write results into the message: ' + message);
+		Assert.isFalse(entry?.containsKey('recordList'), 'Attached a count as records');
+	}
+
+	@IsTest
+	private static void shouldLogFailedSoqlToNebula() {
+		FakeCallableLogger nebula = DatabaseLayerUtilsTest.useFakeNebula(true);
+		MockSoql.setGlobalMock()?.withError();
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Soql.newQuery(Lead.SObjectType)?.query();
+			Assert.fail('A System.QueryException was not thrown');
+		} catch (System.QueryException error) {
+			// Expected
+		}
+		Test.stopTest();
+
+		Map<String, Object> entry = nebula.entries[1];
+		String message = (String) entry?.get('message');
+		Assert.areEqual('ERROR', entry?.get('loggingLevel'), 'Wrong level');
+		Assert.isTrue(message?.startsWith('SOQL: Error processing QUERY'), 'Wrong message: ' + message);
+		Assert.isInstanceOfType(entry?.get('exception'), System.QueryException.class, 'Did not attach the error');
+	}
+
+	@IsTest
+	private static void shouldLogAtConfiguredLevels() {
+		DatabaseLayerUtilsTest.mockLogLevels('debug', 'WARN');
+		FakeCallableLogger nebula = DatabaseLayerUtilsTest.useFakeNebula(true);
+		MockDml.shouldFail();
+
+		Lead record = DatabaseLayerUtilsTest.mockLead();
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Dml.doUpdate(record);
+			Assert.fail('A System.DmlException was not thrown');
+		} catch (System.DmlException error) {
+			// Expected
+		}
+		Test.stopTest();
+
+		Assert.areEqual('DEBUG', nebula.entries[0]?.get('loggingLevel'), 'Wrong pre and post level');
+		Assert.areEqual('WARN', nebula.entries[1]?.get('loggingLevel'), 'Wrong error level');
+	}
+
+	@IsTest
+	private static void shouldLogAtDefaultLevelsWhenConfiguredLevelsAreInvalid() {
+		DatabaseLayerUtilsTest.mockLogLevels('bogus', 'bogus');
+		FakeCallableLogger nebula = DatabaseLayerUtilsTest.useFakeNebula(true);
+		MockDml.shouldFail();
+
+		Lead record = DatabaseLayerUtilsTest.mockLead();
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Dml.doUpdate(record);
+			Assert.fail('A System.DmlException was not thrown');
+		} catch (System.DmlException error) {
+			// Expected
+		}
+		Test.stopTest();
+
+		Assert.areEqual('FINEST', nebula.entries[0]?.get('loggingLevel'), 'Wrong pre and post level');
+		Assert.areEqual('ERROR', nebula.entries[1]?.get('loggingLevel'), 'Wrong error level');
+	}
+
+	@IsTest
+	private static void shouldFallBackToSystemDebugWithoutNebula() {
+		DatabaseLayerUtils.nebulaLogger = null;
+		DatabaseLayer.useMocks();
+		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerUtils.NebulaLogger.class.getName());
+		Lead record = DatabaseLayerUtilsTest.mockLead();
+		MockSoql.setGlobalMock()?.withResults(new List<Lead>{ record });
+
+		Test.startTest();
+		DatabaseLayer.Dml.doUpdate(record);
+		List<Lead> leads = DatabaseLayer.Soql.newQuery(Lead.SObjectType)?.query();
+		Test.stopTest();
+
+		Assert.isInstanceOfType(DatabaseLayer.Utils.Plugins.Dml, DatabaseLayerUtils.NebulaLogger.class, 'Wrong plugin');
+		Assert.areEqual(1, leads?.size(), 'Logging interfered with the query');
+	}
+
+	@IsTest
+	private static void shouldLogOperationsWithSystemDebug() {
+		DatabaseLayer.useMocks();
+		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerUtils.DebugLogger.class.getName());
+		Lead record = DatabaseLayerUtilsTest.mockLead();
+		MockSoql.setGlobalMock()?.withResults(new List<Lead>{ record });
+
+		Test.startTest();
+		DatabaseLayer.Dml.doUpdate(record);
+		List<Lead> leads = DatabaseLayer.Soql.newQuery(Lead.SObjectType)?.query();
+		Test.stopTest();
+
+		Assert.isInstanceOfType(DatabaseLayer.Utils.Plugins.Soql, DatabaseLayerUtils.DebugLogger.class, 'Wrong plugin');
+		Assert.areEqual(1, leads?.size(), 'Logging interfered with the query');
+	}
+
+	@IsTest
+	private static void shouldWriteRecordsAndResultsIntoTheDebugMessage() {
+		List<String> lines = new List<String>{ 'DML: Processed UPDATE' };
+		List<SObject> records = new List<SObject>{ DatabaseLayerUtilsTest.mockLead() };
+		List<Object> results = new List<Object>{ 'result' };
+
+		Test.startTest();
+		String message = new DatabaseLayerUtils.DebugLogger().formatMessage(lines, records, results);
+		Test.stopTest();
+
+		Assert.isTrue(message?.contains('Records:'), 'Did not write records: ' + message);
+		Assert.isTrue(message?.contains('Results:'), 'Did not write results: ' + message);
+	}
+
+	// **** HELPERS **** //
+	private static Lead mockLead() {
+		return (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
+	}
+
+	private static void mockLogLevels(String preAndPostLevel, String errorLevel) {
+		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)
+			?.add(new DatabaseLayerParameter__mdt(DeveloperName = 'LoggerPreAndPostLevel', Value__c = preAndPostLevel))
+			?.add(new DatabaseLayerParameter__mdt(DeveloperName = 'LoggerErrorLevel', Value__c = errorLevel));
+	}
+
+	private static FakeCallableLogger useFakeNebula(Boolean isUpstreamReleased) {
+		FakeCallableLogger nebula = new FakeCallableLogger(isUpstreamReleased);
+		DatabaseLayerUtils.nebulaLogger = nebula;
+		DatabaseLayer.useMocks();
+		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerUtils.NebulaLogger.class.getName());
+		return nebula;
+	}
+
+	// **** INNER **** //
+	/**
+	 * @description Stands in for Nebula Logger's CallableLogger, which CI orgs don't have installed
+	 */
+	private class FakeCallableLogger implements System.Callable {
+		/** @description Arguments of each newEntry call **/
+		public final List<Map<String, Object>> entries = new List<Map<String, Object>>();
+		/** @description Types passed to each ignoreOrigin call **/
+		public final List<System.Type> ignoredOrigins = new List<System.Type>();
+		/** @description Whether this Nebula version has the ignoreOrigin action and databaseResultList argument **/
+		private final Boolean isUpstreamReleased;
+
+		/**
+		 * @description Creates a fake for a Nebula version with or without the upstream CallableLogger change
+		 * @param isUpstreamReleased Whether this Nebula version has the ignoreOrigin action
+		 */
+		private FakeCallableLogger(Boolean isUpstreamReleased) {
+			this.isUpstreamReleased = isUpstreamReleased;
+		}
+
+		/**
+		 * @description Records each call. Like CallableLogger, reports an unknown action as a failure instead of throwing
+		 * @param action The CallableLogger action, ex: newEntry
+		 * @param arguments The action's named arguments
+		 * @return The output map, with isSuccess
+		 */
+		public Object call(String action, Map<String, Object> arguments) {
+			Boolean isNewEntry = action == 'newEntry';
+			Boolean isSuccess = isNewEntry || this.isUpstreamReleased;
+			if (isNewEntry) {
+				this.entries.add(arguments);
+			} else if (isSuccess) {
+				System.Type origin = (System.Type) arguments?.get('apexType');
+				this.ignoredOrigins.add(origin);
+			}
+			return new Map<String, Object>{ 'isSuccess' => isSuccess };
+		}
+	}
 }
