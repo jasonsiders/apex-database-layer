@@ -24,8 +24,10 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	// A bare bind name, ex: `:name`, which SoqlQuoteAllStrings leaves unquoted; an Apex name starts with a letter
 	private static final Pattern BIND_NAME = Pattern.compile(':[A-Za-z]\\w*');
 	private static final String ID_REFERENCE = 'Id';
-	// The only object that rejects Id in SELECT, so its queries skip the default Id
-	private static final String USER_RECORD_ACCESS = UserRecordAccess.SObjectType.toString();
+	// Objects that reject Id in SELECT, so their queries skip the default Id; lowercase, since SOQL ignores case
+	private static final Set<String> ID_REJECTING_OBJECTS = new Set<String>{
+		UserRecordAccess.SObjectType.toString().toLowerCase()
+	};
 	// The DatabaseLayerParameter__mdt record that opts in to quoting every String but a bind
 	private static final String QUOTE_ALL_STRINGS_PARAMETER = 'SoqlQuoteAllStrings';
 	// A subquery anywhere in a SELECT clause written as text, ex: `Name, (SELECT Id FROM Contacts)`
@@ -1552,7 +1554,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @description Removes Id from SELECT when the queried object rejects it, ignoring case, as SOQL does
 		 */
 		private void deselectRejectedId() {
-			Boolean isRejected = USER_RECORD_ACCESS.equalsIgnoreCase(this.entity);
+			String objectName = this.entity?.toLowerCase();
+			Boolean isRejected = ID_REJECTING_OBJECTS.contains(objectName);
 			if (isRejected) {
 				this.deselect(ID_REFERENCE);
 			}
