@@ -218,6 +218,7 @@ public without sharing class DatabaseLayerUtils {
 	 * Register it as the DmlPreAndPostProcessor and/or SoqlPreAndPostProcessor parameter. The LoggerPreAndPostLevel
 	 * and LoggerErrorLevel parameters set its levels. Subclasses override writeEntry to log elsewhere.
 	 */
+	// Writing to System.debug is this class's job
 	@SuppressWarnings('PMD.AvoidDebugStatements')
 	public virtual class DebugLogger implements Dml.PreAndPostProcessor, Soql.PreAndPostProcessor {
 		/** @description The level of entries logged before and after each operation **/
@@ -229,8 +230,8 @@ public without sharing class DatabaseLayerUtils {
 		 * @description Reads the log levels from the LoggerPreAndPostLevel and LoggerErrorLevel parameters
 		 */
 		public DebugLogger() {
-			this.preAndPostLevel = this.getLevel('LoggerPreAndPostLevel', System.LoggingLevel.FINEST);
-			this.errorLevel = this.getLevel('LoggerErrorLevel', System.LoggingLevel.ERROR);
+			this.preAndPostLevel = this.readLevel('LoggerPreAndPostLevel', System.LoggingLevel.FINEST);
+			this.errorLevel = this.readLevel('LoggerErrorLevel', System.LoggingLevel.ERROR);
 		}
 
 		/**
@@ -239,7 +240,8 @@ public without sharing class DatabaseLayerUtils {
 		 */
 		public void processPreDml(Dml.Request request) {
 			List<String> lines = this.describeDml('Processing', request);
-			this.writeEntry(this.preAndPostLevel, lines, request?.records, null, null);
+			DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)?.setRecords(request?.records);
+			this.writeEntry(entry);
 		}
 
 		/**
@@ -249,7 +251,10 @@ public without sharing class DatabaseLayerUtils {
 		 */
 		public void processPostDml(Dml.Request request, List<Object> databaseResults) {
 			List<String> lines = this.describeDml('Processed', request);
-			this.writeEntry(this.preAndPostLevel, lines, request?.records, databaseResults, null);
+			DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)
+				?.setRecords(request?.records)
+				?.setDatabaseResults(databaseResults);
+			this.writeEntry(entry);
 		}
 
 		/**
@@ -259,8 +264,11 @@ public without sharing class DatabaseLayerUtils {
 		 */
 		public void processDmlError(Dml.Request request, Exception error) {
 			List<String> lines = this.describeDml('Error processing', request);
-			lines.add(String.valueOf(error));
-			this.writeEntry(this.errorLevel, lines, request?.records, null, error);
+			lines?.add(error?.toString());
+			DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)
+				?.setRecords(request?.records)
+				?.setError(error);
+			this.writeEntry(entry);
 		}
 
 		/**
@@ -269,7 +277,8 @@ public without sharing class DatabaseLayerUtils {
 		 */
 		public void processPreSoql(Soql.Request request) {
 			List<String> lines = this.describeSoql('Processing', request);
-			this.writeEntry(this.preAndPostLevel, lines, null, null, null);
+			DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines);
+			this.writeEntry(entry);
 		}
 
 		/**
@@ -282,9 +291,11 @@ public without sharing class DatabaseLayerUtils {
 			List<SObject> records = (results instanceof List<SObject>) ? (List<SObject>) results : null;
 			if (records == null) {
 				// String.valueOf, since cursors and query locators can't be serialized
-				lines.add('Results:\n' + String.valueOf(results));
+				String serializedResults = String.valueOf(results);
+				lines?.add('Results:\n' + serializedResults);
 			}
-			this.writeEntry(this.preAndPostLevel, lines, records, null, null);
+			DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)?.setRecords(records);
+			this.writeEntry(entry);
 		}
 
 		/**
@@ -294,29 +305,20 @@ public without sharing class DatabaseLayerUtils {
 		 */
 		public void processSoqlError(Soql.Request request, Exception error) {
 			List<String> lines = this.describeSoql('Error processing', request);
-			lines.add(String.valueOf(error));
-			this.writeEntry(this.errorLevel, lines, null, null, error);
+			lines?.add(error?.toString());
+			DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)?.setError(error);
+			this.writeEntry(entry);
 		}
 
 		/**
 		 * @description Writes one entry with System.debug, with any records and results in its message
-		 * @param level The entry's level
-		 * @param lines The parts of the entry's message
-		 * @param records The records the operation read or changed, or null
-		 * @param databaseResults The Database.*Results a DML operation returned, or null
-		 * @param error The exception a failed operation threw, or null
+		 * @param entry The entry to write
 		 */
-		@SuppressWarnings('PMD.ExcessiveParameterList')
-		protected virtual void writeEntry(
-			System.LoggingLevel level,
-			List<String> lines,
-			List<SObject> records,
-			List<Object> databaseResults,
-			Exception error
-		) {
+		protected virtual void writeEntry(DatabaseLayerUtils.LogEntry entry) {
+			System.LoggingLevel level = this.getLevel(entry?.error);
 			// Skip serializing records that no debug log would show
 			if (level != System.LoggingLevel.NONE) {
-				String message = this.formatMessage(lines, records, databaseResults);
+				String message = this.formatMessage(entry?.lines, entry?.records, entry?.databaseResults);
 				System.debug(level, message);
 			}
 		}
@@ -336,6 +338,15 @@ public without sharing class DatabaseLayerUtils {
 		}
 
 		/**
+		 * @description Gets an entry's level: the LoggerErrorLevel for a failed operation, else the LoggerPreAndPostLevel
+		 * @param error The exception a failed operation threw, or null
+		 * @return The level
+		 */
+		protected System.LoggingLevel getLevel(Exception error) {
+			return (error == null) ? this.preAndPostLevel : this.errorLevel;
+		}
+
+		/**
 		 * @description Adds a serialized value to an entry's message, when there is one
 		 * @param lines The parts of the entry's message
 		 * @param label The value's label, ex: Results
@@ -344,7 +355,7 @@ public without sharing class DatabaseLayerUtils {
 		private void addSerialized(List<String> lines, String label, Object value) {
 			if (value != null) {
 				String serialized = JSON.serialize(value);
-				lines.add(label + ':\n' + serialized);
+				lines?.add(label + ':\n' + serialized);
 			}
 		}
 
@@ -376,7 +387,7 @@ public without sharing class DatabaseLayerUtils {
 		 * @param defaultLevel The level to use when there's no parameter, or its value isn't a System.LoggingLevel
 		 * @return The level
 		 */
-		private System.LoggingLevel getLevel(String parameterName, System.LoggingLevel defaultLevel) {
+		private System.LoggingLevel readLevel(String parameterName, System.LoggingLevel defaultLevel) {
 			String levelName = DatabaseLayer.Utils?.getParameter(parameterName);
 			System.LoggingLevel result = defaultLevel;
 			for (System.LoggingLevel level : System.LoggingLevel.values()) {
@@ -510,6 +521,58 @@ public without sharing class DatabaseLayerUtils {
 	}
 
 	/**
+	 * @description One entry from a built-in logger: the parts of its message, and what a logger may attach to it
+	 */
+	public class LogEntry {
+		/** @description The parts of the entry's message **/
+		public List<String> lines { get; private set; }
+		/** @description The records the operation read or changed, or null **/
+		public List<SObject> records { get; private set; }
+		/** @description The Database.*Results a DML operation returned, or null **/
+		public List<Object> databaseResults { get; private set; }
+		/** @description The exception a failed operation threw, or null **/
+		public Exception error { get; private set; }
+
+		/**
+		 * @description Starts an entry
+		 * @param lines The parts of the entry's message
+		 */
+		public LogEntry(List<String> lines) {
+			this.lines = lines;
+		}
+
+		/**
+		 * @description Sets the records the operation read or changed
+		 * @param records The records, or null
+		 * @return This entry
+		 */
+		public DatabaseLayerUtils.LogEntry setRecords(List<SObject> records) {
+			this.records = records;
+			return this;
+		}
+
+		/**
+		 * @description Sets the Database.*Results a DML operation returned
+		 * @param databaseResults The results, or null
+		 * @return This entry
+		 */
+		public DatabaseLayerUtils.LogEntry setDatabaseResults(List<Object> databaseResults) {
+			this.databaseResults = databaseResults;
+			return this;
+		}
+
+		/**
+		 * @description Sets the exception a failed operation threw
+		 * @param error The exception, or null
+		 * @return This entry
+		 */
+		public DatabaseLayerUtils.LogEntry setError(Exception error) {
+			this.error = error;
+			return this;
+		}
+	}
+
+	/**
 	 * @description Logs each DML and SOQL operation to Nebula Logger through its CallableLogger class, so this
 	 * package doesn't depend on Nebula. Needs Nebula v4.14.10 or later; without Nebula, it logs with System.debug.
 	 * Like the DebugLogger, it never saves the log; the caller's own Logger.saveLog call saves its entries.
@@ -530,59 +593,38 @@ public without sharing class DatabaseLayerUtils {
 
 		/**
 		 * @description Adds one entry to Nebula's log, tagged apex-database-layer, or logs with System.debug without Nebula
-		 * @param level The entry's level
-		 * @param lines The parts of the entry's message
-		 * @param records The records the operation read or changed, or null
-		 * @param databaseResults The Database.*Results a DML operation returned, or null
-		 * @param error The exception a failed operation threw, or null
+		 * @param entry The entry to write
 		 */
-		@SuppressWarnings('PMD.ExcessiveParameterList')
-		protected override void writeEntry(
-			System.LoggingLevel level,
-			List<String> lines,
-			List<SObject> records,
-			List<Object> databaseResults,
-			Exception error
-		) {
+		protected override void writeEntry(DatabaseLayerUtils.LogEntry entry) {
 			if (this.nebula == null) {
-				super.writeEntry(level, lines, records, databaseResults, error);
-			} else if (level != System.LoggingLevel.NONE) {
-				Map<String, Object> entry = this.buildEntry(level, lines, records, databaseResults, error);
-				this.nebula.call('newEntry', entry);
+				super.writeEntry(entry);
+			} else if (this.getLevel(entry?.error) != System.LoggingLevel.NONE) {
+				Map<String, Object> arguments = this.buildArguments(entry);
+				this.nebula?.call('newEntry', arguments);
 			}
 		}
 
 		/**
 		 * @description Builds the arguments of CallableLogger's newEntry action
-		 * @param level The entry's level
-		 * @param lines The parts of the entry's message
-		 * @param records The records the operation read or changed, or null
-		 * @param databaseResults The Database.*Results a DML operation returned, or null
-		 * @param error The exception a failed operation threw, or null
+		 * @param entry The entry to write
 		 * @return The arguments
 		 */
-		@SuppressWarnings('PMD.ExcessiveParameterList')
-		private Map<String, Object> buildEntry(
-			System.LoggingLevel level,
-			List<String> lines,
-			List<SObject> records,
-			List<Object> databaseResults,
-			Exception error
-		) {
-			List<Object> attachedResults = this.isUpstreamReleased ? databaseResults : null;
-			List<Object> writtenResults = this.isUpstreamReleased ? null : databaseResults;
-			String message = this.formatMessage(lines, null, writtenResults);
+		private Map<String, Object> buildArguments(DatabaseLayerUtils.LogEntry entry) {
+			System.LoggingLevel level = this.getLevel(entry?.error);
+			List<Object> attachedResults = this.isUpstreamReleased ? entry?.databaseResults : null;
+			List<Object> writtenResults = this.isUpstreamReleased ? null : entry?.databaseResults;
+			String message = this.formatMessage(entry?.lines, null, writtenResults);
 			// Nebula v4.14.10 through v4.15.x read tags as a List<String>
-			Map<String, Object> entry = new Map<String, Object>{
+			Map<String, Object> arguments = new Map<String, Object>{
 				'loggingLevel' => level?.name(),
 				'message' => message,
 				'tags' => new List<String>{ 'apex-database-layer' }
 			};
 			// Nebula throws on a null value for these arguments, so leave each out instead
-			this.putIfPresent(entry, 'recordList', records);
-			this.putIfPresent(entry, 'exception', error);
-			this.putIfPresent(entry, 'databaseResultList', attachedResults);
-			return entry;
+			this.putIfPresent(arguments, 'recordList', entry?.records);
+			this.putIfPresent(arguments, 'exception', entry?.error);
+			this.putIfPresent(arguments, 'databaseResultList', attachedResults);
+			return arguments;
 		}
 
 		/**
@@ -603,7 +645,7 @@ public without sharing class DatabaseLayerUtils {
 			Boolean isSupported = false;
 			for (System.Type origin : origins) {
 				Map<String, Object> arguments = new Map<String, Object>{ 'apexType' => origin };
-				Object output = this.nebula.call('ignoreOrigin', arguments);
+				Object output = this.nebula?.call('ignoreOrigin', arguments);
 				isSupported = ((Map<String, Object>) output)?.get('isSuccess') == true;
 			}
 			return isSupported;
@@ -611,13 +653,13 @@ public without sharing class DatabaseLayerUtils {
 
 		/**
 		 * @description Adds an argument when it has a value
-		 * @param entry The newEntry arguments
+		 * @param arguments The newEntry arguments
 		 * @param key The argument's name
 		 * @param value The argument's value, or null
 		 */
-		private void putIfPresent(Map<String, Object> entry, String key, Object value) {
+		private void putIfPresent(Map<String, Object> arguments, String key, Object value) {
 			if (value != null) {
-				entry.put(key, value);
+				arguments?.put(key, value);
 			}
 		}
 	}

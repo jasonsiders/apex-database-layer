@@ -1,6 +1,7 @@
 @SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs,PMD.CyclomaticComplexity')
 @IsTest
 private class DatabaseLayerUtilsTest {
+	// **** TESTS **** //
 	@IsTest
 	private static void shouldGetChildRelationshipFromLookupField() {
 		SObjectField field = Contact.AccountId;
@@ -468,11 +469,13 @@ private class DatabaseLayerUtilsTest {
 		Test.stopTest();
 
 		Assert.areEqual(2, nebula.entries?.size(), 'Wrong # of entries');
-		Map<String, Object> entry = nebula.entries[1];
+		Map<String, Object> entry = nebula.entries?.get(1);
 		String message = (String) entry?.get('message');
 		Assert.areEqual('FINEST', entry?.get('loggingLevel'), 'Wrong level');
-		Assert.isTrue(message?.startsWith('DML: Processed UPDATE'), 'Wrong message: ' + message);
-		Assert.isFalse(message?.contains('Results:'), 'Wrote attached results into the message');
+		Boolean isExpectedEntry = message?.startsWith('DML: Processed UPDATE');
+		Assert.isTrue(isExpectedEntry, 'Wrong message: ' + message);
+		Boolean hasResults = message?.contains('Results:');
+		Assert.isFalse(hasResults, 'Wrote attached results into the message');
 		Assert.areEqual(new List<SObject>{ record }, entry?.get('recordList'), 'Wrong records');
 		Assert.isInstanceOfType(entry?.get('databaseResultList'), List<Database.SaveResult>.class, 'Wrong results');
 		Assert.isInstanceOfType(entry?.get('tags'), List<String>.class, 'Older Nebula versions need a List<String>');
@@ -488,10 +491,11 @@ private class DatabaseLayerUtilsTest {
 		DatabaseLayer.Dml.doUpdate(record);
 		Test.stopTest();
 
-		Map<String, Object> entry = nebula.entries[1];
+		Map<String, Object> entry = nebula.entries?.get(1);
 		String message = (String) entry?.get('message');
 		Assert.isFalse(entry?.containsKey('databaseResultList'), 'Attached results Nebula cannot read');
-		Assert.isTrue(message?.contains('Results:'), 'Did not write results into the message: ' + message);
+		Boolean hasResults = message?.contains('Results:');
+		Assert.isTrue(hasResults, 'Did not write results into the message: ' + message);
 	}
 
 	@IsTest
@@ -501,7 +505,8 @@ private class DatabaseLayerUtilsTest {
 		Test.stopTest();
 
 		for (System.Type origin : new List<System.Type>{ Dml.class, Soql.class, DatabaseLayerUtils.class }) {
-			Assert.isTrue(nebula.ignoredOrigins?.contains(origin), 'Did not ignore ' + origin);
+			Boolean isIgnored = nebula.ignoredOrigins?.contains(origin);
+			Assert.isTrue(isIgnored, 'Did not ignore ' + origin);
 		}
 	}
 
@@ -513,10 +518,11 @@ private class DatabaseLayerUtilsTest {
 		DatabaseLayerUtilsTest.failUpdate();
 		Test.stopTest();
 
-		Map<String, Object> entry = nebula.entries[1];
+		Map<String, Object> entry = nebula.entries?.get(1);
 		String message = (String) entry?.get('message');
 		Assert.areEqual('ERROR', entry?.get('loggingLevel'), 'Wrong level');
-		Assert.isTrue(message?.startsWith('DML: Error processing UPDATE'), 'Wrong message: ' + message);
+		Boolean isExpectedEntry = message?.startsWith('DML: Error processing UPDATE');
+		Assert.isTrue(isExpectedEntry, 'Wrong message: ' + message);
 		Assert.isInstanceOfType(entry?.get('exception'), System.DmlException.class, 'Did not attach the error');
 	}
 
@@ -531,10 +537,11 @@ private class DatabaseLayerUtilsTest {
 		Test.stopTest();
 
 		Assert.areEqual(2, nebula.entries?.size(), 'Wrong # of entries');
-		Map<String, Object> entry = nebula.entries[1];
+		Map<String, Object> entry = nebula.entries?.get(1);
 		String message = (String) entry?.get('message');
 		Assert.areEqual('FINEST', entry?.get('loggingLevel'), 'Wrong level');
-		Assert.isTrue(message?.startsWith('SOQL: Processed QUERY'), 'Wrong message: ' + message);
+		Boolean isExpectedEntry = message?.startsWith('SOQL: Processed QUERY');
+		Assert.isTrue(isExpectedEntry, 'Wrong message: ' + message);
 		Assert.areEqual(new List<SObject>{ record }, entry?.get('recordList'), 'Wrong records');
 	}
 
@@ -546,9 +553,11 @@ private class DatabaseLayerUtilsTest {
 		DatabaseLayer.Soql.newQuery(Lead.SObjectType)?.countQuery();
 		Test.stopTest();
 
-		Map<String, Object> entry = nebula.entries[nebula.entries.size() - 1];
+		Integer lastIndex = nebula.entries?.size() - 1;
+		Map<String, Object> entry = nebula.entries?.get(lastIndex);
 		String message = (String) entry?.get('message');
-		Assert.isTrue(message?.contains('Results:'), 'Did not write results into the message: ' + message);
+		Boolean hasResults = message?.contains('Results:');
+		Assert.isTrue(hasResults, 'Did not write results into the message: ' + message);
 		Assert.isFalse(entry?.containsKey('recordList'), 'Attached a count as records');
 	}
 
@@ -561,15 +570,16 @@ private class DatabaseLayerUtilsTest {
 		try {
 			DatabaseLayer.Soql.newQuery(Lead.SObjectType)?.query();
 			Assert.fail('A System.QueryException was not thrown');
-		} catch (System.QueryException error) {
-			// Expected
+		} catch (System.QueryException expected) {
+			// As expected...
 		}
 		Test.stopTest();
 
-		Map<String, Object> entry = nebula.entries[1];
+		Map<String, Object> entry = nebula.entries?.get(1);
 		String message = (String) entry?.get('message');
 		Assert.areEqual('ERROR', entry?.get('loggingLevel'), 'Wrong level');
-		Assert.isTrue(message?.startsWith('SOQL: Error processing QUERY'), 'Wrong message: ' + message);
+		Boolean isExpectedEntry = message?.startsWith('SOQL: Error processing QUERY');
+		Assert.isTrue(isExpectedEntry, 'Wrong message: ' + message);
 		Assert.isInstanceOfType(entry?.get('exception'), System.QueryException.class, 'Did not attach the error');
 	}
 
@@ -582,8 +592,8 @@ private class DatabaseLayerUtilsTest {
 		DatabaseLayerUtilsTest.failUpdate();
 		Test.stopTest();
 
-		Assert.areEqual('DEBUG', nebula.entries[0]?.get('loggingLevel'), 'Wrong pre and post level');
-		Assert.areEqual('WARN', nebula.entries[1]?.get('loggingLevel'), 'Wrong error level');
+		Assert.areEqual('DEBUG', nebula.entries?.get(0)?.get('loggingLevel'), 'Wrong pre and post level');
+		Assert.areEqual('WARN', nebula.entries?.get(1)?.get('loggingLevel'), 'Wrong error level');
 	}
 
 	@IsTest
@@ -596,7 +606,7 @@ private class DatabaseLayerUtilsTest {
 		Test.stopTest();
 
 		Assert.areEqual(1, nebula.entries?.size(), 'Did not skip the NONE entries');
-		Assert.areEqual('ERROR', nebula.entries[0]?.get('loggingLevel'), 'Wrong entry');
+		Assert.areEqual('ERROR', nebula.entries?.get(0)?.get('loggingLevel'), 'Wrong entry');
 	}
 
 	@IsTest
@@ -608,8 +618,8 @@ private class DatabaseLayerUtilsTest {
 		DatabaseLayerUtilsTest.failUpdate();
 		Test.stopTest();
 
-		Assert.areEqual('FINEST', nebula.entries[0]?.get('loggingLevel'), 'Wrong pre and post level');
-		Assert.areEqual('ERROR', nebula.entries[1]?.get('loggingLevel'), 'Wrong error level');
+		Assert.areEqual('FINEST', nebula.entries?.get(0)?.get('loggingLevel'), 'Wrong pre and post level');
+		Assert.areEqual('ERROR', nebula.entries?.get(1)?.get('loggingLevel'), 'Wrong error level');
 	}
 
 	@IsTest
@@ -639,15 +649,18 @@ private class DatabaseLayerUtilsTest {
 	@IsTest
 	private static void shouldWriteRecordsAndResultsIntoTheDebugMessage() {
 		List<String> lines = new List<String>{ 'DML: Processed UPDATE' };
-		List<SObject> records = new List<SObject>{ DatabaseLayerUtilsTest.mockLead() };
+		Lead record = DatabaseLayerUtilsTest.mockLead();
+		List<SObject> records = new List<SObject>{ record };
 		List<Object> results = new List<Object>{ 'result' };
 
 		Test.startTest();
 		String message = new DatabaseLayerUtils.DebugLogger().formatMessage(lines, records, results);
 		Test.stopTest();
 
-		Assert.isTrue(message?.contains('Records:'), 'Did not write records: ' + message);
-		Assert.isTrue(message?.contains('Results:'), 'Did not write results: ' + message);
+		Boolean hasRecords = message?.contains('Records:');
+		Assert.isTrue(hasRecords, 'Did not write records: ' + message);
+		Boolean hasResults = message?.contains('Results:');
+		Assert.isTrue(hasResults, 'Did not write results: ' + message);
 	}
 
 	@IsTest
@@ -667,18 +680,25 @@ private class DatabaseLayerUtilsTest {
 		Assert.isInstanceOfType(plugin, DatabaseLayerUtils.DebugLogger.class, 'Did not load the plugin');
 	}
 
-	// **** HELPERS **** //
+	// **** HELPER **** //
+	/**
+	 * @description Runs an update that MockDml fails, and catches its DmlException
+	 */
 	private static void failUpdate() {
 		Lead record = DatabaseLayerUtilsTest.mockLead();
 		MockDml.shouldFail();
 		try {
 			DatabaseLayer.Dml.doUpdate(record);
 			Assert.fail('A System.DmlException was not thrown');
-		} catch (System.DmlException error) {
-			// Expected
+		} catch (System.DmlException expected) {
+			// As expected...
 		}
 	}
 
+	/**
+	 * @description Runs a mock update and a mock query, so each logger hook runs
+	 * @return The leads the query returned
+	 */
 	private static List<Lead> updateAndQuery() {
 		Lead record = DatabaseLayerUtilsTest.mockLead();
 		MockSoql.setGlobalMock()?.withResults(new List<Lead>{ record });
@@ -686,22 +706,46 @@ private class DatabaseLayerUtilsTest {
 		return DatabaseLayer.Soql.newQuery(Lead.SObjectType)?.query();
 	}
 
+	/**
+	 * @description Uses mocks, and registers a logger as both the DML and SOQL plugin
+	 * @param loggerType The logger class to register
+	 */
 	private static void useLogger(System.Type loggerType) {
 		String loggerName = loggerType.getName();
 		DatabaseLayer.useMocks();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(loggerName);
 	}
 
+	/**
+	 * @description Builds a mock lead with an Id
+	 * @return The lead
+	 */
 	private static Lead mockLead() {
 		return (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
 	}
 
+	/**
+	 * @description Mocks the LoggerPreAndPostLevel and LoggerErrorLevel parameters
+	 * @param preAndPostLevel The LoggerPreAndPostLevel value
+	 * @param errorLevel The LoggerErrorLevel value
+	 */
 	private static void mockLogLevels(String preAndPostLevel, String errorLevel) {
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)
-			?.add(new DatabaseLayerParameter__mdt(DeveloperName = 'LoggerPreAndPostLevel', Value__c = preAndPostLevel))
-			?.add(new DatabaseLayerParameter__mdt(DeveloperName = 'LoggerErrorLevel', Value__c = errorLevel));
+		DatabaseLayerParameter__mdt preAndPostParam = new DatabaseLayerParameter__mdt(
+			DeveloperName = 'LoggerPreAndPostLevel',
+			Value__c = preAndPostLevel
+		);
+		DatabaseLayerParameter__mdt errorParam = new DatabaseLayerParameter__mdt(
+			DeveloperName = 'LoggerErrorLevel',
+			Value__c = errorLevel
+		);
+		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(preAndPostParam)?.add(errorParam);
 	}
 
+	/**
+	 * @description Registers the NebulaLogger as both plugins, with a fake CallableLogger in place of Nebula
+	 * @param isUpstreamReleased Whether the fake has the upstream CallableLogger change
+	 * @return The fake, which records each call
+	 */
 	private static FakeCallableLogger useFakeNebula(Boolean isUpstreamReleased) {
 		FakeCallableLogger nebula = new FakeCallableLogger(isUpstreamReleased);
 		DatabaseLayerUtils.mockNebulaLogger = nebula;
@@ -709,15 +753,14 @@ private class DatabaseLayerUtilsTest {
 		return nebula;
 	}
 
-	// **** INNER **** //
 	/**
 	 * @description Stands in for Nebula Logger's CallableLogger, which CI orgs don't have installed
 	 */
 	private class FakeCallableLogger implements System.Callable {
 		/** @description Arguments of each newEntry call **/
-		public final List<Map<String, Object>> entries = new List<Map<String, Object>>();
+		public final List<Map<String, Object>> entries;
 		/** @description Types passed to each ignoreOrigin call **/
-		public final List<System.Type> ignoredOrigins = new List<System.Type>();
+		public final List<System.Type> ignoredOrigins;
 		/** @description Whether this Nebula version has the ignoreOrigin action and databaseResultList argument **/
 		private final Boolean isUpstreamReleased;
 
@@ -726,6 +769,8 @@ private class DatabaseLayerUtilsTest {
 		 * @param isUpstreamReleased Whether this Nebula version has the ignoreOrigin action
 		 */
 		private FakeCallableLogger(Boolean isUpstreamReleased) {
+			this.entries = new List<Map<String, Object>>{};
+			this.ignoredOrigins = new List<System.Type>{};
 			this.isUpstreamReleased = isUpstreamReleased;
 		}
 
@@ -739,10 +784,10 @@ private class DatabaseLayerUtilsTest {
 			Boolean isNewEntry = action == 'newEntry';
 			Boolean isSuccess = isNewEntry || this.isUpstreamReleased;
 			if (isNewEntry) {
-				this.entries.add(arguments);
+				this.entries?.add(arguments);
 			} else if (isSuccess) {
 				System.Type origin = (System.Type) arguments?.get('apexType');
-				this.ignoredOrigins.add(origin);
+				this.ignoredOrigins?.add(origin);
 			}
 			return new Map<String, Object>{ 'isSuccess' => isSuccess };
 		}
