@@ -241,9 +241,12 @@ public without sharing class DatabaseLayerUtils {
 		 * @param request The DML request about to run
 		 */
 		public void processPreDml(Dml.Request request) {
-			List<String> lines = this.describeDml('Processing', request);
-			DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)?.setRecords(request?.records);
-			this.writeEntry(entry);
+			if (this.isEnabled(this.preAndPostLevel)) {
+				List<String> lines = this.describeDml('Processing', request);
+				DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)
+					?.setRecords(request?.records);
+				this.writeEntry(entry);
+			}
 		}
 
 		/**
@@ -252,11 +255,13 @@ public without sharing class DatabaseLayerUtils {
 		 * @param databaseResults The Database.*Results the operation returned
 		 */
 		public void processPostDml(Dml.Request request, List<Object> databaseResults) {
-			List<String> lines = this.describeDml('Processed', request);
-			DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)
-				?.setRecords(request?.records)
-				?.setDatabaseResults(databaseResults);
-			this.writeEntry(entry);
+			if (this.isEnabled(this.preAndPostLevel)) {
+				List<String> lines = this.describeDml('Processed', request);
+				DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)
+					?.setRecords(request?.records)
+					?.setDatabaseResults(databaseResults);
+				this.writeEntry(entry);
+			}
 		}
 
 		/**
@@ -265,12 +270,14 @@ public without sharing class DatabaseLayerUtils {
 		 * @param error The exception the operation threw
 		 */
 		public void processDmlError(Dml.Request request, Exception error) {
-			List<String> lines = this.describeDml('Error processing', request);
-			lines?.add(error?.toString());
-			DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)
-				?.setRecords(request?.records)
-				?.setError(error);
-			this.writeEntry(entry);
+			if (this.isEnabled(this.errorLevel)) {
+				List<String> lines = this.describeDml('Error processing', request);
+				lines?.add(error?.toString());
+				DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)
+					?.setRecords(request?.records)
+					?.setError(error);
+				this.writeEntry(entry);
+			}
 		}
 
 		/**
@@ -278,9 +285,11 @@ public without sharing class DatabaseLayerUtils {
 		 * @param request The SOQL request about to run
 		 */
 		public void processPreSoql(Soql.Request request) {
-			List<String> lines = this.describeSoql('Processing', request);
-			DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines);
-			this.writeEntry(entry);
+			if (this.isEnabled(this.preAndPostLevel)) {
+				List<String> lines = this.describeSoql('Processing', request);
+				DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines);
+				this.writeEntry(entry);
+			}
 		}
 
 		/**
@@ -289,15 +298,17 @@ public without sharing class DatabaseLayerUtils {
 		 * @param results The operation's results
 		 */
 		public void processPostSoql(Soql.Request request, Object results) {
-			List<String> lines = this.describeSoql('Processed', request);
-			List<SObject> records = (results instanceof List<SObject>) ? (List<SObject>) results : null;
-			if (records == null) {
-				// String.valueOf, since cursors and query locators can't be serialized
-				String serializedResults = String.valueOf(results);
-				lines?.add('Results:\n' + serializedResults);
+			if (this.isEnabled(this.preAndPostLevel)) {
+				List<String> lines = this.describeSoql('Processed', request);
+				List<SObject> records = (results instanceof List<SObject>) ? (List<SObject>) results : null;
+				if (records == null) {
+					// String.valueOf, since cursors and query locators can't be serialized
+					String serializedResults = String.valueOf(results);
+					lines?.add('Results:\n' + serializedResults);
+				}
+				DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)?.setRecords(records);
+				this.writeEntry(entry);
 			}
-			DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)?.setRecords(records);
-			this.writeEntry(entry);
 		}
 
 		/**
@@ -306,10 +317,12 @@ public without sharing class DatabaseLayerUtils {
 		 * @param error The exception the operation threw
 		 */
 		public void processSoqlError(Soql.Request request, Exception error) {
-			List<String> lines = this.describeSoql('Error processing', request);
-			lines?.add(error?.toString());
-			DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)?.setError(error);
-			this.writeEntry(entry);
+			if (this.isEnabled(this.errorLevel)) {
+				List<String> lines = this.describeSoql('Error processing', request);
+				lines?.add(error?.toString());
+				DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)?.setError(error);
+				this.writeEntry(entry);
+			}
 		}
 
 		/**
@@ -318,11 +331,8 @@ public without sharing class DatabaseLayerUtils {
 		 */
 		protected virtual void writeEntry(DatabaseLayerUtils.LogEntry entry) {
 			System.LoggingLevel level = this.getLevel(entry?.error);
-			// Skip serializing records that no debug log would show
-			if (level != System.LoggingLevel.NONE) {
-				String message = this.formatMessage(entry?.lines, entry?.records, entry?.databaseResults);
-				System.debug(level, message);
-			}
+			String message = this.formatMessage(entry?.lines, entry?.records, entry?.databaseResults);
+			System.debug(level, message);
 		}
 
 		/**
@@ -346,6 +356,16 @@ public without sharing class DatabaseLayerUtils {
 		 */
 		protected System.LoggingLevel getLevel(Exception error) {
 			return (error == null) ? this.preAndPostLevel : this.errorLevel;
+		}
+
+		/**
+		 * @description Checks whether a level writes entries. Checked before building an entry, so NONE skips
+		 * serializing its request and records.
+		 * @param level The level
+		 * @return True unless the level is NONE
+		 */
+		private Boolean isEnabled(System.LoggingLevel level) {
+			return level != System.LoggingLevel.NONE;
 		}
 
 		/**
@@ -600,7 +620,7 @@ public without sharing class DatabaseLayerUtils {
 		protected override void writeEntry(DatabaseLayerUtils.LogEntry entry) {
 			if (this.nebula == null) {
 				super.writeEntry(entry);
-			} else if (this.getLevel(entry?.error) != System.LoggingLevel.NONE) {
+			} else {
 				Map<String, Object> arguments = this.buildArguments(entry);
 				this.nebula?.call('newEntry', arguments);
 			}

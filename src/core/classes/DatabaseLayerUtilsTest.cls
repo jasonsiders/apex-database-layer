@@ -1,6 +1,9 @@
 @SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs,PMD.CyclomaticComplexity')
 @IsTest
 private class DatabaseLayerUtilsTest {
+	/** @description Counts reads of CountingRequest.readCount, which JSON.serialize makes **/
+	private static Integer numRequestReads = 0;
+
 	// **** TESTS **** //
 	@IsTest
 	private static void shouldGetChildRelationshipFromLookupField() {
@@ -610,6 +613,34 @@ private class DatabaseLayerUtilsTest {
 	}
 
 	@IsTest
+	private static void shouldSerializeRequestsIntoTheMessage() {
+		DatabaseLayerUtils.DebugLogger logger = new DatabaseLayerUtils.DebugLogger();
+		CountingRequest request = new CountingRequest();
+
+		Test.startTest();
+		logger.processPreDml(request);
+		Test.stopTest();
+
+		Assert.areEqual(1, DatabaseLayerUtilsTest.numRequestReads, 'Did not serialize the request');
+	}
+
+	@IsTest
+	private static void shouldSkipSerializingRequestsAtLevelNone() {
+		DatabaseLayerUtilsTest.mockLogLevels('NONE', 'NONE');
+		DatabaseLayerUtils.DebugLogger logger = new DatabaseLayerUtils.DebugLogger();
+		CountingRequest request = new CountingRequest();
+		System.DmlException error = new System.DmlException();
+
+		Test.startTest();
+		logger.processPreDml(request);
+		logger.processPostDml(request, null);
+		logger.processDmlError(request, error);
+		Test.stopTest();
+
+		Assert.areEqual(0, DatabaseLayerUtilsTest.numRequestReads, 'Serialized a request at level NONE');
+	}
+
+	@IsTest
 	private static void shouldLogAtDefaultLevelsWhenConfiguredLevelsAreInvalid() {
 		DatabaseLayerUtilsTest.mockLogLevels('bogus', 'bogus');
 		FakeCallableLogger nebula = DatabaseLayerUtilsTest.useFakeNebula(true);
@@ -767,6 +798,26 @@ private class DatabaseLayerUtilsTest {
 		DatabaseLayerUtils.mockNebulaLogger = nebula;
 		DatabaseLayerUtilsTest.useLogger(DatabaseLayerUtils.NebulaLogger.class);
 		return nebula;
+	}
+
+	/**
+	 * @description A DML request that counts each time JSON.serialize reads it
+	 */
+	private class CountingRequest extends Dml.Request {
+		/** @description Counts each read in DatabaseLayerUtilsTest.numRequestReads **/
+		public Integer readCount {
+			get {
+				DatabaseLayerUtilsTest.numRequestReads++;
+				return DatabaseLayerUtilsTest.numRequestReads;
+			}
+		}
+
+		/**
+		 * @description Creates an update request with no records
+		 */
+		private CountingRequest() {
+			super(Dml.Operation.DO_UPDATE, new List<SObject>{});
+		}
 	}
 
 	/**
