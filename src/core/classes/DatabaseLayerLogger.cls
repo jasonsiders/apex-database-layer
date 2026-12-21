@@ -3,17 +3,6 @@
  * DatabaseLayerLogger.Nebula as the DmlPreAndPostProcessor and/or SoqlPreAndPostProcessor parameter.
  */
 public class DatabaseLayerLogger {
-	/**
-	 * @description Finds Nebula's CallableLogger: managed installs use the Nebula namespace, unlocked ones none
-	 * @return A new CallableLogger, or null when Nebula isn't installed
-	 */
-	private static System.Callable findNebulaLogger() {
-		// An empty namespace, since the managed package's Type.forName('CallableLogger') can't see local classes
-		Type callableType = Type.forName('Nebula', 'CallableLogger') ?? Type.forName('', 'CallableLogger');
-		Object logger = callableType?.newInstance();
-		return (logger instanceof System.Callable) ? (System.Callable) logger : null;
-	}
-
 	// **** INNER **** //
 	/**
 	 * @description Logs each DML and SOQL operation with System.debug: before and after it runs, and when it fails.
@@ -247,28 +236,26 @@ public class DatabaseLayerLogger {
 	 */
 	public class Nebula extends DatabaseLayerLogger.DebugOnly {
 		/** @description Nebula Logger's CallableLogger, or null when Nebula isn't installed **/
-		private final System.Callable nebulaCallable;
+		private System.Callable nebulaCallable;
 		/** @description Whether Nebula takes the databaseResultList argument, which came with the ignoreOrigin action **/
-		private final Boolean canAttachDatabaseResults;
+		private Boolean canAttachDatabaseResults;
 
 		/**
 		 * @description Uses Nebula's CallableLogger, when Nebula is installed
 		 */
 		// Public, since Type.newInstance can't call a protected or private constructor
 		public Nebula() {
-			this(DatabaseLayerLogger.findNebulaLogger());
+			System.Callable nebulaCallable = this.findNebulaLogger();
+			this.connect(nebulaCallable);
 		}
 
 		/**
-		 * @description Tells a CallableLogger to ignore the framework's classes in each entry's origin. Without one,
-		 * warns that the logger won't log. Tests pass a fake, since CI orgs don't have Nebula installed.
+		 * @description Uses the given CallableLogger. Tests pass a fake, since CI orgs don't have Nebula installed.
 		 * @param nebulaCallable Nebula's CallableLogger, or null
 		 */
 		@TestVisible
 		private Nebula(System.Callable nebulaCallable) {
-			this.nebulaCallable = nebulaCallable;
-			this.canAttachDatabaseResults = this.nebulaCallable != null && this.ignoreOrigins();
-			this.warnAboutMissingNebula();
+			this.connect(nebulaCallable);
 		}
 
 		/**
@@ -309,6 +296,28 @@ public class DatabaseLayerLogger {
 			this.putIfPresent(arguments, 'exception', entry?.error);
 			this.putIfPresent(arguments, 'databaseResultList', attachedResults);
 			return arguments;
+		}
+
+		/**
+		 * @description Tells a CallableLogger to ignore the framework's classes in each entry's origin. Without one,
+		 * warns that the logger won't log.
+		 * @param nebulaCallable Nebula's CallableLogger, or null
+		 */
+		private void connect(System.Callable nebulaCallable) {
+			this.nebulaCallable = nebulaCallable;
+			this.canAttachDatabaseResults = this.nebulaCallable != null && this.ignoreOrigins();
+			this.warnAboutMissingNebula();
+		}
+
+		/**
+		 * @description Finds Nebula's CallableLogger: managed installs use the Nebula namespace, unlocked ones none
+		 * @return A new CallableLogger, or null when Nebula isn't installed
+		 */
+		private System.Callable findNebulaLogger() {
+			// An empty namespace, since the managed package's Type.forName('CallableLogger') can't see local classes
+			Type callableType = Type.forName('Nebula', 'CallableLogger') ?? Type.forName('', 'CallableLogger');
+			Object logger = callableType?.newInstance();
+			return (logger instanceof System.Callable) ? (System.Callable) logger : null;
 		}
 
 		/**
