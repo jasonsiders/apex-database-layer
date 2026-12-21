@@ -3,21 +3,18 @@
  * built-in loggers that can be registered as either plugin.
  */
 public class DatabaseLayerPlugins {
-	/** @description Replaces Nebula's CallableLogger in tests, since CI orgs don't have Nebula installed **/
-	@TestVisible
-	private static System.Callable mockNebulaLogger;
-	/** @description Whether a NebulaLogger has warned that Nebula isn't installed, so each transaction warns once **/
-	private static Boolean hasWarnedAboutMissingNebula = false;
 	// Note: These properties do not use traditional naming conventions to support a 'namespace-like' API
 	/**
 	 * @description The DML pre and post processor registered by the DmlPreAndPostProcessor parameter, or null
 	 */
 	@SuppressWarnings('PMD.PropertyNamingConventions')
+	@TestVisible
 	public Dml.PreAndPostProcessor Dml { get; private set; }
 	/**
 	 * @description The SOQL pre and post processor registered by the SoqlPreAndPostProcessor parameter, or null
 	 */
 	@SuppressWarnings('PMD.PropertyNamingConventions')
+	@TestVisible
 	public Soql.PreAndPostProcessor Soql { get; private set; }
 
 	/**
@@ -26,7 +23,7 @@ public class DatabaseLayerPlugins {
 	public void init() {
 		DatabaseLayer.Utils?.resetParameters();
 		Object dmlPlugin = this.initPlugin('DmlPreAndPostProcessor');
-		Object soqlPlugin = this.initPlugin('SoqlPreAndPostProcessor');
+		Object soqlPlugin = this.isSharedPlugin(dmlPlugin) ? dmlPlugin : this.initPlugin('SoqlPreAndPostProcessor');
 		// Skips a plugin of the wrong type, since a TypeException here would break every DatabaseLayer call
 		this.Dml = (dmlPlugin instanceof Dml.PreAndPostProcessor) ? (Dml.PreAndPostProcessor) dmlPlugin : null;
 		this.Soql = (soqlPlugin instanceof Soql.PreAndPostProcessor) ? (Soql.PreAndPostProcessor) soqlPlugin : null;
@@ -50,6 +47,37 @@ public class DatabaseLayerPlugins {
 			System.debug(System.LoggingLevel.WARN, msg);
 			return null;
 		}
+	}
+
+	/**
+	 * @description Checks whether the SOQL parameter names the class the DML plugin loaded from. One instance then
+	 * serves both, so it loads once, and a NebulaLogger without Nebula warns once.
+	 * @param dmlPlugin The loaded DML plugin, or null
+	 * @return True when the DML plugin loaded and both parameters name its class
+	 */
+	private Boolean isSharedPlugin(Object dmlPlugin) {
+		Boolean isShared = false;
+		// Reads the parameters only once the DML plugin loaded: they're cached by then, so the reads can't throw
+		if (dmlPlugin != null) {
+			String dmlClassName = DatabaseLayer.Utils?.getParameter('DmlPreAndPostProcessor');
+			String soqlClassName = DatabaseLayer.Utils?.getParameter('SoqlPreAndPostProcessor');
+			isShared = dmlClassName == soqlClassName;
+		}
+		return isShared;
+	}
+
+	/**
+	 * @description Finds Nebula's CallableLogger: managed installs use the Nebula namespace, unlocked ones none
+	 * @return A new CallableLogger, or null when Nebula isn't installed
+	 */
+	// Static, so NebulaLogger's constructor can pass its result to this(); inner classes can't declare static methods
+	private static System.Callable findNebulaLogger() {
+		// An empty namespace, since the managed package's Type.forName('CallableLogger') can't see local classes
+		System.Type callableType = System.Type.forName('Nebula', 'CallableLogger') ??
+			System.Type.forName('', 'CallableLogger');
+		Object logger = callableType?.newInstance();
+		// An unrelated class named CallableLogger counts as no Nebula, instead of failing the plugin
+		return (logger instanceof System.Callable) ? (System.Callable) logger : null;
 	}
 
 	// **** INNER **** //
@@ -199,14 +227,6 @@ public class DatabaseLayerPlugins {
 		}
 
 		/**
-		 * @description Writes a warning about the logger itself, ex: a missing dependency
-		 * @param message The warning
-		 */
-		protected void writeWarning(String message) {
-			System.debug(System.LoggingLevel.WARN, message);
-		}
-
-		/**
 		 * @description Adds a serialized value to an entry's message, when there is one
 		 * @param lines The parts of the entry's message
 		 * @param label The value's label, ex: Results
@@ -279,7 +299,7 @@ public class DatabaseLayerPlugins {
 		 * @param level The entry's level
 		 * @param lines The parts of the entry's message
 		 */
-		public LogEntry(System.LoggingLevel level, List<String> lines) {
+		private LogEntry(System.LoggingLevel level, List<String> lines) {
 			this.level = level;
 			this.lines = lines;
 		}
@@ -289,7 +309,7 @@ public class DatabaseLayerPlugins {
 		 * @param records The records, or null
 		 * @return This entry
 		 */
-		public DatabaseLayerPlugins.LogEntry setRecords(List<SObject> records) {
+		private DatabaseLayerPlugins.LogEntry setRecords(List<SObject> records) {
 			this.records = records;
 			return this;
 		}
@@ -299,7 +319,7 @@ public class DatabaseLayerPlugins {
 		 * @param databaseResults The results, or null
 		 * @return This entry
 		 */
-		public DatabaseLayerPlugins.LogEntry setDatabaseResults(List<Object> databaseResults) {
+		private DatabaseLayerPlugins.LogEntry setDatabaseResults(List<Object> databaseResults) {
 			this.databaseResults = databaseResults;
 			return this;
 		}
@@ -309,7 +329,7 @@ public class DatabaseLayerPlugins {
 		 * @param error The exception, or null
 		 * @return This entry
 		 */
-		public DatabaseLayerPlugins.LogEntry setError(Exception error) {
+		private DatabaseLayerPlugins.LogEntry setError(Exception error) {
 			this.error = error;
 			return this;
 		}
@@ -322,17 +342,26 @@ public class DatabaseLayerPlugins {
 	 */
 	public class NebulaLogger extends DatabaseLayerPlugins.DebugLogger {
 		/** @description Nebula Logger's CallableLogger, or null when Nebula isn't installed **/
-		private final System.Callable nebula;
-		/** @description Whether this Nebula version has the ignoreOrigin action and databaseResultList argument **/
-		private final Boolean isUpstreamReleased;
+		private final System.Callable nebulaCallable;
+		/** @description Whether Nebula takes the databaseResultList argument, which came with the ignoreOrigin action **/
+		private final Boolean canAttachDatabaseResults;
 
 		/**
-		 * @description Finds Nebula, and tells it to ignore the framework's classes in each entry's origin.
-		 * Without Nebula, warns once per transaction that it won't log.
+		 * @description Uses Nebula's CallableLogger, when Nebula is installed
 		 */
 		public NebulaLogger() {
-			this.nebula = DatabaseLayerPlugins.mockNebulaLogger ?? this.findNebulaLogger();
-			this.isUpstreamReleased = this.nebula != null && this.ignoreOrigins();
+			this(DatabaseLayerPlugins.findNebulaLogger());
+		}
+
+		/**
+		 * @description Tells a CallableLogger to ignore the framework's classes in each entry's origin. Without one,
+		 * warns that the logger won't log. Tests pass a fake, since CI orgs don't have Nebula installed.
+		 * @param nebulaCallable Nebula's CallableLogger, or null
+		 */
+		@TestVisible
+		private NebulaLogger(System.Callable nebulaCallable) {
+			this.nebulaCallable = nebulaCallable;
+			this.canAttachDatabaseResults = this.nebulaCallable != null && this.ignoreOrigins();
 			this.warnAboutMissingNebula();
 		}
 
@@ -342,7 +371,7 @@ public class DatabaseLayerPlugins {
 		 */
 		protected override void writeEntry(DatabaseLayerPlugins.LogEntry entry) {
 			Map<String, Object> arguments = this.buildArguments(entry);
-			this.nebula?.call('newEntry', arguments);
+			this.nebulaCallable?.call('newEntry', arguments);
 		}
 
 		/**
@@ -351,7 +380,7 @@ public class DatabaseLayerPlugins {
 		 * @return True when Nebula is installed and the level isn't NONE
 		 */
 		protected override Boolean isEnabled(System.LoggingLevel level) {
-			return this.nebula != null && super.isEnabled(level);
+			return this.nebulaCallable != null && super.isEnabled(level);
 		}
 
 		/**
@@ -360,8 +389,8 @@ public class DatabaseLayerPlugins {
 		 * @return The arguments
 		 */
 		private Map<String, Object> buildArguments(DatabaseLayerPlugins.LogEntry entry) {
-			List<Object> attachedResults = this.isUpstreamReleased ? entry?.databaseResults : null;
-			List<Object> writtenResults = this.isUpstreamReleased ? null : entry?.databaseResults;
+			List<Object> attachedResults = this.canAttachDatabaseResults ? entry?.databaseResults : null;
+			List<Object> writtenResults = this.canAttachDatabaseResults ? null : entry?.databaseResults;
 			String message = this.formatMessage(entry?.lines, null, writtenResults);
 			// Nebula v4.14.10 through v4.15.x read tags as a List<String>
 			Map<String, Object> arguments = new Map<String, Object>{
@@ -406,32 +435,25 @@ public class DatabaseLayerPlugins {
 		 */
 		private Boolean ignoreOrigin(System.Type origin) {
 			Map<String, Object> arguments = new Map<String, Object>{ 'apexType' => origin };
-			Object output = this.nebula?.call('ignoreOrigin', arguments);
+			Object output = this.nebulaCallable?.call('ignoreOrigin', arguments);
 			return ((Map<String, Object>) output)?.get('isSuccess') == true;
 		}
 
 		/**
-		 * @description Warns that Nebula isn't installed, unless another NebulaLogger already did this transaction
+		 * @description Warns with System.debug that Nebula isn't installed
 		 */
 		private void warnAboutMissingNebula() {
-			if (this.nebula == null && DatabaseLayerPlugins.hasWarnedAboutMissingNebula == false) {
+			if (this.nebulaCallable == null) {
 				String source = DatabaseLayerPlugins.NebulaLogger.class.getName();
-				this.writeWarning(source + ': Nebula Logger isn\'t installed, so this plugin won\'t log anything');
-				DatabaseLayerPlugins.hasWarnedAboutMissingNebula = true;
+				String message = source + ': Nebula Logger isn\'t installed, so this plugin won\'t log anything';
+				List<String> lines = new List<String>{ message };
+				DatabaseLayerPlugins.LogEntry warning = new DatabaseLayerPlugins.LogEntry(
+					System.LoggingLevel.WARN,
+					lines
+				);
+				// The DebugLogger's writeEntry, since this class's override writes to Nebula
+				super.writeEntry(warning);
 			}
-		}
-
-		/**
-		 * @description Finds Nebula's CallableLogger: managed installs use the Nebula namespace, unlocked ones none
-		 * @return A new CallableLogger, or null when Nebula isn't installed
-		 */
-		private System.Callable findNebulaLogger() {
-			// An empty namespace, since the managed package's Type.forName('CallableLogger') can't see local classes
-			System.Type callableType = System.Type.forName('Nebula', 'CallableLogger') ??
-				System.Type.forName('', 'CallableLogger');
-			Object logger = callableType?.newInstance();
-			// An unrelated class named CallableLogger counts as no Nebula, instead of failing the plugin
-			return (logger instanceof System.Callable) ? (System.Callable) logger : null;
 		}
 
 		/**

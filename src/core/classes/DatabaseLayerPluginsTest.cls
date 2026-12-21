@@ -322,6 +322,20 @@ private class DatabaseLayerPluginsTest {
 	}
 
 	@IsTest
+	private static void shouldShareOnePluginWhenBothParametersNameTheSameClass() {
+		String loggerName = DatabaseLayerPlugins.DebugLogger.class.getName();
+
+		Test.startTest();
+		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(loggerName);
+		Test.stopTest();
+
+		Object dmlPlugin = DatabaseLayer.Plugins.Dml;
+		Object soqlPlugin = DatabaseLayer.Plugins.Soql;
+		Assert.isNotNull(dmlPlugin, 'Did not load the plugin');
+		Assert.isTrue(dmlPlugin === soqlPlugin, 'Loaded a separate instance for each parameter');
+	}
+
+	@IsTest
 	private static void shouldSkipPluginsOfTheWrongType() {
 		Test.startTest();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins('Account');
@@ -372,16 +386,16 @@ private class DatabaseLayerPluginsTest {
 	}
 
 	/**
-	 * @description Registers the NebulaLogger as both plugins, with a fake CallableLogger in place of Nebula
-	 * @param isUpstreamReleased Whether the fake has the upstream CallableLogger change
+	 * @description Registers a NebulaLogger as both plugins, with a fake CallableLogger in place of Nebula
+	 * @param hasIgnoreOrigin Whether the fake has the ignoreOrigin action and databaseResultList argument
 	 * @return The fake, which records each call
 	 */
-	private static FakeCallableLogger useFakeNebula(Boolean isUpstreamReleased) {
-		FakeCallableLogger nebula = new FakeCallableLogger(isUpstreamReleased);
-		DatabaseLayerPlugins.mockNebulaLogger = nebula;
-		String loggerName = DatabaseLayerPlugins.NebulaLogger.class.getName();
+	private static FakeCallableLogger useFakeNebula(Boolean hasIgnoreOrigin) {
+		FakeCallableLogger nebula = new FakeCallableLogger(hasIgnoreOrigin);
 		DatabaseLayer.useMocks();
-		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(loggerName);
+		DatabaseLayerPlugins.NebulaLogger logger = new DatabaseLayerPlugins.NebulaLogger(nebula);
+		DatabaseLayer.Plugins.Dml = logger;
+		DatabaseLayer.Plugins.Soql = logger;
 		return nebula;
 	}
 
@@ -428,16 +442,16 @@ private class DatabaseLayerPluginsTest {
 		/** @description Types passed to each ignoreOrigin call **/
 		public final List<System.Type> ignoredOrigins;
 		/** @description Whether this Nebula version has the ignoreOrigin action and databaseResultList argument **/
-		private final Boolean isUpstreamReleased;
+		private final Boolean hasIgnoreOrigin;
 
 		/**
-		 * @description Creates a fake for a Nebula version with or without the upstream CallableLogger change
-		 * @param isUpstreamReleased Whether this Nebula version has the ignoreOrigin action
+		 * @description Creates a fake for a Nebula version with or without the ignoreOrigin action
+		 * @param hasIgnoreOrigin Whether this Nebula version has the ignoreOrigin action
 		 */
-		private FakeCallableLogger(Boolean isUpstreamReleased) {
+		private FakeCallableLogger(Boolean hasIgnoreOrigin) {
 			this.entries = new List<Map<String, Object>>{};
 			this.ignoredOrigins = new List<System.Type>{};
-			this.isUpstreamReleased = isUpstreamReleased;
+			this.hasIgnoreOrigin = hasIgnoreOrigin;
 		}
 
 		/**
@@ -448,7 +462,7 @@ private class DatabaseLayerPluginsTest {
 		 */
 		public Object call(String action, Map<String, Object> arguments) {
 			Boolean isNewEntry = action == 'newEntry';
-			Boolean isSuccess = isNewEntry || this.isUpstreamReleased;
+			Boolean isSuccess = isNewEntry || this.hasIgnoreOrigin;
 			if (isNewEntry) {
 				this.entries?.add(arguments);
 			} else if (isSuccess) {
