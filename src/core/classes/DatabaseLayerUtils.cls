@@ -112,8 +112,9 @@ public without sharing class DatabaseLayerUtils {
 	 * @return A new CallableLogger, or null when Nebula isn't installed
 	 */
 	private static System.Callable findNebulaLogger() {
+		// An empty namespace, since the managed package's Type.forName('CallableLogger') can't see local classes
 		System.Type callableType = System.Type.forName('Nebula', 'CallableLogger') ??
-			System.Type.forName('CallableLogger');
+			System.Type.forName('', 'CallableLogger');
 		Object logger = callableType?.newInstance();
 		// An unrelated class named CallableLogger counts as no Nebula, instead of failing the plugin
 		return (logger instanceof System.Callable) ? (System.Callable) logger : null;
@@ -245,7 +246,7 @@ public without sharing class DatabaseLayerUtils {
 		public void processPreDml(Dml.Request request) {
 			if (this.isEnabled(this.preAndPostLevel)) {
 				List<String> lines = this.describeDml('Processing', request);
-				DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)
+				DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(this.preAndPostLevel, lines)
 					?.setRecords(request?.records);
 				this.writeEntry(entry);
 			}
@@ -259,7 +260,7 @@ public without sharing class DatabaseLayerUtils {
 		public void processPostDml(Dml.Request request, List<Object> databaseResults) {
 			if (this.isEnabled(this.preAndPostLevel)) {
 				List<String> lines = this.describeDml('Processed', request);
-				DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)
+				DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(this.preAndPostLevel, lines)
 					?.setRecords(request?.records)
 					?.setDatabaseResults(databaseResults);
 				this.writeEntry(entry);
@@ -275,7 +276,7 @@ public without sharing class DatabaseLayerUtils {
 			if (this.isEnabled(this.errorLevel)) {
 				List<String> lines = this.describeDml('Error processing', request);
 				lines?.add(error?.toString());
-				DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)
+				DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(this.errorLevel, lines)
 					?.setRecords(request?.records)
 					?.setError(error);
 				this.writeEntry(entry);
@@ -289,7 +290,7 @@ public without sharing class DatabaseLayerUtils {
 		public void processPreSoql(Soql.Request request) {
 			if (this.isEnabled(this.preAndPostLevel)) {
 				List<String> lines = this.describeSoql('Processing', request);
-				DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines);
+				DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(this.preAndPostLevel, lines);
 				this.writeEntry(entry);
 			}
 		}
@@ -308,7 +309,8 @@ public without sharing class DatabaseLayerUtils {
 					String serializedResults = String.valueOf(results);
 					lines?.add('Results:\n' + serializedResults);
 				}
-				DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)?.setRecords(records);
+				DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(this.preAndPostLevel, lines)
+					?.setRecords(records);
 				this.writeEntry(entry);
 			}
 		}
@@ -322,7 +324,8 @@ public without sharing class DatabaseLayerUtils {
 			if (this.isEnabled(this.errorLevel)) {
 				List<String> lines = this.describeSoql('Error processing', request);
 				lines?.add(error?.toString());
-				DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(lines)?.setError(error);
+				DatabaseLayerUtils.LogEntry entry = new DatabaseLayerUtils.LogEntry(this.errorLevel, lines)
+					?.setError(error);
 				this.writeEntry(entry);
 			}
 		}
@@ -332,9 +335,8 @@ public without sharing class DatabaseLayerUtils {
 		 * @param entry The entry to write
 		 */
 		protected virtual void writeEntry(DatabaseLayerUtils.LogEntry entry) {
-			System.LoggingLevel level = this.getLevel(entry?.error);
 			String message = this.formatMessage(entry?.lines, entry?.records, entry?.databaseResults);
-			System.debug(level, message);
+			System.debug(entry?.level, message);
 		}
 
 		/**
@@ -349,15 +351,6 @@ public without sharing class DatabaseLayerUtils {
 			this.addSerialized(lines, 'Records', records);
 			this.addSerialized(lines, 'Results', databaseResults);
 			return String.join(lines, '\n---\n');
-		}
-
-		/**
-		 * @description Gets an entry's level: the LoggerErrorLevel for a failed operation, else the LoggerPreAndPostLevel
-		 * @param error The exception a failed operation threw, or null
-		 * @return The level
-		 */
-		protected System.LoggingLevel getLevel(Exception error) {
-			return (error == null) ? this.preAndPostLevel : this.errorLevel;
 		}
 
 		/**
@@ -553,9 +546,12 @@ public without sharing class DatabaseLayerUtils {
 	}
 
 	/**
-	 * @description One entry from a built-in logger: the parts of its message, and what a logger may attach to it
+	 * @description One entry from a built-in logger: its level, the parts of its message, and what a logger may
+	 * attach to it
 	 */
 	public class LogEntry {
+		/** @description The entry's level **/
+		public System.LoggingLevel level { get; private set; }
 		/** @description The parts of the entry's message **/
 		public List<String> lines { get; private set; }
 		/** @description The records the operation read or changed, or null **/
@@ -567,9 +563,11 @@ public without sharing class DatabaseLayerUtils {
 
 		/**
 		 * @description Starts an entry
+		 * @param level The entry's level
 		 * @param lines The parts of the entry's message
 		 */
-		public LogEntry(List<String> lines) {
+		public LogEntry(System.LoggingLevel level, List<String> lines) {
+			this.level = level;
 			this.lines = lines;
 		}
 
@@ -622,11 +620,7 @@ public without sharing class DatabaseLayerUtils {
 		public NebulaLogger() {
 			this.nebula = DatabaseLayerUtils.mockNebulaLogger ?? DatabaseLayerUtils.findNebulaLogger();
 			this.isUpstreamReleased = this.nebula != null && this.ignoreOrigins();
-			if (this.nebula == null && !DatabaseLayerUtils.hasWarnedAboutMissingNebula) {
-				String source = DatabaseLayerUtils.NebulaLogger.class.getName();
-				this.writeWarning(source + ': Nebula Logger isn\'t installed, so this plugin won\'t log anything');
-				DatabaseLayerUtils.hasWarnedAboutMissingNebula = true;
-			}
+			this.warnAboutMissingNebula();
 		}
 
 		/**
@@ -653,13 +647,12 @@ public without sharing class DatabaseLayerUtils {
 		 * @return The arguments
 		 */
 		private Map<String, Object> buildArguments(DatabaseLayerUtils.LogEntry entry) {
-			System.LoggingLevel level = this.getLevel(entry?.error);
 			List<Object> attachedResults = this.isUpstreamReleased ? entry?.databaseResults : null;
 			List<Object> writtenResults = this.isUpstreamReleased ? null : entry?.databaseResults;
 			String message = this.formatMessage(entry?.lines, null, writtenResults);
 			// Nebula v4.14.10 through v4.15.x read tags as a List<String>
 			Map<String, Object> arguments = new Map<String, Object>{
-				'loggingLevel' => level?.name(),
+				'loggingLevel' => entry?.level?.name(),
 				'message' => message,
 				'tags' => new List<String>{ 'apex-database-layer' }
 			};
@@ -685,13 +678,34 @@ public without sharing class DatabaseLayerUtils {
 				MockSoql.class,
 				Soql.class
 			};
-			Boolean isSupported = false;
+			Boolean isSupported = true;
 			for (System.Type origin : origins) {
-				Map<String, Object> arguments = new Map<String, Object>{ 'apexType' => origin };
-				Object output = this.nebula?.call('ignoreOrigin', arguments);
-				isSupported = ((Map<String, Object>) output)?.get('isSuccess') == true;
+				// Stops after the first failure, since each one costs a caught exception inside Nebula
+				isSupported = isSupported && this.ignoreOrigin(origin);
 			}
 			return isSupported;
+		}
+
+		/**
+		 * @description Tells Nebula to ignore one class in entry origins
+		 * @param origin The class to ignore
+		 * @return Whether Nebula ignored it
+		 */
+		private Boolean ignoreOrigin(System.Type origin) {
+			Map<String, Object> arguments = new Map<String, Object>{ 'apexType' => origin };
+			Object output = this.nebula?.call('ignoreOrigin', arguments);
+			return ((Map<String, Object>) output)?.get('isSuccess') == true;
+		}
+
+		/**
+		 * @description Warns that Nebula isn't installed, unless another NebulaLogger already did this transaction
+		 */
+		private void warnAboutMissingNebula() {
+			if (this.nebula == null && DatabaseLayerUtils.hasWarnedAboutMissingNebula == false) {
+				String source = DatabaseLayerUtils.NebulaLogger.class.getName();
+				this.writeWarning(source + ': Nebula Logger isn\'t installed, so this plugin won\'t log anything');
+				DatabaseLayerUtils.hasWarnedAboutMissingNebula = true;
+			}
 		}
 
 		/**

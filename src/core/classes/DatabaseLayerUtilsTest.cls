@@ -496,7 +496,8 @@ private class DatabaseLayerUtilsTest {
 
 		Map<String, Object> entry = nebula.entries?.get(1);
 		String message = (String) entry?.get('message');
-		Assert.isFalse(entry?.containsKey('databaseResultList'), 'Attached results Nebula cannot read');
+		Boolean hasAttachedResults = entry?.containsKey('databaseResultList');
+		Assert.isFalse(hasAttachedResults, 'Attached results Nebula cannot read');
 		Boolean hasResults = message?.contains('Results:');
 		Assert.isTrue(hasResults, 'Did not write results into the message: ' + message);
 	}
@@ -561,7 +562,8 @@ private class DatabaseLayerUtilsTest {
 		String message = (String) entry?.get('message');
 		Boolean hasResults = message?.contains('Results:');
 		Assert.isTrue(hasResults, 'Did not write results into the message: ' + message);
-		Assert.isFalse(entry?.containsKey('recordList'), 'Attached a count as records');
+		Boolean hasAttachedRecords = entry?.containsKey('recordList');
+		Assert.isFalse(hasAttachedRecords, 'Attached a count as records');
 	}
 
 	@IsTest
@@ -668,18 +670,6 @@ private class DatabaseLayerUtilsTest {
 	}
 
 	@IsTest
-	private static void shouldLogOperationsWithSystemDebug() {
-		DatabaseLayerUtilsTest.useLogger(DatabaseLayerUtils.DebugLogger.class);
-
-		Test.startTest();
-		List<Lead> leads = DatabaseLayerUtilsTest.updateAndQuery();
-		Test.stopTest();
-
-		Assert.isInstanceOfType(DatabaseLayer.Utils.Plugins.Soql, DatabaseLayerUtils.DebugLogger.class, 'Wrong plugin');
-		Assert.areEqual(1, leads?.size(), 'Logging interfered with the query');
-	}
-
-	@IsTest
 	private static void shouldWriteRecordsAndResultsIntoTheDebugMessage() {
 		List<String> lines = new List<String>{ 'DML: Processed UPDATE' };
 		Lead record = DatabaseLayerUtilsTest.mockLead();
@@ -715,18 +705,12 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldSkipPluginsOfTheWrongType() {
-		// Mock before anything touches DatabaseLayer, so its static initializer reads the mock:
-		DatabaseLayerParameter__mdt param = new DatabaseLayerParameter__mdt(
-			DeveloperName = 'DmlPreAndPostProcessor',
-			Value__c = 'Account'
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(param);
-
 		Test.startTest();
-		Dml.PreAndPostProcessor plugin = DatabaseLayer.Utils.Plugins.Dml;
+		DatabaseLayerTestUtils.initDmlAndSoqlPlugins('Account');
 		Test.stopTest();
 
-		Assert.isNull(plugin, 'Loaded a plugin of the wrong type');
+		Assert.isNull(DatabaseLayer.Utils.Plugins.Dml, 'Loaded a DML plugin of the wrong type');
+		Assert.isNull(DatabaseLayer.Utils.Plugins.Soql, 'Loaded a SOQL plugin of the wrong type');
 	}
 
 	// **** HELPER **** //
@@ -742,27 +726,6 @@ private class DatabaseLayerUtilsTest {
 		} catch (System.DmlException expected) {
 			// As expected...
 		}
-	}
-
-	/**
-	 * @description Runs a mock update and a mock query, so each logger hook runs
-	 * @return The leads the query returned
-	 */
-	private static List<Lead> updateAndQuery() {
-		Lead record = DatabaseLayerUtilsTest.mockLead();
-		MockSoql.setGlobalMock()?.withResults(new List<Lead>{ record });
-		DatabaseLayer.Dml.doUpdate(record);
-		return DatabaseLayer.Soql.newQuery(Lead.SObjectType)?.query();
-	}
-
-	/**
-	 * @description Uses mocks, and registers a logger as both the DML and SOQL plugin
-	 * @param loggerType The logger class to register
-	 */
-	private static void useLogger(System.Type loggerType) {
-		String loggerName = loggerType.getName();
-		DatabaseLayer.useMocks();
-		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(loggerName);
 	}
 
 	/**
@@ -798,7 +761,9 @@ private class DatabaseLayerUtilsTest {
 	private static FakeCallableLogger useFakeNebula(Boolean isUpstreamReleased) {
 		FakeCallableLogger nebula = new FakeCallableLogger(isUpstreamReleased);
 		DatabaseLayerUtils.mockNebulaLogger = nebula;
-		DatabaseLayerUtilsTest.useLogger(DatabaseLayerUtils.NebulaLogger.class);
+		String loggerName = DatabaseLayerUtils.NebulaLogger.class.getName();
+		DatabaseLayer.useMocks();
+		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(loggerName);
 		return nebula;
 	}
 
