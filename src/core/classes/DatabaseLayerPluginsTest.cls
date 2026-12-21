@@ -96,10 +96,10 @@ private class DatabaseLayerPluginsTest {
 
 	@IsTest
 	private static void shouldShareOnePluginWhenBothParametersNameTheSameClass() {
-		String loggerName = DatabaseLayerLogger.DebugOnly.class.getName();
+		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
 
 		Test.startTest();
-		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(loggerName);
+		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(pluginName);
 		Test.stopTest();
 
 		Object dmlPlugin = DatabaseLayer.Plugins.Dml;
@@ -118,7 +118,7 @@ private class DatabaseLayerPluginsTest {
 		Assert.isNull(DatabaseLayer.Plugins.Soql, 'Loaded a SOQL plugin of the wrong type');
 	}
 
-	// **** INNER **** //
+	// **** HELPER **** //
 	/**
 	 * @description A logger that queries while it loads. Reading the real parameters does the same, and both queries
 	 * go through the plugins that are still loading.
@@ -128,7 +128,6 @@ private class DatabaseLayerPluginsTest {
 		 * @description Runs a query through DatabaseLayer.Soql
 		 */
 		public QueryingLogger() {
-			super();
 			DatabaseLayer.Soql.newQuery(User.SObjectType)?.query();
 		}
 	}

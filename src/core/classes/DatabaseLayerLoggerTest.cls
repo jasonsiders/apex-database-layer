@@ -199,12 +199,33 @@ private class DatabaseLayerLoggerTest {
 	}
 
 	@IsTest
+	private static void shouldLoadThroughTheirParameters() {
+		DatabaseLayerParameter__mdt dmlParam = new DatabaseLayerParameter__mdt(
+			DeveloperName = 'DmlPreAndPostProcessor',
+			Value__c = DatabaseLayerLogger.DebugOnly.class.getName()
+		);
+		DatabaseLayerParameter__mdt soqlParam = new DatabaseLayerParameter__mdt(
+			DeveloperName = 'SoqlPreAndPostProcessor',
+			Value__c = DatabaseLayerLogger.Nebula.class.getName()
+		);
+		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(dmlParam)?.add(soqlParam);
+
+		Test.startTest();
+		DatabaseLayer.Plugins.init();
+		Test.stopTest();
+
+		// Type.newInstance only calls a public no-arg constructor
+		Assert.isInstanceOfType(
+			DatabaseLayer.Plugins.Dml,
+			DatabaseLayerLogger.DebugOnly.class,
+			'Did not load DebugOnly'
+		);
+		Assert.isInstanceOfType(DatabaseLayer.Plugins.Soql, DatabaseLayerLogger.Nebula.class, 'Did not load Nebula');
+	}
+
+	@IsTest
 	private static void shouldDoNothingWithoutNebula() {
-		// Loads the logger the way the framework does, which needs a public constructor
-		String loggerName = DatabaseLayerLogger.Nebula.class.getName();
-		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(loggerName);
-		Dml.PreAndPostProcessor logger = DatabaseLayer.Plugins.Dml;
-		Assert.isNotNull(logger, 'Did not load the logger');
+		DatabaseLayerLogger.Nebula logger = new DatabaseLayerLogger.Nebula(null);
 		CountingRequest request = new CountingRequest();
 		System.DmlException error = new System.DmlException();
 

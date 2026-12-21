@@ -76,7 +76,7 @@ If an exception is thrown during a SOQL operation, the logger adds an `ERROR` en
 - Each entry's origin shows one of the framework's classes, instead of the code that called it. On Nebula v4.18.1 or later, set the `Value__c` of Nebula's `LoggerParameter.IgnoredApexOrigins` record to a JSON array of the framework's classes:
 
 ```json
-["DatabaseLayer", "DatabaseLayerLogger", "DatabaseLayerPlugins", "Dml", "MockDml", "MockRecord", "MockSoql", "Soql"]
+["DatabaseLayer", "DatabaseLayerLogger", "Dml", "MockDml", "MockRecord", "MockSoql", "Soql"]
 ```
 
 ---

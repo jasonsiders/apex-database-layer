@@ -28,8 +28,11 @@ public class DatabaseLayerPlugins {
 	 */
 	public void init() {
 		DatabaseLayer.Utils?.resetParameters();
+		String dmlClassName = DatabaseLayer.Utils?.getParameter(DML_PLUGIN_PARAM);
+		String soqlClassName = DatabaseLayer.Utils?.getParameter(SOQL_PLUGIN_PARAM);
 		Object dmlPlugin = this.initPlugin(DML_PLUGIN_PARAM);
-		Object soqlPlugin = this.isSharedPlugin(dmlPlugin) ? dmlPlugin : this.initPlugin(SOQL_PLUGIN_PARAM);
+		// One instance serves both parameters when they name the same class, so it loads, and warns, once
+		Object soqlPlugin = (soqlClassName == dmlClassName) ? dmlPlugin : this.initPlugin(SOQL_PLUGIN_PARAM);
 		// Skips a plugin of the wrong type, since a TypeException here would break every DatabaseLayer call
 		this.Dml = (dmlPlugin instanceof Dml.PreAndPostProcessor) ? (Dml.PreAndPostProcessor) dmlPlugin : null;
 		this.Soql = (soqlPlugin instanceof Soql.PreAndPostProcessor) ? (Soql.PreAndPostProcessor) soqlPlugin : null;
@@ -53,17 +56,5 @@ public class DatabaseLayerPlugins {
 			System.debug(System.LoggingLevel.WARN, msg);
 			return null;
 		}
-	}
-
-	/**
-	 * @description Checks whether the SOQL parameter names the class the DML plugin loaded from. One instance then
-	 * serves both, so it loads once, and a DatabaseLayerLogger.Nebula without Nebula warns once.
-	 * @param dmlPlugin The loaded DML plugin, or null
-	 * @return True when the DML plugin loaded and both parameters name its class
-	 */
-	private Boolean isSharedPlugin(Object dmlPlugin) {
-		String dmlClassName = DatabaseLayer.Utils?.getParameter(DML_PLUGIN_PARAM);
-		String soqlClassName = DatabaseLayer.Utils?.getParameter(SOQL_PLUGIN_PARAM);
-		return dmlPlugin != null && dmlClassName == soqlClassName;
 	}
 }

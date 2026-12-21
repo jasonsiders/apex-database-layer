@@ -44,8 +44,8 @@ public class DatabaseLayerLogger {
 		public void processPreDml(Dml.Request request) {
 			if (this.isEnabled(this.preAndPostLevel)) {
 				List<String> lines = this.describeDml('Processing', request);
-				DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.preAndPostLevel, lines)
-					?.setRecords(request?.records);
+				DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.preAndPostLevel, lines);
+				entry.records = request?.records;
 				this.writeEntry(entry);
 			}
 		}
@@ -58,9 +58,9 @@ public class DatabaseLayerLogger {
 		public void processPostDml(Dml.Request request, List<Object> databaseResults) {
 			if (this.isEnabled(this.preAndPostLevel)) {
 				List<String> lines = this.describeDml('Processed', request);
-				DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.preAndPostLevel, lines)
-					?.setRecords(request?.records)
-					?.setDatabaseResults(databaseResults);
+				DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.preAndPostLevel, lines);
+				entry.records = request?.records;
+				entry.databaseResults = databaseResults;
 				this.writeEntry(entry);
 			}
 		}
@@ -74,9 +74,9 @@ public class DatabaseLayerLogger {
 			if (this.isEnabled(this.errorLevel)) {
 				List<String> lines = this.describeDml('Error processing', request);
 				lines?.add(error?.toString());
-				DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.errorLevel, lines)
-					?.setRecords(request?.records)
-					?.setError(error);
+				DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.errorLevel, lines);
+				entry.records = request?.records;
+				entry.error = error;
 				this.writeEntry(entry);
 			}
 		}
@@ -107,8 +107,8 @@ public class DatabaseLayerLogger {
 					String serializedResults = String.valueOf(results);
 					lines?.add('Results:\n' + serializedResults);
 				}
-				DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.preAndPostLevel, lines)
-					?.setRecords(records);
+				DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.preAndPostLevel, lines);
+				entry.records = records;
 				this.writeEntry(entry);
 			}
 		}
@@ -122,8 +122,8 @@ public class DatabaseLayerLogger {
 			if (this.isEnabled(this.errorLevel)) {
 				List<String> lines = this.describeSoql('Error processing', request);
 				lines?.add(error?.toString());
-				DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.errorLevel, lines)
-					?.setError(error);
+				DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.errorLevel, lines);
+				entry.error = error;
 				this.writeEntry(entry);
 			}
 		}
@@ -219,15 +219,15 @@ public class DatabaseLayerLogger {
 	 */
 	private class LogEntry {
 		/** @description The entry's level **/
-		public System.LoggingLevel level { get; private set; }
+		public final System.LoggingLevel level;
 		/** @description The parts of the entry's message **/
-		public List<String> lines { get; private set; }
+		public final List<String> lines;
 		/** @description The records the operation read or changed, or null **/
-		public List<SObject> records { get; private set; }
+		public List<SObject> records;
 		/** @description The Database.*Results a DML operation returned, or null **/
-		public List<Object> databaseResults { get; private set; }
+		public List<Object> databaseResults;
 		/** @description The exception a failed operation threw, or null **/
-		public Exception error { get; private set; }
+		public Exception error;
 
 		/**
 		 * @description Starts an entry
@@ -237,36 +237,6 @@ public class DatabaseLayerLogger {
 		private LogEntry(System.LoggingLevel level, List<String> lines) {
 			this.level = level;
 			this.lines = lines;
-		}
-
-		/**
-		 * @description Sets the records the operation read or changed
-		 * @param records The records, or null
-		 * @return This entry
-		 */
-		private DatabaseLayerLogger.LogEntry setRecords(List<SObject> records) {
-			this.records = records;
-			return this;
-		}
-
-		/**
-		 * @description Sets the Database.*Results a DML operation returned
-		 * @param databaseResults The results, or null
-		 * @return This entry
-		 */
-		private DatabaseLayerLogger.LogEntry setDatabaseResults(List<Object> databaseResults) {
-			this.databaseResults = databaseResults;
-			return this;
-		}
-
-		/**
-		 * @description Sets the exception a failed operation threw
-		 * @param error The exception, or null
-		 * @return This entry
-		 */
-		private DatabaseLayerLogger.LogEntry setError(Exception error) {
-			this.error = error;
-			return this;
 		}
 	}
 
@@ -350,7 +320,6 @@ public class DatabaseLayerLogger {
 			List<System.Type> origins = new List<System.Type>{
 				DatabaseLayer.class,
 				DatabaseLayerLogger.class,
-				DatabaseLayerPlugins.class,
 				Dml.class,
 				MockDml.class,
 				MockRecord.class,
