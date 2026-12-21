@@ -3,7 +3,14 @@
  * built-in loggers that can be registered as either plugin.
  */
 public class DatabaseLayerPlugins {
-	// Note: These properties do not use traditional naming conventions to support a 'namespace-like' API
+	/** 
+	 * @description The DatabaseLayerParameter__mdt API name that the framework uses to identify a configured DML Plugin  
+	 **/
+	private static final String DML_PLUGIN_PARAM = 'DmlPreAndPostProcessor';
+	/** 
+	 * @description The DatabaseLayerParameter__mdt API name that the framework uses to identify a configured SOQL Plugin  
+	 **/
+	private static final String SOQL_PLUGIN_PARAM = 'SoqlPreAndPostProcessor';
 	/**
 	 * @description The DML pre and post processor registered by the DmlPreAndPostProcessor parameter, or null
 	 */
@@ -22,8 +29,8 @@ public class DatabaseLayerPlugins {
 	 */
 	public void init() {
 		DatabaseLayer.Utils?.resetParameters();
-		Object dmlPlugin = this.initPlugin('DmlPreAndPostProcessor');
-		Object soqlPlugin = this.isSharedPlugin(dmlPlugin) ? dmlPlugin : this.initPlugin('SoqlPreAndPostProcessor');
+		Object dmlPlugin = this.initPlugin(DML_PLUGIN_PARAM);
+		Object soqlPlugin = this.isSharedPlugin(dmlPlugin) ? dmlPlugin : this.initPlugin(SOQL_PLUGIN_PARAM);
 		// Skips a plugin of the wrong type, since a TypeException here would break every DatabaseLayer call
 		this.Dml = (dmlPlugin instanceof Dml.PreAndPostProcessor) ? (Dml.PreAndPostProcessor) dmlPlugin : null;
 		this.Soql = (soqlPlugin instanceof Soql.PreAndPostProcessor) ? (Soql.PreAndPostProcessor) soqlPlugin : null;
@@ -56,27 +63,19 @@ public class DatabaseLayerPlugins {
 	 * @return True when the DML plugin loaded and both parameters name its class
 	 */
 	private Boolean isSharedPlugin(Object dmlPlugin) {
-		Boolean isShared = false;
-		// Reads the parameters only once the DML plugin loaded: they're cached by then, so the reads can't throw
-		if (dmlPlugin != null) {
-			String dmlClassName = DatabaseLayer.Utils?.getParameter('DmlPreAndPostProcessor');
-			String soqlClassName = DatabaseLayer.Utils?.getParameter('SoqlPreAndPostProcessor');
-			isShared = dmlClassName == soqlClassName;
-		}
-		return isShared;
+		return (
+			dmlPlugin != null && 
+			DatabaseLayer.Utils?.getParameter(DML_PLUGIN_PARAM) == DatabaseLayer.Utils?.getParameter(SOQL_PLUGIN_PARAM)
+		);
 	}
 
 	/**
 	 * @description Finds Nebula's CallableLogger: managed installs use the Nebula namespace, unlocked ones none
 	 * @return A new CallableLogger, or null when Nebula isn't installed
 	 */
-	// Static, so NebulaLogger's constructor can pass its result to this(); inner classes can't declare static methods
 	private static System.Callable findNebulaLogger() {
-		// An empty namespace, since the managed package's Type.forName('CallableLogger') can't see local classes
-		System.Type callableType = System.Type.forName('Nebula', 'CallableLogger') ??
-			System.Type.forName('', 'CallableLogger');
+		Type callableType = Type.forName('Nebula', 'CallableLogger') ?? Type.forName('', 'CallableLogger');
 		Object logger = callableType?.newInstance();
-		// An unrelated class named CallableLogger counts as no Nebula, instead of failing the plugin
 		return (logger instanceof System.Callable) ? (System.Callable) logger : null;
 	}
 
@@ -97,7 +96,7 @@ public class DatabaseLayerPlugins {
 		/**
 		 * @description Reads the log levels from the LoggerPreAndPostLevel and LoggerErrorLevel parameters
 		 */
-		public DebugLogger() {
+		protected DebugLogger() {
 			this.preAndPostLevel = this.readLevel('LoggerPreAndPostLevel', System.LoggingLevel.FINEST);
 			this.errorLevel = this.readLevel('LoggerErrorLevel', System.LoggingLevel.ERROR);
 		}
@@ -349,7 +348,7 @@ public class DatabaseLayerPlugins {
 		/**
 		 * @description Uses Nebula's CallableLogger, when Nebula is installed
 		 */
-		public NebulaLogger() {
+		private NebulaLogger() {
 			this(DatabaseLayerPlugins.findNebulaLogger());
 		}
 
