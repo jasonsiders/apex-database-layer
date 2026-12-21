@@ -122,22 +122,21 @@ public class DatabaseLayerLogger {
 		 * @param entry The entry to write
 		 */
 		protected virtual void writeEntry(DatabaseLayerLogger.LogEntry entry) {
-			String message = this.formatMessage(entry?.lines, entry?.records, entry?.databaseResults);
+			String message = this.formatMessage(entry);
 			System.debug(entry?.level, message);
 		}
 
 		/**
-		 * @description Builds an entry's message, with any records and results the entry can't attach
-		 * @param lines The parts of the entry's message
-		 * @param records The records to write into the message, or null
-		 * @param databaseResults The Database.*Results to write into the message, or null
+		 * @description Builds an entry's message, with its records and results written in, since System.debug
+		 * can't attach them
+		 * @param entry The entry
 		 * @return The message
 		 */
 		@TestVisible
-		protected String formatMessage(List<String> lines, List<SObject> records, List<Object> databaseResults) {
-			this.addSerialized(lines, 'Records', records);
-			this.addSerialized(lines, 'Results', databaseResults);
-			return String.join(lines, '\n---\n');
+		private String formatMessage(DatabaseLayerLogger.LogEntry entry) {
+			entry?.addSerialized('Records', entry?.records);
+			entry?.addSerialized('Results', entry?.databaseResults);
+			return entry?.toMessage();
 		}
 
 		/**
@@ -148,19 +147,6 @@ public class DatabaseLayerLogger {
 		 */
 		protected virtual Boolean isEnabled(System.LoggingLevel level) {
 			return level != System.LoggingLevel.NONE;
-		}
-
-		/**
-		 * @description Adds a serialized value to an entry's message, when there is one
-		 * @param lines The parts of the entry's message
-		 * @param label The value's label, ex: Results
-		 * @param value The value to serialize, or null
-		 */
-		private void addSerialized(List<String> lines, String label, Object value) {
-			if (value != null) {
-				String serialized = JSON.serialize(value);
-				lines?.add(label + ':\n' + serialized);
-			}
 		}
 
 		/**
@@ -206,6 +192,7 @@ public class DatabaseLayerLogger {
 	 * @description One entry from a built-in logger: its level, the parts of its message, and what a logger may
 	 * attach to it
 	 */
+	@TestVisible
 	private class LogEntry {
 		/** @description The entry's level **/
 		public final System.LoggingLevel level;
@@ -223,9 +210,30 @@ public class DatabaseLayerLogger {
 		 * @param level The entry's level
 		 * @param lines The parts of the entry's message
 		 */
+		@TestVisible
 		private LogEntry(System.LoggingLevel level, List<String> lines) {
 			this.level = level;
 			this.lines = lines;
+		}
+
+		/**
+		 * @description Adds a serialized value to the entry's message, when there is one
+		 * @param label The value's label, ex: Results
+		 * @param value The value to serialize, or null
+		 */
+		private void addSerialized(String label, Object value) {
+			if (value != null) {
+				String serialized = JSON.serialize(value);
+				this.lines?.add(label + ':\n' + serialized);
+			}
+		}
+
+		/**
+		 * @description Joins the parts of the entry's message
+		 * @return The message
+		 */
+		private String toMessage() {
+			return String.join(this.lines, '\n---\n');
 		}
 	}
 
@@ -284,7 +292,8 @@ public class DatabaseLayerLogger {
 		private Map<String, Object> buildArguments(DatabaseLayerLogger.LogEntry entry) {
 			List<Object> attachedResults = this.canAttachDatabaseResults ? entry?.databaseResults : null;
 			List<Object> writtenResults = this.canAttachDatabaseResults ? null : entry?.databaseResults;
-			String message = this.formatMessage(entry?.lines, null, writtenResults);
+			entry?.addSerialized('Results', writtenResults);
+			String message = entry?.toMessage();
 			// Nebula v4.14.10 through v4.15.x read tags as a List<String>
 			Map<String, Object> arguments = new Map<String, Object>{
 				'loggingLevel' => entry?.level?.name(),
@@ -335,10 +344,12 @@ public class DatabaseLayerLogger {
 				MockSoql.class,
 				Soql.class
 			};
+			Iterator<System.Type> remainingOrigins = origins?.iterator();
 			Boolean isSupported = true;
-			for (System.Type origin : origins) {
-				// Stops after the first failure, since each one costs a caught exception inside Nebula
-				isSupported = isSupported && this.ignoreOrigin(origin);
+			// Stops at the first failure, since each one costs a caught exception inside Nebula
+			while (isSupported && remainingOrigins?.hasNext() == true) {
+				System.Type origin = remainingOrigins?.next();
+				isSupported = this.ignoreOrigin(origin);
 			}
 			return isSupported;
 		}

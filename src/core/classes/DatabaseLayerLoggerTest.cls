@@ -240,12 +240,13 @@ private class DatabaseLayerLoggerTest {
 	@IsTest
 	private static void shouldWriteRecordsAndResultsIntoTheDebugMessage() {
 		List<String> lines = new List<String>{ 'DML: Processed UPDATE' };
+		DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(System.LoggingLevel.FINEST, lines);
 		Lead record = DatabaseLayerLoggerTest.mockLead();
-		List<SObject> records = new List<SObject>{ record };
-		List<Object> results = new List<Object>{ 'result' };
+		entry.records = new List<SObject>{ record };
+		entry.databaseResults = new List<Object>{ 'result' };
 
 		Test.startTest();
-		String message = new DatabaseLayerLogger.DebugOnly().formatMessage(lines, records, results);
+		String message = new DatabaseLayerLogger.DebugOnly().formatMessage(entry);
 		Test.stopTest();
 
 		Boolean hasRecords = message?.contains('Records:');
