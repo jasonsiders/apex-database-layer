@@ -372,18 +372,13 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		/**
 		 * @description Warns with System.debug that Nebula isn't installed
 		 */
+		// Written with System.debug, since there's no Nebula to write it to
+		@SuppressWarnings('PMD.AvoidDebugStatements')
 		private void warnAboutMissingNebula() {
 			if (this.nebulaCallable == null) {
 				String source = DatabaseLayerLogger.Nebula.class.getName();
 				String message = source + ': Nebula Logger isn\'t installed, so this plugin won\'t log anything';
-				List<String> lines = new List<String>{ message };
-				DatabaseLayerLogger.LogEntry warning = new DatabaseLayerLogger.LogEntry(
-					System.LoggingLevel.WARN,
-					lines
-				);
-				// Written with System.debug, since there's no Nebula to write it to
-				DatabaseLayerLogger.DebugOnly debugLogger = new DatabaseLayerLogger.DebugOnly();
-				debugLogger.writeEntry(warning);
+				System.debug(System.LoggingLevel.WARN, message);
 			}
 		}
 
