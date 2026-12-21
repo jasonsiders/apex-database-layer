@@ -11,7 +11,7 @@ The logger calls Nebula through Nebula's `CallableLogger` class, so Apex Databas
 - Apex Database Layer v4.5.0 or later
 - Nebula Logger v4.14.10 or later, the first version with `CallableLogger`
 
-If Nebula isn't installed, the logger writes the same entries with `System.debug`, like the [debug logger](./The-Plugin-Framework#built-in-loggers).
+If Nebula isn't installed, the logger writes one `WARN` message with `System.debug` when it starts, and logs nothing else.
 
 ### Setup
 

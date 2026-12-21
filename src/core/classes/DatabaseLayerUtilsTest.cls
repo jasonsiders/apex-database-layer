@@ -654,15 +654,17 @@ private class DatabaseLayerUtilsTest {
 	}
 
 	@IsTest
-	private static void shouldFallBackToSystemDebugWithoutNebula() {
-		DatabaseLayerUtilsTest.useLogger(DatabaseLayerUtils.NebulaLogger.class);
+	private static void shouldDoNothingWithoutNebula() {
+		DatabaseLayerUtils.NebulaLogger logger = new DatabaseLayerUtils.NebulaLogger();
+		CountingRequest request = new CountingRequest();
+		System.DmlException error = new System.DmlException();
 
 		Test.startTest();
-		List<Lead> leads = DatabaseLayerUtilsTest.updateAndQuery();
+		logger.processPreDml(request);
+		logger.processDmlError(request, error);
 		Test.stopTest();
 
-		Assert.isInstanceOfType(DatabaseLayer.Utils.Plugins.Dml, DatabaseLayerUtils.NebulaLogger.class, 'Wrong plugin');
-		Assert.areEqual(1, leads?.size(), 'Logging interfered with the query');
+		Assert.areEqual(0, DatabaseLayerUtilsTest.numRequestReads, 'Built entries without Nebula');
 	}
 
 	@IsTest

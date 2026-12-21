@@ -113,7 +113,7 @@ public without sharing class DatabaseLayerUtils {
 		System.Type callableType = System.Type.forName('Nebula', 'CallableLogger') ??
 			System.Type.forName('CallableLogger');
 		Object logger = callableType?.newInstance();
-		// An unrelated class named CallableLogger falls back to System.debug, instead of failing the plugin
+		// An unrelated class named CallableLogger counts as no Nebula, instead of failing the plugin
 		return (logger instanceof System.Callable) ? (System.Callable) logger : null;
 	}
 
@@ -364,8 +364,16 @@ public without sharing class DatabaseLayerUtils {
 		 * @param level The level
 		 * @return True unless the level is NONE
 		 */
-		private Boolean isEnabled(System.LoggingLevel level) {
+		protected virtual Boolean isEnabled(System.LoggingLevel level) {
 			return level != System.LoggingLevel.NONE;
+		}
+
+		/**
+		 * @description Writes a warning about the logger itself, ex: a missing dependency
+		 * @param message The warning
+		 */
+		protected void writeWarning(String message) {
+			System.debug(System.LoggingLevel.WARN, message);
 		}
 
 		/**
@@ -596,7 +604,7 @@ public without sharing class DatabaseLayerUtils {
 
 	/**
 	 * @description Logs each DML and SOQL operation to Nebula Logger through its CallableLogger class, so this
-	 * package doesn't depend on Nebula. Needs Nebula v4.14.10 or later; without Nebula, it logs with System.debug.
+	 * package doesn't depend on Nebula. Needs Nebula v4.14.10 or later; without Nebula, it warns once and does nothing.
 	 * Like the DebugLogger, it never saves the log; the caller's own Logger.saveLog call saves its entries.
 	 */
 	public class NebulaLogger extends DatabaseLayerUtils.DebugLogger {
@@ -606,24 +614,34 @@ public without sharing class DatabaseLayerUtils {
 		private final Boolean isUpstreamReleased;
 
 		/**
-		 * @description Finds Nebula, and tells it to ignore the framework's classes in each entry's origin
+		 * @description Finds Nebula, and tells it to ignore the framework's classes in each entry's origin.
+		 * Without Nebula, warns that it won't log.
 		 */
 		public NebulaLogger() {
 			this.nebula = DatabaseLayerUtils.mockNebulaLogger ?? DatabaseLayerUtils.findNebulaLogger();
 			this.isUpstreamReleased = this.nebula != null && this.ignoreOrigins();
+			if (this.nebula == null) {
+				String source = DatabaseLayerUtils.NebulaLogger.class.getName();
+				this.writeWarning(source + ': Nebula Logger isn\'t installed, so this plugin won\'t log anything');
+			}
 		}
 
 		/**
-		 * @description Adds one entry to Nebula's log, tagged apex-database-layer, or logs with System.debug without Nebula
+		 * @description Adds one entry to Nebula's log, tagged apex-database-layer
 		 * @param entry The entry to write
 		 */
 		protected override void writeEntry(DatabaseLayerUtils.LogEntry entry) {
-			if (this.nebula == null) {
-				super.writeEntry(entry);
-			} else {
-				Map<String, Object> arguments = this.buildArguments(entry);
-				this.nebula?.call('newEntry', arguments);
-			}
+			Map<String, Object> arguments = this.buildArguments(entry);
+			this.nebula?.call('newEntry', arguments);
+		}
+
+		/**
+		 * @description Turns off every entry without Nebula, so the logger does nothing
+		 * @param level The entry's level
+		 * @return True when Nebula is installed and the level isn't NONE
+		 */
+		protected override Boolean isEnabled(System.LoggingLevel level) {
+			return this.nebula != null && super.isEnabled(level);
 		}
 
 		/**

@@ -24,10 +24,10 @@ For the full list of supported parameter names and what they configure, see [Dat
 
 The framework includes two plugins that log each DML and SOQL operation. Both implement `Dml.PreAndPostProcessor` and `Soql.PreAndPostProcessor`. Neither runs by default: to use one, set the `Value__c` of the `DmlPreAndPostProcessor` and/or `SoqlPreAndPostProcessor` parameter to its name.
 
-| Logger        | `Value__c`                        | Logs to                                                                                 |
-| ------------- | --------------------------------- | --------------------------------------------------------------------------------------- |
-| Debug logger  | `DatabaseLayerUtils.DebugLogger`  | `System.debug`                                                                          |
-| Nebula Logger | `DatabaseLayerUtils.NebulaLogger` | [Nebula Logger](./Plugin:-Nebula-Logger), or `System.debug` when Nebula isn't installed |
+| Logger        | `Value__c`                        | Logs to                                  |
+| ------------- | --------------------------------- | ---------------------------------------- |
+| Debug logger  | `DatabaseLayerUtils.DebugLogger`  | `System.debug`                           |
+| Nebula Logger | `DatabaseLayerUtils.NebulaLogger` | [Nebula Logger](./Plugin:-Nebula-Logger) |
 
 Each logger writes an entry just before and just after each operation, and another when an operation fails:
 
