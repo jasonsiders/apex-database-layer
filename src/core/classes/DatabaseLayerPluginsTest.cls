@@ -123,12 +123,23 @@ private class DatabaseLayerPluginsTest {
 	 * @description A logger that queries while it loads. Reading the real parameters does the same, and both queries
 	 * go through the plugins that are still loading.
 	 */
-	public class QueryingLogger extends DatabaseLayerLogger.DebugOnly {
+	public class QueryingLogger extends DatabaseLayerLogger {
+		/** @description The last entry written, or null **/
+		public DatabaseLayerLogger.LogEntry lastEntry;
+
 		/**
 		 * @description Runs a query through DatabaseLayer.Soql
 		 */
 		public QueryingLogger() {
 			DatabaseLayer.Soql.newQuery(User.SObjectType)?.query();
+		}
+
+		/**
+		 * @description Keeps the entry instead of writing it, since this logger only tests loading
+		 * @param entry The entry to write
+		 */
+		protected override void writeEntry(DatabaseLayerLogger.LogEntry entry) {
+			this.lastEntry = entry;
 		}
 	}
 }

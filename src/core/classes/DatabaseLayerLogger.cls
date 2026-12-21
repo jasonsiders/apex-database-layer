@@ -1,127 +1,179 @@
 /**
- * @description The built-in loggers, which log each DML and SOQL operation. Register DatabaseLayerLogger.DebugOnly or
- * DatabaseLayerLogger.Nebula as the DmlPreAndPostProcessor and/or SoqlPreAndPostProcessor parameter.
+ * @description The built-in loggers' shared logic: each logs every DML and SOQL operation before and after it runs, and
+ * when it fails. Register DatabaseLayerLogger.DebugOnly or DatabaseLayerLogger.Nebula as the DmlPreAndPostProcessor
+ * and/or SoqlPreAndPostProcessor parameter. The LoggerPreAndPostLevel and LoggerErrorLevel parameters set their levels.
  */
-public class DatabaseLayerLogger {
+public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, Soql.PreAndPostProcessor {
+	/** @description The level of entries logged before and after each operation **/
+	private final System.LoggingLevel preAndPostLevel;
+	/** @description The level of entries logged when an operation fails **/
+	private final System.LoggingLevel errorLevel;
+
+	/**
+	 * @description Reads the log levels from the LoggerPreAndPostLevel and LoggerErrorLevel parameters
+	 */
+	protected DatabaseLayerLogger() {
+		this.preAndPostLevel = this.readLevel('LoggerPreAndPostLevel', System.LoggingLevel.FINEST);
+		this.errorLevel = this.readLevel('LoggerErrorLevel', System.LoggingLevel.ERROR);
+	}
+
+	/**
+	 * @description Logs a DML operation before it runs
+	 * @param request The DML request about to run
+	 */
+	public void processPreDml(Dml.Request request) {
+		if (this.isEnabled(this.preAndPostLevel)) {
+			List<String> lines = this.describeDml('Processing', request);
+			DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.preAndPostLevel, lines);
+			entry.records = request?.records;
+			this.writeEntry(entry);
+		}
+	}
+
+	/**
+	 * @description Logs a DML operation after it runs
+	 * @param request The DML request that ran
+	 * @param databaseResults The Database.*Results the operation returned
+	 */
+	public void processPostDml(Dml.Request request, List<Object> databaseResults) {
+		if (this.isEnabled(this.preAndPostLevel)) {
+			List<String> lines = this.describeDml('Processed', request);
+			DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.preAndPostLevel, lines);
+			entry.records = request?.records;
+			entry.databaseResults = databaseResults;
+			this.writeEntry(entry);
+		}
+	}
+
+	/**
+	 * @description Logs a DML operation that failed
+	 * @param request The DML request that failed
+	 * @param error The exception the operation threw
+	 */
+	public void processDmlError(Dml.Request request, Exception error) {
+		if (this.isEnabled(this.errorLevel)) {
+			List<String> lines = this.describeDml('Error processing', request);
+			lines?.add(error?.toString());
+			DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.errorLevel, lines);
+			entry.records = request?.records;
+			entry.error = error;
+			this.writeEntry(entry);
+		}
+	}
+
+	/**
+	 * @description Logs a SOQL operation before it runs
+	 * @param request The SOQL request about to run
+	 */
+	public void processPreSoql(Soql.Request request) {
+		if (this.isEnabled(this.preAndPostLevel)) {
+			List<String> lines = this.describeSoql('Processing', request);
+			DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.preAndPostLevel, lines);
+			this.writeEntry(entry);
+		}
+	}
+
+	/**
+	 * @description Logs a SOQL operation after it runs. Results other than records, ex: a count, go in the message.
+	 * @param request The SOQL request that ran
+	 * @param results The operation's results
+	 */
+	public void processPostSoql(Soql.Request request, Object results) {
+		if (this.isEnabled(this.preAndPostLevel)) {
+			List<String> lines = this.describeSoql('Processed', request);
+			List<SObject> records = (results instanceof List<SObject>) ? (List<SObject>) results : null;
+			if (records == null) {
+				// String.valueOf, since cursors and query locators can't be serialized
+				String serializedResults = String.valueOf(results);
+				lines?.add('Results:\n' + serializedResults);
+			}
+			DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.preAndPostLevel, lines);
+			entry.records = records;
+			this.writeEntry(entry);
+		}
+	}
+
+	/**
+	 * @description Logs a SOQL operation that failed
+	 * @param request The SOQL request that failed
+	 * @param error The exception the operation threw
+	 */
+	public void processSoqlError(Soql.Request request, Exception error) {
+		if (this.isEnabled(this.errorLevel)) {
+			List<String> lines = this.describeSoql('Error processing', request);
+			lines?.add(error?.toString());
+			DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.errorLevel, lines);
+			entry.error = error;
+			this.writeEntry(entry);
+		}
+	}
+
+	/**
+	 * @description Writes one entry wherever the logger logs
+	 * @param entry The entry to write
+	 */
+	protected abstract void writeEntry(DatabaseLayerLogger.LogEntry entry);
+
+	/**
+	 * @description Checks whether a level writes entries. Checked before building an entry, so NONE skips
+	 * serializing its request and records.
+	 * @param level The level
+	 * @return True unless the level is NONE
+	 */
+	protected virtual Boolean isEnabled(System.LoggingLevel level) {
+		return level != System.LoggingLevel.NONE;
+	}
+
+	/**
+	 * @description Describes a DML operation, ex: "DML: Processed UPDATE", and its request
+	 * @param action What is happening to the operation, ex: Processed
+	 * @param request The DML request
+	 * @return The parts of the entry's message
+	 */
+	private List<String> describeDml(String action, Dml.Request request) {
+		String operationName = request?.operation?.name()?.removeStart('DO_');
+		String serializedRequest = JSON.serialize(request);
+		return new List<String>{ 'DML: ' + action + ' ' + operationName, 'Request:\n' + serializedRequest };
+	}
+
+	/**
+	 * @description Describes a SOQL operation, ex: "SOQL: Processed QUERY", and its query
+	 * @param action What is happening to the operation, ex: Processed
+	 * @param request The SOQL request
+	 * @return The parts of the entry's message
+	 */
+	private List<String> describeSoql(String action, Soql.Request request) {
+		return new List<String>{ 'SOQL: ' + action + ' ' + request?.operation, request?.queryString };
+	}
+
+	/**
+	 * @description Reads a log level parameter
+	 * @param parameterName The parameter's DeveloperName
+	 * @param defaultLevel The level to use when there's no parameter, or its value isn't a System.LoggingLevel
+	 * @return The level
+	 */
+	private System.LoggingLevel readLevel(String parameterName, System.LoggingLevel defaultLevel) {
+		String levelName = DatabaseLayer.Utils?.getParameter(parameterName);
+		System.LoggingLevel result = defaultLevel;
+		for (System.LoggingLevel level : System.LoggingLevel.values()) {
+			// Apex compares Strings without case, so "debug" matches DEBUG
+			result = (level.name() == levelName) ? level : result;
+		}
+		return result;
+	}
+
 	// **** INNER **** //
 	/**
-	 * @description Logs each DML and SOQL operation with System.debug: before and after it runs, and when it fails.
-	 * Register it as the DmlPreAndPostProcessor and/or SoqlPreAndPostProcessor parameter. The LoggerPreAndPostLevel
-	 * and LoggerErrorLevel parameters set its levels.
+	 * @description Logs each DML and SOQL operation with System.debug
 	 */
 	// Writing to System.debug is this class's job
 	@SuppressWarnings('PMD.AvoidDebugStatements')
-	public virtual class DebugOnly implements Dml.PreAndPostProcessor, Soql.PreAndPostProcessor {
-		/** @description The level of entries logged before and after each operation **/
-		private final System.LoggingLevel preAndPostLevel;
-		/** @description The level of entries logged when an operation fails **/
-		private final System.LoggingLevel errorLevel;
-
-		/**
-		 * @description Reads the log levels from the LoggerPreAndPostLevel and LoggerErrorLevel parameters
-		 */
-		// Public, since Type.newInstance can't call a protected or private constructor
-		public DebugOnly() {
-			this.preAndPostLevel = this.readLevel('LoggerPreAndPostLevel', System.LoggingLevel.FINEST);
-			this.errorLevel = this.readLevel('LoggerErrorLevel', System.LoggingLevel.ERROR);
-		}
-
-		/**
-		 * @description Logs a DML operation before it runs
-		 * @param request The DML request about to run
-		 */
-		public void processPreDml(Dml.Request request) {
-			if (this.isEnabled(this.preAndPostLevel)) {
-				List<String> lines = this.describeDml('Processing', request);
-				DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.preAndPostLevel, lines);
-				entry.records = request?.records;
-				this.writeEntry(entry);
-			}
-		}
-
-		/**
-		 * @description Logs a DML operation after it runs
-		 * @param request The DML request that ran
-		 * @param databaseResults The Database.*Results the operation returned
-		 */
-		public void processPostDml(Dml.Request request, List<Object> databaseResults) {
-			if (this.isEnabled(this.preAndPostLevel)) {
-				List<String> lines = this.describeDml('Processed', request);
-				DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.preAndPostLevel, lines);
-				entry.records = request?.records;
-				entry.databaseResults = databaseResults;
-				this.writeEntry(entry);
-			}
-		}
-
-		/**
-		 * @description Logs a DML operation that failed
-		 * @param request The DML request that failed
-		 * @param error The exception the operation threw
-		 */
-		public void processDmlError(Dml.Request request, Exception error) {
-			if (this.isEnabled(this.errorLevel)) {
-				List<String> lines = this.describeDml('Error processing', request);
-				lines?.add(error?.toString());
-				DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.errorLevel, lines);
-				entry.records = request?.records;
-				entry.error = error;
-				this.writeEntry(entry);
-			}
-		}
-
-		/**
-		 * @description Logs a SOQL operation before it runs
-		 * @param request The SOQL request about to run
-		 */
-		public void processPreSoql(Soql.Request request) {
-			if (this.isEnabled(this.preAndPostLevel)) {
-				List<String> lines = this.describeSoql('Processing', request);
-				DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.preAndPostLevel, lines);
-				this.writeEntry(entry);
-			}
-		}
-
-		/**
-		 * @description Logs a SOQL operation after it runs. Results other than records, ex: a count, go in the message.
-		 * @param request The SOQL request that ran
-		 * @param results The operation's results
-		 */
-		public void processPostSoql(Soql.Request request, Object results) {
-			if (this.isEnabled(this.preAndPostLevel)) {
-				List<String> lines = this.describeSoql('Processed', request);
-				List<SObject> records = (results instanceof List<SObject>) ? (List<SObject>) results : null;
-				if (records == null) {
-					// String.valueOf, since cursors and query locators can't be serialized
-					String serializedResults = String.valueOf(results);
-					lines?.add('Results:\n' + serializedResults);
-				}
-				DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.preAndPostLevel, lines);
-				entry.records = records;
-				this.writeEntry(entry);
-			}
-		}
-
-		/**
-		 * @description Logs a SOQL operation that failed
-		 * @param request The SOQL request that failed
-		 * @param error The exception the operation threw
-		 */
-		public void processSoqlError(Soql.Request request, Exception error) {
-			if (this.isEnabled(this.errorLevel)) {
-				List<String> lines = this.describeSoql('Error processing', request);
-				lines?.add(error?.toString());
-				DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.errorLevel, lines);
-				entry.error = error;
-				this.writeEntry(entry);
-			}
-		}
-
+	public class DebugOnly extends DatabaseLayerLogger {
 		/**
 		 * @description Writes one entry with System.debug, with any records and results in its message
 		 * @param entry The entry to write
 		 */
-		protected virtual void writeEntry(DatabaseLayerLogger.LogEntry entry) {
+		protected override void writeEntry(DatabaseLayerLogger.LogEntry entry) {
 			String message = this.formatMessage(entry);
 			System.debug(entry?.level, message);
 		}
@@ -137,54 +189,6 @@ public class DatabaseLayerLogger {
 			entry?.addSerialized('Records', entry?.records);
 			entry?.addSerialized('Results', entry?.databaseResults);
 			return entry?.toMessage();
-		}
-
-		/**
-		 * @description Checks whether a level writes entries. Checked before building an entry, so NONE skips
-		 * serializing its request and records.
-		 * @param level The level
-		 * @return True unless the level is NONE
-		 */
-		protected virtual Boolean isEnabled(System.LoggingLevel level) {
-			return level != System.LoggingLevel.NONE;
-		}
-
-		/**
-		 * @description Describes a DML operation, ex: "DML: Processed UPDATE", and its request
-		 * @param action What is happening to the operation, ex: Processed
-		 * @param request The DML request
-		 * @return The parts of the entry's message
-		 */
-		private List<String> describeDml(String action, Dml.Request request) {
-			String operationName = request?.operation?.name()?.removeStart('DO_');
-			String serializedRequest = JSON.serialize(request);
-			return new List<String>{ 'DML: ' + action + ' ' + operationName, 'Request:\n' + serializedRequest };
-		}
-
-		/**
-		 * @description Describes a SOQL operation, ex: "SOQL: Processed QUERY", and its query
-		 * @param action What is happening to the operation, ex: Processed
-		 * @param request The SOQL request
-		 * @return The parts of the entry's message
-		 */
-		private List<String> describeSoql(String action, Soql.Request request) {
-			return new List<String>{ 'SOQL: ' + action + ' ' + request?.operation, request?.queryString };
-		}
-
-		/**
-		 * @description Reads a log level parameter
-		 * @param parameterName The parameter's DeveloperName
-		 * @param defaultLevel The level to use when there's no parameter, or its value isn't a System.LoggingLevel
-		 * @return The level
-		 */
-		private System.LoggingLevel readLevel(String parameterName, System.LoggingLevel defaultLevel) {
-			String levelName = DatabaseLayer.Utils?.getParameter(parameterName);
-			System.LoggingLevel result = defaultLevel;
-			for (System.LoggingLevel level : System.LoggingLevel.values()) {
-				// Apex compares Strings without case, so "debug" matches DEBUG
-				result = (level.name() == levelName) ? level : result;
-			}
-			return result;
 		}
 	}
 
@@ -240,9 +244,9 @@ public class DatabaseLayerLogger {
 	/**
 	 * @description Logs each DML and SOQL operation to Nebula Logger through its CallableLogger class, so this
 	 * package doesn't depend on Nebula. Needs Nebula v4.14.10 or later; without Nebula, it warns once and does nothing.
-	 * Like DebugOnly, it never saves the log; the caller's own Logger.saveLog call saves its entries.
+	 * It never saves the log; the caller's own Logger.saveLog call saves its entries.
 	 */
-	public class Nebula extends DatabaseLayerLogger.DebugOnly {
+	public class Nebula extends DatabaseLayerLogger {
 		/** @description Nebula Logger's CallableLogger, or null when Nebula isn't installed **/
 		private System.Callable nebulaCallable;
 		/** @description Whether Nebula takes the databaseResultList argument, which came with the ignoreOrigin action **/
@@ -377,8 +381,9 @@ public class DatabaseLayerLogger {
 					System.LoggingLevel.WARN,
 					lines
 				);
-				// DebugOnly's writeEntry, since this class's override writes to Nebula
-				super.writeEntry(warning);
+				// Written with System.debug, since there's no Nebula to write it to
+				DatabaseLayerLogger.DebugOnly debugLogger = new DatabaseLayerLogger.DebugOnly();
+				debugLogger.writeEntry(warning);
 			}
 		}
 
