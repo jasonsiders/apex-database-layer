@@ -1,4 +1,4 @@
-`DatabaseLayerPlugins.NebulaLogger` is a built-in [plugin](./The-Plugin-Framework) that logs details about your DML and SOQL operations to _Nebula Logger_.
+`DatabaseLayerLogger.Nebula` is a built-in [plugin](./The-Plugin-Framework) that logs details about your DML and SOQL operations to _Nebula Logger_.
 
 [Nebula Logger](https://github.com/jongpie/NebulaLogger/tree/main) is a popular logging framework for Salesforce. Like Apex Database Layer, it's free and open-source.
 
@@ -17,10 +17,10 @@ If Nebula isn't installed, the logger writes one `WARN` message with `System.deb
 
 Create two `DatabaseLayerParameter__mdt` records:
 
-| DeveloperName             | Value                               |
-| ------------------------- | ----------------------------------- |
-| `DmlPreAndPostProcessor`  | `DatabaseLayerPlugins.NebulaLogger` |
-| `SoqlPreAndPostProcessor` | `DatabaseLayerPlugins.NebulaLogger` |
+| DeveloperName             | Value                        |
+| ------------------------- | ---------------------------- |
+| `DmlPreAndPostProcessor`  | `DatabaseLayerLogger.Nebula` |
+| `SoqlPreAndPostProcessor` | `DatabaseLayerLogger.Nebula` |
 
 To log only DML or only SOQL operations, create only that record. To change the level of each entry, see the [`LoggerPreAndPostLevel` and `LoggerErrorLevel`](./DatabaseLayerParameter__mdt) parameters.
 
@@ -76,7 +76,7 @@ If an exception is thrown during a SOQL operation, the logger adds an `ERROR` en
 - Each entry's origin shows one of the framework's classes, instead of the code that called it. On Nebula v4.18.1 or later, set the `Value__c` of Nebula's `LoggerParameter.IgnoredApexOrigins` record to a JSON array of the framework's classes:
 
 ```json
-["DatabaseLayer", "DatabaseLayerPlugins", "Dml", "MockDml", "MockRecord", "MockSoql", "Soql"]
+["DatabaseLayer", "DatabaseLayerLogger", "DatabaseLayerPlugins", "Dml", "MockDml", "MockRecord", "MockSoql", "Soql"]
 ```
 
 ---

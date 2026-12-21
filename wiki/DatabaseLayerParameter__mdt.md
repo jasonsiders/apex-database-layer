@@ -17,11 +17,11 @@ The following parameters are recognized by the framework. Any other `DeveloperNa
 
 ### `DmlPreAndPostProcessor`
 
-|                   |                                                                                                                    |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
-| **Purpose**       | Registers a plugin to run before and after every DML operation                                                     |
-| **Value**         | Fully-qualified Apex class name implementing [`Dml.PreAndPostProcessor`](./The-Dml.PreAndPostProcessor-Interface)  |
-| **Example Value** | `MyDmlLogger`, or a [built-in logger](./The-Plugin-Framework#built-in-loggers): `DatabaseLayerPlugins.DebugLogger` |
+|                   |                                                                                                                   |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Purpose**       | Registers a plugin to run before and after every DML operation                                                    |
+| **Value**         | Fully-qualified Apex class name implementing [`Dml.PreAndPostProcessor`](./The-Dml.PreAndPostProcessor-Interface) |
+| **Example Value** | `MyDmlLogger`, or a [built-in logger](./The-Plugin-Framework#built-in-loggers): `DatabaseLayerLogger.DebugOnly`   |
 
 See [Plugin: Dml.PreAndPostProcessor](./Plugin:-Dml.PreAndPostProcessor) for full setup instructions.
 
@@ -31,7 +31,7 @@ See [Plugin: Dml.PreAndPostProcessor](./Plugin:-Dml.PreAndPostProcessor) for ful
 | ----------------- | ------------------------------------------------------------------------------------------------------------------- |
 | **Purpose**       | Registers a plugin to run before and after every SOQL operation                                                     |
 | **Value**         | Fully-qualified Apex class name implementing [`Soql.PreAndPostProcessor`](./The-Soql.PreAndPostProcessor-Interface) |
-| **Example Value** | `MySoqlLogger`, or a [built-in logger](./The-Plugin-Framework#built-in-loggers): `DatabaseLayerPlugins.DebugLogger` |
+| **Example Value** | `MySoqlLogger`, or a [built-in logger](./The-Plugin-Framework#built-in-loggers): `DatabaseLayerLogger.DebugOnly`    |
 
 See [Plugin: Soql.PreAndPostProcessor](./Plugin:-Soql.PreAndPostProcessor) for full setup instructions.
 
