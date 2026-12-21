@@ -307,7 +307,7 @@ private class DatabaseLayerPluginsTest {
 	@IsTest
 	private static void shouldLoadPluginsWhenTheFrameworkStarts() {
 		// Mock before anything touches DatabaseLayer, so its static initializer reads the mock:
-		String pluginName = DatabaseLayerPlugins.DebugLogger.class.getName();
+		String pluginName = DatabaseLayerPluginsTest.QueryingLogger.class.getName();
 		DatabaseLayerParameter__mdt param = new DatabaseLayerParameter__mdt(
 			DeveloperName = 'DmlPreAndPostProcessor',
 			Value__c = pluginName
@@ -318,7 +318,7 @@ private class DatabaseLayerPluginsTest {
 		Dml.PreAndPostProcessor plugin = DatabaseLayer.Plugins.Dml;
 		Test.stopTest();
 
-		Assert.isInstanceOfType(plugin, DatabaseLayerPlugins.DebugLogger.class, 'Did not load the plugin');
+		Assert.isInstanceOfType(plugin, DatabaseLayerPluginsTest.QueryingLogger.class, 'Did not load the plugin');
 	}
 
 	@IsTest
@@ -383,6 +383,20 @@ private class DatabaseLayerPluginsTest {
 		DatabaseLayer.useMocks();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(loggerName);
 		return nebula;
+	}
+
+	/**
+	 * @description A logger that queries while it loads. Reading the real parameters does the same, and both queries
+	 * go through the plugins that are still loading.
+	 */
+	public class QueryingLogger extends DatabaseLayerPlugins.DebugLogger {
+		/**
+		 * @description Runs a query through DatabaseLayer.Soql
+		 */
+		public QueryingLogger() {
+			super();
+			DatabaseLayer.Soql.newQuery(User.SObjectType)?.query();
+		}
 	}
 
 	/**

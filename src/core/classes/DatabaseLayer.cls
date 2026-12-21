@@ -29,8 +29,9 @@ global class DatabaseLayer {
 	static {
 		INSTANCE = new DatabaseLayer();
 		UTILS = new DatabaseLayerUtils(INSTANCE);
-		// Plugins read their parameters through DatabaseLayer.Utils, so they can only load once it's assigned
 		PLUGINS = new DatabaseLayerPlugins();
+		// Loads only once both are assigned: reading parameters goes through Utils, and its query through Plugins
+		PLUGINS.init();
 	}
 
 	/**

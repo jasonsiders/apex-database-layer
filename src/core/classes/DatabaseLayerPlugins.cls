@@ -21,13 +21,6 @@ public class DatabaseLayerPlugins {
 	public Soql.PreAndPostProcessor Soql { get; private set; }
 
 	/**
-	 * @description Loads the plugins. Build it after DatabaseLayer.Utils, which the plugins read parameters through.
-	 */
-	public DatabaseLayerPlugins() {
-		this.init();
-	}
-
-	/**
 	 * @description Initialize the Dml/Soql plugins based on current DatabaseLayerParameter__mdt values
 	 */
 	public void init() {
@@ -57,19 +50,6 @@ public class DatabaseLayerPlugins {
 			System.debug(System.LoggingLevel.WARN, msg);
 			return null;
 		}
-	}
-
-	/**
-	 * @description Finds Nebula's CallableLogger: managed installs use the Nebula namespace, unlocked ones none
-	 * @return A new CallableLogger, or null when Nebula isn't installed
-	 */
-	private static System.Callable findNebulaLogger() {
-		// An empty namespace, since the managed package's Type.forName('CallableLogger') can't see local classes
-		System.Type callableType = System.Type.forName('Nebula', 'CallableLogger') ??
-			System.Type.forName('', 'CallableLogger');
-		Object logger = callableType?.newInstance();
-		// An unrelated class named CallableLogger counts as no Nebula, instead of failing the plugin
-		return (logger instanceof System.Callable) ? (System.Callable) logger : null;
 	}
 
 	// **** INNER **** //
@@ -351,7 +331,7 @@ public class DatabaseLayerPlugins {
 		 * Without Nebula, warns once per transaction that it won't log.
 		 */
 		public NebulaLogger() {
-			this.nebula = DatabaseLayerPlugins.mockNebulaLogger ?? DatabaseLayerPlugins.findNebulaLogger();
+			this.nebula = DatabaseLayerPlugins.mockNebulaLogger ?? this.findNebulaLogger();
 			this.isUpstreamReleased = this.nebula != null && this.ignoreOrigins();
 			this.warnAboutMissingNebula();
 		}
@@ -439,6 +419,19 @@ public class DatabaseLayerPlugins {
 				this.writeWarning(source + ': Nebula Logger isn\'t installed, so this plugin won\'t log anything');
 				DatabaseLayerPlugins.hasWarnedAboutMissingNebula = true;
 			}
+		}
+
+		/**
+		 * @description Finds Nebula's CallableLogger: managed installs use the Nebula namespace, unlocked ones none
+		 * @return A new CallableLogger, or null when Nebula isn't installed
+		 */
+		private System.Callable findNebulaLogger() {
+			// An empty namespace, since the managed package's Type.forName('CallableLogger') can't see local classes
+			System.Type callableType = System.Type.forName('Nebula', 'CallableLogger') ??
+				System.Type.forName('', 'CallableLogger');
+			Object logger = callableType?.newInstance();
+			// An unrelated class named CallableLogger counts as no Nebula, instead of failing the plugin
+			return (logger instanceof System.Callable) ? (System.Callable) logger : null;
 		}
 
 		/**
