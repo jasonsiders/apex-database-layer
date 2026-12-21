@@ -1188,7 +1188,7 @@ private class DmlTest {
 	@IsTest
 	private static void shouldNotRunProcessorLogicIfNoSettingsDefined() {
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType);
-		DatabaseLayer.Utils.Plugins.init();
+		DatabaseLayer.Plugins.init();
 		Account account = DmlTest.initAccount();
 
 		Test.startTest();

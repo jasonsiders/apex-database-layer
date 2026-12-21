@@ -26,7 +26,7 @@ global class DatabaseLayerTestUtils {
 			Value__c = className
 		);
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(dmlParam)?.add(soqlParam);
-		DatabaseLayer.Utils.Plugins.init();
+		DatabaseLayer.Plugins.init();
 	}
 
 	/**
@@ -94,7 +94,7 @@ global class DatabaseLayerTestUtils {
 			Value__c = value
 		);
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
-		DatabaseLayer.Utils.Plugins.init();
+		DatabaseLayer.Plugins.init();
 	}
 
 	/**

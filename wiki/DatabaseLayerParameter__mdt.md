@@ -17,11 +17,11 @@ The following parameters are recognized by the framework. Any other `DeveloperNa
 
 ### `DmlPreAndPostProcessor`
 
-|                   |                                                                                                                   |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------- |
-| **Purpose**       | Registers a plugin to run before and after every DML operation                                                    |
-| **Value**         | Fully-qualified Apex class name implementing [`Dml.PreAndPostProcessor`](./The-Dml.PreAndPostProcessor-Interface) |
-| **Example Value** | `MyDmlLogger`, or a [built-in logger](./The-Plugin-Framework#built-in-loggers): `DatabaseLayerUtils.DebugLogger`  |
+|                   |                                                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
+| **Purpose**       | Registers a plugin to run before and after every DML operation                                                     |
+| **Value**         | Fully-qualified Apex class name implementing [`Dml.PreAndPostProcessor`](./The-Dml.PreAndPostProcessor-Interface)  |
+| **Example Value** | `MyDmlLogger`, or a [built-in logger](./The-Plugin-Framework#built-in-loggers): `DatabaseLayerPlugins.DebugLogger` |
 
 See [Plugin: Dml.PreAndPostProcessor](./Plugin:-Dml.PreAndPostProcessor) for full setup instructions.
 
@@ -31,7 +31,7 @@ See [Plugin: Dml.PreAndPostProcessor](./Plugin:-Dml.PreAndPostProcessor) for ful
 | ----------------- | ------------------------------------------------------------------------------------------------------------------- |
 | **Purpose**       | Registers a plugin to run before and after every SOQL operation                                                     |
 | **Value**         | Fully-qualified Apex class name implementing [`Soql.PreAndPostProcessor`](./The-Soql.PreAndPostProcessor-Interface) |
-| **Example Value** | `MySoqlLogger`, or a [built-in logger](./The-Plugin-Framework#built-in-loggers): `DatabaseLayerUtils.DebugLogger`   |
+| **Example Value** | `MySoqlLogger`, or a [built-in logger](./The-Plugin-Framework#built-in-loggers): `DatabaseLayerPlugins.DebugLogger` |
 
 See [Plugin: Soql.PreAndPostProcessor](./Plugin:-Soql.PreAndPostProcessor) for full setup instructions.
 
@@ -85,7 +85,7 @@ Before turning it on, pass those values as types instead of Strings: a [`Soql.Da
 
 Parameters are read at runtime using `DatabaseLayerParameter__mdt.getInstance()` — no SOQL is consumed. The framework caches the results for the duration of the transaction.
 
-To re-read parameters after mocking them in a test (e.g., after calling `MockCmdt.mock()`), call `DatabaseLayer.Utils.Plugins.init()` to flush the cache and reload.
+To re-read parameters after mocking them in a test (e.g., after calling `MockCmdt.mock()`), call `DatabaseLayer.Plugins.init()` to flush the cache and reload.
 
 ## Testing With Parameters
 
@@ -107,5 +107,5 @@ DatabaseLayerParameter__mdt mockParam = new DatabaseLayerParameter__mdt(
     Value__c = 'MyDmlPlugin'
 );
 MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(mockParam);
-DatabaseLayer.Utils.Plugins.init();
+DatabaseLayer.Plugins.init();
 ```

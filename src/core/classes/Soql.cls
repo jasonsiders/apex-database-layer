@@ -2383,13 +2383,13 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 */
 		public Object process() {
 			try {
-				DatabaseLayer.Utils.Plugins.Soql?.processPreSoql(this);
+				DatabaseLayer.Plugins.Soql?.processPreSoql(this);
 				this.checkLimits();
 				Object results = this.performQueryOperation();
-				DatabaseLayer.Utils.Plugins.Soql?.processPostSoql(this, results);
+				DatabaseLayer.Plugins.Soql?.processPostSoql(this, results);
 				return results;
 			} catch (Exception error) {
-				DatabaseLayer.Utils.Plugins.Soql?.processSoqlError(this, error);
+				DatabaseLayer.Plugins.Soql?.processSoqlError(this, error);
 				String augmentedMsg = error?.getMessage() + '\nQuery: [' + this.queryString + ']';
 				error?.setMessage(augmentedMsg);
 				throw error;
