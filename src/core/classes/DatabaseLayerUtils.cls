@@ -50,6 +50,8 @@ public without sharing class DatabaseLayerUtils {
 	/** @description Replaces Nebula's CallableLogger in tests, since CI orgs don't have Nebula installed **/
 	@TestVisible
 	private static System.Callable mockNebulaLogger;
+	/** @description Whether a NebulaLogger has warned that Nebula isn't installed, so each transaction warns once **/
+	private static Boolean hasWarnedAboutMissingNebula = false;
 
 	private Map<String, String> parameters {
 		get {
@@ -615,14 +617,15 @@ public without sharing class DatabaseLayerUtils {
 
 		/**
 		 * @description Finds Nebula, and tells it to ignore the framework's classes in each entry's origin.
-		 * Without Nebula, warns that it won't log.
+		 * Without Nebula, warns once per transaction that it won't log.
 		 */
 		public NebulaLogger() {
 			this.nebula = DatabaseLayerUtils.mockNebulaLogger ?? DatabaseLayerUtils.findNebulaLogger();
 			this.isUpstreamReleased = this.nebula != null && this.ignoreOrigins();
-			if (this.nebula == null) {
+			if (this.nebula == null && !DatabaseLayerUtils.hasWarnedAboutMissingNebula) {
 				String source = DatabaseLayerUtils.NebulaLogger.class.getName();
 				this.writeWarning(source + ': Nebula Logger isn\'t installed, so this plugin won\'t log anything');
+				DatabaseLayerUtils.hasWarnedAboutMissingNebula = true;
 			}
 		}
 
