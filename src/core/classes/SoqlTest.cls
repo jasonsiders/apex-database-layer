@@ -1439,16 +1439,7 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldComposeFairlyComplexQuery() {
-		Soql.ParentField profileName = new Soql.ParentField(User.ProfileId, Profile.Name);
-		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)
-			?.addSelect(User.FirstName)
-			?.addSelect(User.LastName)
-			?.addSelect(User.Email)
-			?.addWhere(User.IsActive, Soql.EQUALS, true)
-			?.addWhere(profileName, Soql.EQUALS, 'System Administrator')
-			?.addOrderBy(User.CreatedDate, Soql.SortDirection.ASCENDING)
-			?.setRowLimit(1)
-			?.toSoql();
+		Soql soql = SoqlTest.buildActiveAdminQuery();
 		String expected =
 			'SELECT Id, FirstName, LastName, Email ' +
 			'FROM User ' +
@@ -1463,16 +1454,7 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldResetQuery() {
-		Soql.ParentField profileName = new Soql.ParentField(User.ProfileId, Profile.Name);
-		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)
-			?.addSelect(User.FirstName)
-			?.addSelect(User.LastName)
-			?.addSelect(User.Email)
-			?.addWhere(User.IsActive, Soql.EQUALS, true)
-			?.addWhere(profileName, Soql.EQUALS, 'System Administrator')
-			?.addOrderBy(User.CreatedDate, Soql.SortDirection.ASCENDING)
-			?.setRowLimit(1)
-			?.toSoql();
+		Soql soql = SoqlTest.buildActiveAdminQuery();
 		// Callers may have a need to reset the same query object
 		soql?.reset()?.setRowLimit(1);
 		String expected = 'SELECT Id FROM User LIMIT 1';
@@ -1768,12 +1750,7 @@ private class SoqlTest {
 		String result = condition?.toString();
 		Test.stopTest();
 
-		String dateTimeFormat = 'yyyy-MM-dd\'T\'HH:mm:ss\'Z\'';
-		List<String> dateTimeStrings = new List<String>{
-			firstDateTime?.formatGmt(dateTimeFormat),
-			secondDateTime?.formatGmt(dateTimeFormat)
-		};
-		String expected = 'Id IN (' + String.join(dateTimeStrings, ', ') + ')';
+		String expected = SoqlTest.renderDateTimesCondition(firstDateTime, secondDateTime);
 		Assert.areEqual(expected, result, 'Unexpected condition output');
 	}
 
@@ -1788,12 +1765,7 @@ private class SoqlTest {
 		String result = condition?.toString();
 		Test.stopTest();
 
-		String dateTimeFormat = 'yyyy-MM-dd\'T\'HH:mm:ss\'Z\'';
-		List<String> dateTimeStrings = new List<String>{
-			firstDateTime?.formatGmt(dateTimeFormat),
-			secondDateTime?.formatGmt(dateTimeFormat)
-		};
-		String expected = 'Id IN (' + String.join(dateTimeStrings, ', ') + ')';
+		String expected = SoqlTest.renderDateTimesCondition(firstDateTime, secondDateTime);
 		Assert.areEqual(expected, result, 'Unexpected condition output');
 	}
 
@@ -2933,6 +2905,38 @@ private class SoqlTest {
 	}
 
 	// **** HELPER **** //
+	/**
+	 * @description A query on active admins that uses most clauses, for tests that need a fairly complex one
+	 * @return The query
+	 */
+	private static Soql buildActiveAdminQuery() {
+		Soql.ParentField profileName = new Soql.ParentField(User.ProfileId, Profile.Name);
+		return DatabaseLayer.Soql.newQuery(User.SObjectType)
+			?.addSelect(User.FirstName)
+			?.addSelect(User.LastName)
+			?.addSelect(User.Email)
+			?.addWhere(User.IsActive, Soql.EQUALS, true)
+			?.addWhere(profileName, Soql.EQUALS, 'System Administrator')
+			?.addOrderBy(User.CreatedDate, Soql.SortDirection.ASCENDING)
+			?.setRowLimit(1)
+			?.toSoql();
+	}
+
+	/**
+	 * @description Renders the `Id IN (...)` condition that two DateTimes should output, in GMT
+	 * @param firstDateTime The first value
+	 * @param secondDateTime The second value
+	 * @return The rendered condition
+	 */
+	private static String renderDateTimesCondition(DateTime firstDateTime, DateTime secondDateTime) {
+		String dateTimeFormat = 'yyyy-MM-dd\'T\'HH:mm:ss\'Z\'';
+		List<String> dateTimeStrings = new List<String>{
+			firstDateTime?.formatGmt(dateTimeFormat),
+			secondDateTime?.formatGmt(dateTimeFormat)
+		};
+		return 'Id IN (' + String.join(dateTimeStrings, ', ') + ')';
+	}
+
 	/**
 	 * @description Renders a `Name = <value>` condition for each value
 	 * @param values The condition values

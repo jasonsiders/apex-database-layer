@@ -20,11 +20,8 @@ private class MockDmlTest {
 		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
 
-		Assert.areEqual(leadsToConvert?.size(), results?.size(), 'Wrong # of results');
-		List<SObject> convertedLeads = MockDml.CONVERTED?.getRecords(Lead.SObjectType);
-		Assert.areEqual(results?.size(), convertedLeads?.size(), 'Wrong # of converted records');
+		MockDmlTest.assertLeadsConverted(leadsToConvert, results);
 		for (Database.LeadConvertResult result : results) {
-			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
 			Id leadId = result?.getLeadId();
 			Lead lead = (Lead) MockDml.CONVERTED?.get(leadId);
 			Assert.areNotEqual(null, lead, 'Missing lead: ' + leadId);
@@ -71,11 +68,8 @@ private class MockDmlTest {
 		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
 
-		Assert.areEqual(leadsToConvert?.size(), results?.size(), 'Wrong # of results');
-		List<SObject> convertedLeads = MockDml.CONVERTED?.getRecords(Lead.SObjectType);
-		Assert.areEqual(results?.size(), convertedLeads?.size(), 'Wrong # of converted records');
+		MockDmlTest.assertLeadsConverted(leadsToConvert, results);
 		for (Database.LeadConvertResult result : results) {
-			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
 			Id leadId = result?.getLeadId();
 			Lead lead = leads?.get(leadId);
 			Assert.areNotEqual(null, lead, 'No lead w/matching Id: ' + leadId);
@@ -191,12 +185,9 @@ private class MockDmlTest {
 		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
 
-		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
 		List<SObject> deletedLeads = MockDml.DELETED?.getRecords(Lead.SObjectType);
 		Assert.areEqual(leads?.size(), deletedLeads?.size(), 'Wrong # of deleted records');
-		for (Database.DeleteResult result : results) {
-			Assert.isTrue(result?.isSuccess(), 'Did not succeed');
-		}
+		MockDmlTest.assertDeletesSucceeded(leads, results);
 	}
 
 	@IsTest
@@ -208,12 +199,9 @@ private class MockDmlTest {
 		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
 
-		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
 		List<SObject> deletedLeads = MockDml.DELETED?.getRecords(Lead.SObjectType);
 		Assert.areEqual(leads?.size(), deletedLeads?.size(), 'Wrong # of deleted records');
-		for (Database.DeleteResult result : results) {
-			Assert.isTrue(result?.isSuccess(), 'Did not succeed');
-		}
+		MockDmlTest.assertDeletesSucceeded(leads, results);
 	}
 
 	@IsTest
@@ -225,12 +213,9 @@ private class MockDmlTest {
 		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
 
-		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
 		List<SObject> deletedLeads = MockDml.DELETED?.getRecords(Lead.SObjectType);
 		Assert.areEqual(leads?.size(), deletedLeads?.size(), 'Wrong # of deleted records');
-		for (Database.DeleteResult result : results) {
-			Assert.isTrue(result?.isSuccess(), 'Did not succeed');
-		}
+		MockDmlTest.assertDeletesSucceeded(leads, results);
 	}
 
 	@IsTest
@@ -298,13 +283,9 @@ private class MockDmlTest {
 		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
 
-		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
 		List<SObject> insertedLeads = MockDml.INSERTED?.getRecords(Lead.SObjectType);
 		Assert.areEqual(leads?.size(), insertedLeads?.size(), 'Wrong # of inserted records');
-		for (Database.SaveResult result : results) {
-			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
-			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
-		}
+		MockDmlTest.assertSavesSucceeded(leads, results);
 	}
 
 	@IsTest
@@ -316,13 +297,9 @@ private class MockDmlTest {
 		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
 
-		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
 		List<SObject> insertedLeads = MockDml.INSERTED?.getRecords(Lead.SObjectType);
 		Assert.areEqual(leads?.size(), insertedLeads?.size(), 'Wrong # of inserted records');
-		for (Database.SaveResult result : results) {
-			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
-			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
-		}
+		MockDmlTest.assertSavesSucceeded(leads, results);
 	}
 
 	@IsTest
@@ -334,13 +311,9 @@ private class MockDmlTest {
 		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
 
-		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
 		List<SObject> insertedLeads = MockDml.INSERTED?.getRecords(Lead.SObjectType);
 		Assert.areEqual(leads?.size(), insertedLeads?.size(), 'Wrong # of inserted records');
-		for (Database.SaveResult result : results) {
-			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
-			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
-		}
+		MockDmlTest.assertSavesSucceeded(leads, results);
 	}
 
 	@IsTest
@@ -558,13 +531,9 @@ private class MockDmlTest {
 		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
 
-		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
 		List<SObject> updatedLeads = MockDml.UPDATED?.getRecords(Lead.SObjectType);
 		Assert.areEqual(leads?.size(), updatedLeads?.size(), 'Wrong # of updated records');
-		for (Database.SaveResult result : results) {
-			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
-			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
-		}
+		MockDmlTest.assertSavesSucceeded(leads, results);
 	}
 
 	@IsTest
@@ -576,13 +545,9 @@ private class MockDmlTest {
 		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
 
-		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
 		List<SObject> updatedLeads = MockDml.UPDATED?.getRecords(Lead.SObjectType);
 		Assert.areEqual(leads?.size(), updatedLeads?.size(), 'Wrong # of updated records');
-		for (Database.SaveResult result : results) {
-			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
-			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
-		}
+		MockDmlTest.assertSavesSucceeded(leads, results);
 	}
 
 	@IsTest
@@ -594,13 +559,9 @@ private class MockDmlTest {
 		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
 
-		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
 		List<SObject> updatedLeads = MockDml.UPDATED?.getRecords(Lead.SObjectType);
 		Assert.areEqual(leads?.size(), updatedLeads?.size(), 'Wrong # of updated records');
-		for (Database.SaveResult result : results) {
-			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
-			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
-		}
+		MockDmlTest.assertSavesSucceeded(leads, results);
 	}
 
 	@IsTest
@@ -998,13 +959,7 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(true, result?.isSuccess(), 'DML failed: ' + result?.getErrors());
-		Assert.areEqual(1, DatabaseLayerTestUtils.DmlPluginSpy?.numPreCalls, 'Wrong number of pre-dml plugin calls');
-		Assert.areEqual(
-			0,
-			DatabaseLayerTestUtils.DmlPluginSpy?.numErrorCalls,
-			'Wrong number of dml error plugin calls'
-		);
-		Assert.areEqual(1, DatabaseLayerTestUtils.DmlPluginSpy?.numPostCalls, 'Wrong number of post-dml plugin calls');
+		MockDmlTest.assertPluginCalls(1, 0, 1);
 	}
 
 	@IsTest
@@ -1023,13 +978,7 @@ private class MockDmlTest {
 		}
 		Test.stopTest();
 
-		Assert.areEqual(1, DatabaseLayerTestUtils.DmlPluginSpy?.numPreCalls, 'Wrong number of pre-dml plugin calls');
-		Assert.areEqual(
-			1,
-			DatabaseLayerTestUtils.DmlPluginSpy?.numErrorCalls,
-			'Wrong number of dml error plugin calls'
-		);
-		Assert.areEqual(0, DatabaseLayerTestUtils.DmlPluginSpy?.numPostCalls, 'Wrong number of post-dml plugin calls');
+		MockDmlTest.assertPluginCalls(1, 1, 0);
 	}
 
 	@IsTest
@@ -1042,13 +991,7 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(true, result?.isSuccess(), 'DML failed: ' + result?.getErrors());
-		Assert.areEqual(0, DatabaseLayerTestUtils.DmlPluginSpy?.numPreCalls, 'Wrong number of pre-dml plugin calls');
-		Assert.areEqual(
-			0,
-			DatabaseLayerTestUtils.DmlPluginSpy?.numErrorCalls,
-			'Wrong number of dml error plugin calls'
-		);
-		Assert.areEqual(0, DatabaseLayerTestUtils.DmlPluginSpy?.numPostCalls, 'Wrong number of post-dml plugin calls');
+		MockDmlTest.assertPluginCalls(0, 0, 0);
 	}
 
 	@IsTest
@@ -1061,13 +1004,7 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(true, result?.isSuccess(), 'DML failed: ' + result?.getErrors());
-		Assert.areEqual(0, DatabaseLayerTestUtils.DmlPluginSpy?.numPreCalls, 'Wrong number of pre-dml plugin calls');
-		Assert.areEqual(
-			0,
-			DatabaseLayerTestUtils.DmlPluginSpy?.numErrorCalls,
-			'Wrong number of dml error plugin calls'
-		);
-		Assert.areEqual(0, DatabaseLayerTestUtils.DmlPluginSpy?.numPostCalls, 'Wrong number of post-dml plugin calls');
+		MockDmlTest.assertPluginCalls(0, 0, 0);
 	}
 
 	@IsTest
@@ -1081,16 +1018,76 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(true, result?.isSuccess(), 'DML failed: ' + result?.getErrors());
-		Assert.areEqual(0, DatabaseLayerTestUtils.DmlPluginSpy?.numPreCalls, 'Wrong number of pre-dml plugin calls');
-		Assert.areEqual(
-			0,
-			DatabaseLayerTestUtils.DmlPluginSpy?.numErrorCalls,
-			'Wrong number of dml error plugin calls'
-		);
-		Assert.areEqual(0, DatabaseLayerTestUtils.DmlPluginSpy?.numPostCalls, 'Wrong number of post-dml plugin calls');
+		MockDmlTest.assertPluginCalls(0, 0, 0);
 	}
 
 	// **** HELPER **** //
+	/**
+	 * @description Checks the results of a mocked delete that should have succeeded for every record
+	 * @param records The records passed to the delete
+	 * @param results The results the delete returned
+	 */
+	private static void assertDeletesSucceeded(List<SObject> records, List<Database.DeleteResult> results) {
+		Assert.areEqual(records?.size(), results?.size(), 'Wrong # of results');
+		for (Database.DeleteResult result : results) {
+			Assert.isTrue(result?.isSuccess(), 'Did not succeed');
+		}
+	}
+
+	/**
+	 * @description Checks that a mocked conversion succeeded for every lead, and MockDml registered each one
+	 * @param leadsToConvert The lead conversions passed to the convert
+	 * @param results The results the convert returned
+	 */
+	private static void assertLeadsConverted(
+		List<Database.LeadConvert> leadsToConvert,
+		List<Database.LeadConvertResult> results
+	) {
+		Assert.areEqual(leadsToConvert?.size(), results?.size(), 'Wrong # of results');
+		List<SObject> convertedLeads = MockDml.CONVERTED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(results?.size(), convertedLeads?.size(), 'Wrong # of converted records');
+		for (Database.LeadConvertResult result : results) {
+			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
+		}
+	}
+
+	/**
+	 * @description Checks how many times the sample DML plugin ran each of its hooks
+	 * @param preCalls The expected # of pre-DML calls
+	 * @param errorCalls The expected # of DML error calls
+	 * @param postCalls The expected # of post-DML calls
+	 */
+	private static void assertPluginCalls(Integer preCalls, Integer errorCalls, Integer postCalls) {
+		Assert.areEqual(
+			preCalls,
+			DatabaseLayerTestUtils.DmlPluginSpy?.numPreCalls,
+			'Wrong number of pre-dml plugin calls'
+		);
+		Assert.areEqual(
+			errorCalls,
+			DatabaseLayerTestUtils.DmlPluginSpy?.numErrorCalls,
+			'Wrong number of dml error plugin calls'
+		);
+		Assert.areEqual(
+			postCalls,
+			DatabaseLayerTestUtils.DmlPluginSpy?.numPostCalls,
+			'Wrong number of post-dml plugin calls'
+		);
+	}
+
+	/**
+	 * @description Checks the results of a mocked insert or update that should have succeeded for every record
+	 * @param records The records passed to the DML
+	 * @param results The results the DML returned
+	 */
+	private static void assertSavesSucceeded(List<SObject> records, List<Database.SaveResult> results) {
+		Assert.areEqual(records?.size(), results?.size(), 'Wrong # of results');
+		for (Database.SaveResult result : results) {
+			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
+			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
+		}
+	}
+
 	/**
 	 * @description Builds a lead conversion for a lead
 	 * @param leadId The lead's Id, or null to build a conversion that is missing one

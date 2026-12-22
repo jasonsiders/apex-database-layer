@@ -1,7 +1,4 @@
 engines:
-  # CPD rules can't be selectively disabled via @SuppressWarnings
-  cpd:
-    disable_engine: true
   # This isn't a js project, and eslint throws an error since no .eslint config file defined (in a /lwc directory)
   eslint:
     disable_engine: true

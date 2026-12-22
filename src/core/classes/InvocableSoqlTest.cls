@@ -1441,20 +1441,14 @@ private with sharing class InvocableSoqlTest {
 
 		// The contacts with no account merge too, as a blank among the accounts:
 		Assert.areEqual(1, spy.queries?.size(), 'Wrong # of queries');
-		Map<Id, List<SObject>> contactsByAccount = batch.groupByAccount();
-		for (Integer index = 0; index < batch.contacts?.size(); index++) {
-			List<SObject> siblings = contactsByAccount?.get(batch.contacts?.get(index)?.AccountId);
-			Assert.areEqual(siblings, outputs?.get(index)?.records, 'Wrong output for contact ' + index);
-		}
+		batch.assertSiblings(outputs);
 	}
 
 	@IsTest
 	private static void shouldRunOneQueryForATriggerBatchExcludingEachRecord() {
 		InvocableSoqlTest.TriggerBatch batch = new InvocableSoqlTest.TriggerBatch(40);
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(batch.contacts);
-		InvocableSoqlTest.QueryBuilder query = batch.initSiblingQuery();
-		query?.addSlotCondition('Id', 'NOT_EQUALS', 'text2');
-		List<InvocableSoql.Input> inputs = batch.toInputs(query);
+		List<InvocableSoql.Input> inputs = batch.toInputsExcludingSelf();
 
 		Test.startTest();
 		List<InvocableSoql.Output> outputs = InvocableSoql.invoke(inputs);
@@ -1468,9 +1462,7 @@ private with sharing class InvocableSoqlTest {
 	private static void shouldRunOneQueryForATriggerBatchWithNoAccounts() {
 		InvocableSoqlTest.TriggerBatch batch = new InvocableSoqlTest.TriggerBatch(0);
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(batch.contacts);
-		InvocableSoqlTest.QueryBuilder query = batch.initSiblingQuery();
-		query?.addSlotCondition('Id', 'NOT_EQUALS', 'text2');
-		List<InvocableSoql.Input> inputs = batch.toInputs(query);
+		List<InvocableSoql.Input> inputs = batch.toInputsExcludingSelf();
 
 		Test.startTest();
 		List<InvocableSoql.Output> outputs = InvocableSoql.invoke(inputs);
@@ -1535,12 +1527,7 @@ private with sharing class InvocableSoqlTest {
 
 		// Every title merges, including the blank one; the rest match nothing:
 		Assert.areEqual(1, spy.queries?.size(), 'Wrong # of queries');
-		for (Integer index = 0; index < inputs?.size(); index++) {
-			String title = inputs?.get(index)?.text1;
-			List<String> names = InvocableSoqlTest.getNames(outputs?.get(index));
-			List<String> expected = expectedNames?.get(title) ?? new List<String>{};
-			Assert.areEqual(expected, names, 'Wrong output for title ' + title);
-		}
+		InvocableSoqlTest.assertNamesByTitle(expectedNames, inputs, outputs);
 	}
 
 	@IsTest
@@ -1575,12 +1562,7 @@ private with sharing class InvocableSoqlTest {
 
 		// A blank pattern merges too, and matches blank names, of which there are none:
 		Assert.areEqual(1, spy.queries?.size(), 'Wrong # of queries');
-		for (Integer index = 0; index < inputs?.size(); index++) {
-			String title = inputs?.get(index)?.text1;
-			List<String> names = InvocableSoqlTest.getNames(outputs?.get(index));
-			List<String> expected = expectedNames?.get(title) ?? new List<String>{};
-			Assert.areEqual(expected, names, 'Wrong output for title ' + title);
-		}
+		InvocableSoqlTest.assertNamesByTitle(expectedNames, inputs, outputs);
 	}
 
 	@IsTest
@@ -1627,10 +1609,8 @@ private with sharing class InvocableSoqlTest {
 		// Each ID excludes one row at most, so every interview's rows are within its limit, offset, and one more:
 		Assert.areEqual(1, spy.queries?.size(), 'Wrong # of queries');
 		Assert.areEqual(3, spy.queries?.get(0)?.rowLimit, 'Wrong merged limit');
-		List<String> firstNames = InvocableSoqlTest.getNames(outputs?.get(0));
-		List<String> secondNames = InvocableSoqlTest.getNames(outputs?.get(1));
-		Assert.areEqual(new List<String>{ 'Gamma' }, firstNames, 'Wrong 1st output');
-		Assert.areEqual(new List<String>{ 'Gamma' }, secondNames, 'Wrong 2nd output');
+		InvocableSoqlTest.assertNames(new List<String>{ 'Gamma' }, outputs?.get(0), 'Wrong 1st output');
+		InvocableSoqlTest.assertNames(new List<String>{ 'Gamma' }, outputs?.get(1), 'Wrong 2nd output');
 	}
 
 	@IsTest
@@ -1652,10 +1632,8 @@ private with sharing class InvocableSoqlTest {
 
 		Assert.areEqual(1, spy.queries?.size(), 'Wrong # of queries');
 		Assert.areEqual(3, spy.queries?.get(0)?.rowLimit, 'Wrong merged limit');
-		List<String> firstNames = InvocableSoqlTest.getNames(outputs?.get(0));
-		List<String> secondNames = InvocableSoqlTest.getNames(outputs?.get(1));
-		Assert.areEqual(new List<String>{ 'Gamma' }, firstNames, 'Wrong 1st output');
-		Assert.areEqual(new List<String>{ 'Beta' }, secondNames, 'Wrong 2nd output');
+		InvocableSoqlTest.assertNames(new List<String>{ 'Gamma' }, outputs?.get(0), 'Wrong 1st output');
+		InvocableSoqlTest.assertNames(new List<String>{ 'Beta' }, outputs?.get(1), 'Wrong 2nd output');
 	}
 
 	@IsTest
@@ -1700,10 +1678,8 @@ private with sharing class InvocableSoqlTest {
 
 		// The merged query locks only rows some interview locks on its own:
 		Assert.areEqual(1, spy.queries?.size(), 'Wrong # of queries');
-		List<String> firstNames = InvocableSoqlTest.getNames(outputs?.get(0));
-		List<String> secondNames = InvocableSoqlTest.getNames(outputs?.get(1));
-		Assert.areEqual(new List<String>{ 'Acme' }, firstNames, 'Wrong 1st output');
-		Assert.areEqual(new List<String>{ 'Beta' }, secondNames, 'Wrong 2nd output');
+		InvocableSoqlTest.assertNames(new List<String>{ 'Acme' }, outputs?.get(0), 'Wrong 1st output');
+		InvocableSoqlTest.assertNames(new List<String>{ 'Beta' }, outputs?.get(1), 'Wrong 2nd output');
 	}
 
 	@IsTest
@@ -1726,10 +1702,8 @@ private with sharing class InvocableSoqlTest {
 
 		// Each ID finds one row at most, so the merged query locks only rows the interviews lock on their own:
 		Assert.areEqual(1, spy.queries?.size(), 'Wrong # of queries');
-		List<String> firstNames = InvocableSoqlTest.getNames(outputs?.get(0));
-		List<String> secondNames = InvocableSoqlTest.getNames(outputs?.get(1));
-		Assert.areEqual(new List<String>{ 'Acme' }, firstNames, 'Wrong 1st output');
-		Assert.areEqual(new List<String>{ 'Beta' }, secondNames, 'Wrong 2nd output');
+		InvocableSoqlTest.assertNames(new List<String>{ 'Acme' }, outputs?.get(0), 'Wrong 1st output');
+		InvocableSoqlTest.assertNames(new List<String>{ 'Beta' }, outputs?.get(1), 'Wrong 2nd output');
 	}
 
 	@IsTest
@@ -2518,6 +2492,25 @@ private with sharing class InvocableSoqlTest {
 	}
 
 	/**
+	 * @description Asserts each output's record names, by the title its input passed in text1
+	 * @param expectedNames Each title's names, in order; a title not in the map expects none
+	 * @param inputs One input per interview
+	 * @param outputs One output per input
+	 */
+	private static void assertNamesByTitle(
+		Map<String, List<String>> expectedNames,
+		List<InvocableSoql.Input> inputs,
+		List<InvocableSoql.Output> outputs
+	) {
+		for (Integer index = 0; index < inputs?.size(); index++) {
+			String title = inputs?.get(index)?.text1;
+			List<String> names = InvocableSoqlTest.getNames(outputs?.get(index));
+			List<String> expected = expectedNames?.get(title) ?? new List<String>{};
+			Assert.areEqual(expected, names, 'Wrong output for title ' + title);
+		}
+	}
+
+	/**
 	 * @description Asserts text ends with a suffix
 	 * @param text The text, ex: a query string
 	 * @param suffix The suffix
@@ -2926,6 +2919,16 @@ private with sharing class InvocableSoqlTest {
 		}
 
 		/**
+		 * @description Each interview also leaves out its own record: `Id != {!$Record.Id}`
+		 * @return One input per contact
+		 */
+		private List<InvocableSoql.Input> toInputsExcludingSelf() {
+			InvocableSoqlTest.QueryBuilder query = this.initSiblingQuery();
+			query?.addSlotCondition('Id', 'NOT_EQUALS', 'text2');
+			return this.toInputs(query);
+		}
+
+		/**
 		 * @description Groups the contacts by account, in batch order
 		 * @return Each account's contacts, including the blank account's
 		 */
@@ -2937,6 +2940,19 @@ private with sharing class InvocableSoqlTest {
 				contactsByAccount?.put(contact?.AccountId, siblings);
 			}
 			return contactsByAccount;
+		}
+
+		/**
+		 * @description Asserts each contact got its account's contacts, itself included
+		 * @param outputs One output per contact, in batch order
+		 */
+		private void assertSiblings(List<InvocableSoql.Output> outputs) {
+			Map<Id, List<SObject>> contactsByAccount = this.groupByAccount();
+			for (Integer index = 0; index < this.contacts?.size(); index++) {
+				Contact contact = this.contacts?.get(index);
+				List<SObject> siblings = contactsByAccount?.get(contact?.AccountId);
+				Assert.areEqual(siblings, outputs?.get(index)?.records, 'Wrong output for contact ' + index);
+			}
 		}
 
 		/**

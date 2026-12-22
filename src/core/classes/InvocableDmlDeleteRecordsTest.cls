@@ -25,7 +25,8 @@ private class InvocableDmlDeleteRecordsTest {
 		Assert.isTrue(success?.isSuccess, 'Valid record failed: ' + success?.errors);
 		Assert.areEqual(accounts?.get(0)?.Id, success?.id, 'Result does not match its record');
 		Assert.isFalse(failure?.isSuccess, 'Invalid record succeeded');
-		Assert.isFalse(failure?.errors?.isEmpty(), 'Failure has no errors');
+		Boolean isAlreadyDeleted = failure?.errors?.get(0)?.startsWith('ENTITY_IS_DELETED: ');
+		Assert.isTrue(isAlreadyDeleted, 'Wrong error: ' + failure?.errors);
 		Assert.areEqual(0, [SELECT COUNT() FROM Account], 'Valid record was not deleted');
 	}
 
