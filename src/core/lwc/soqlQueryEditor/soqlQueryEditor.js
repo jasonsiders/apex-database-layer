@@ -150,10 +150,17 @@ const MULTI_VALUE_OPERATORS = ["INCLUDES", "EXCLUDES"];
 const NEW_CONDITION = { field: null, operator: null };
 // Like Get Records, a blank value checks whether the field is blank; elsewhere a blank wouldn't match what it does there
 const BLANK_VALUE_OPERATORS = ["EQUALS", "NOT_EQUALS"];
+/**
+ * @description Builds the combobox options for a kind's operators
+ * @param {Array} operators The operators, ex: `["EQUALS", "NOT_EQUALS"]`
+ * @returns {Array} The options, labeled like Get Records
+ */
+const toOperatorOptions = (operators) =>
+	operators.map((operator) => ({ label: OPERATOR_LABELS[operator], value: operator }));
 // Combobox options for each kind's operators, built once
 const OPERATOR_OPTION_ENTRIES = Object.entries(OPERATORS).map(([kind, operators]) => [
 	kind,
-	operators.map((operator) => ({ label: OPERATOR_LABELS[operator], value: operator }))
+	toOperatorOptions(operators)
 ]);
 const OPERATOR_OPTIONS = Object.fromEntries(OPERATOR_OPTION_ENTRIES);
 const RECORD_SLOTS = toSlotNames(RECORD_SLOT_PREFIX);
@@ -187,8 +194,8 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	_accessLevelHelp = UNKNOWN_SYSTEM_MODE.help;
 	_accessLevels = UNKNOWN_SYSTEM_MODE.options;
 	_definition = parseDefinition();
-	// Each condition's field, by path, once resolved
-	_fields = {};
+	// Each condition's field, once resolved
+	_fieldsByPath = {};
 	// Once Flow Builder validates, errors track each change, so a fixed problem's error clears
 	_hasValidated = false;
 	_isCustomLogic = false;
@@ -212,11 +219,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 */
 	renderedCallback() {
 		const inputs = this.template.querySelectorAll("[data-error]");
-		inputs.forEach((input) => {
-			const message = this._errors[input.dataset.error] ?? "";
-			input.setCustomValidity(message);
-			input.reportValidity();
-		});
+		inputs.forEach((input) => this._showInputError(input));
 	}
 
 	// **** GETTERS **** //
@@ -275,8 +278,8 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 
 	get logicOptions() {
 		const objectLabel = this._getObjectLabel();
-		const none = { label: `None—Get All ${objectLabel} Records`, value: NO_FILTER };
-		return [none, ...LOGIC_OPTIONS];
+		const noFilterOption = { label: `None—Get All ${objectLabel} Records`, value: NO_FILTER };
+		return [noFilterOption, ...LOGIC_OPTIONS];
 	}
 
 	get objectApiName() {
@@ -337,12 +340,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	set inputVariables(value) {
 		this._inputVariables = value ?? [];
 		this._values = this._initValues();
-		const json = this._values.queryDefinition?.value;
-		if (json !== this._savedJson) {
-			this._savedJson = json;
-			this._definition = parseDefinition(json);
-			this._resolveFields();
-		}
+		this._applyDefinition();
 	}
 
 	// **** API METHODS **** //
@@ -420,7 +418,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	handleConditionFieldChange(event) {
 		const index = Number(event.target.dataset.index);
 		const { value, field } = event.detail;
-		this._fields = { ...this._fields, [value]: field };
+		this._fieldsByPath = { ...this._fieldsByPath, [value]: field };
 		this._releaseSlot(this._definition.conditions[index]);
 		const operator = value ? OPERATORS[toKind(field)][0] : null;
 		this._replaceCondition(index, { field: value, operator });
@@ -496,14 +494,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	handleObjectChange(event) {
 		const objectApiName = event.detail.value;
 		if (objectApiName !== this.objectApiName) {
-			this._releaseAllSlots();
-			this._isCustomLogic = false;
-			// Replaced, not merged, so the old object's logic and options go too
-			// Like Get Records, a new query filters by all conditions, starting with an empty one
-			const conditions = objectApiName ? [NEW_CONDITION] : [];
-			this._definition = parseDefinition();
-			this._updateDefinition({ objectApiName, conditions, conditionLogic: "AND" });
-			this._setGenericTypes(objectApiName);
+			this._startQuery(objectApiName);
 		}
 	}
 
@@ -524,13 +515,13 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		const index = Number(event.target.dataset.index);
 		const condition = this._definition.conditions[index];
 		const operator = event.detail.value;
-		const field = this._fields[condition.field];
+		const field = this._fieldsByPath[condition.field];
 		const isSameValueType = this._getValueKey(field, operator) === this._getValueKey(field, condition.operator);
 		if (!isSameValueType) {
 			this._releaseSlot(condition);
 		}
-		const cleared = { field: condition.field, operator };
-		this._replaceCondition(index, isSameValueType ? { ...condition, operator } : cleared);
+		const clearedCondition = { field: condition.field, operator };
+		this._replaceCondition(index, isSameValueType ? { ...condition, operator } : clearedCondition);
 	}
 
 	/**
@@ -539,16 +530,9 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 */
 	handleRemoveCondition(event) {
 		const index = Number(event.target.dataset.index);
-		const removed = index + 1;
 		this._releaseSlot(this._definition.conditions[index]);
-		// Later conditions move up a number; a reference to the removed one becomes `?`, which validate() flags
-		const renumber = (text) => {
-			const number = Number(text);
-			return number === removed ? "?" : String(number > removed ? number - 1 : number);
-		};
-		const logic = this._definition.conditionLogic;
 		const conditions = removeItem(this._definition.conditions, index);
-		const conditionLogic = this.isCustomLogic ? logic.replace(/\d+/g, renumber) : logic;
+		const conditionLogic = this._renumberLogic(index + 1);
 		this._updateDefinition({ conditions, conditionLogic });
 	}
 
@@ -613,8 +597,8 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 * @param {String} mode `AND`, `OR`, or `CUSTOM`
 	 */
 	_filterBy(mode) {
-		const existing = this._definition.conditions;
-		const conditions = existing.length ? existing : [NEW_CONDITION];
+		const existingConditions = this._definition.conditions;
+		const conditions = existingConditions.length ? existingConditions : [NEW_CONDITION];
 		const numbers = conditions.map((condition, index) => index + 1);
 		const conditionLogic = mode === CUSTOM ? numbers.join(" AND ") : mode;
 		this._updateDefinition({ conditions, conditionLogic });
@@ -627,8 +611,8 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 * @returns {String} The slot's name, or null when all of them are taken
 	 */
 	_findFreeSlot(prefix, index) {
-		const used = removeItem(this._definition.conditions, index).map((condition) => condition.slot);
-		return toSlotNames(prefix).find((name) => !used.includes(name)) ?? null;
+		const usedSlots = removeItem(this._definition.conditions, index).map((condition) => condition.slot);
+		return toSlotNames(prefix).find((name) => !usedSlots.includes(name)) ?? null;
 	}
 
 	/**
@@ -690,6 +674,18 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	}
 
 	/**
+	 * @description Reads the saved query definition, unless it's the JSON this editor last saved
+	 */
+	_applyDefinition() {
+		const json = this._values.queryDefinition?.value;
+		if (json !== this._savedJson) {
+			this._savedJson = json;
+			this._definition = parseDefinition(json);
+			this._resolveFields();
+		}
+	}
+
+	/**
 	 * @description Shows System Mode's label and the Access Level help for the org's sharing
 	 * @param {Object} systemMode The options and help, from `toSystemMode`
 	 */
@@ -703,8 +699,8 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 * @returns {String} The label, or the API name until the objects load
 	 */
 	_getObjectLabel() {
-		const object = this._objects.find((candidate) => candidate.value === this.objectApiName);
-		return object?.label ?? this.objectApiName;
+		const objectOption = this._objects.find((candidate) => candidate.value === this.objectApiName);
+		return objectOption?.label ?? this.objectApiName;
 	}
 
 	/**
@@ -726,7 +722,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 * @returns {Object} The row, ready for the template
 	 */
 	_initCondition(condition, index) {
-		const field = this._fields[condition.field];
+		const field = this._fieldsByPath[condition.field];
 		const operatorOptions = condition.field ? OPERATOR_OPTIONS[toKind(field)] : [];
 		const target = this._initTarget(field, condition.operator);
 		const slotValue = condition.slot ? this._values[condition.slot]?.value : null;
@@ -757,17 +753,17 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 * @returns {Object} The condition, with the value
 	 */
 	_initLiteral(condition, value) {
-		const fieldType = toValueField(this._fields[condition.field], condition.operator)?.type;
+		const fieldType = toValueField(this._fieldsByPath[condition.field], condition.operator)?.type;
 		// A typed boolean saves in lowercase, ex: TRUE as true, which is all Apex's JSON parser reads
 		const constant = fieldType === "BOOLEAN" ? (toBooleanConstant(value) ?? value) : value;
 		const text = GLOBAL_CONSTANT_VALUES.get(constant) ?? value;
 		const isDateField = ["DATE", "DATETIME"].includes(fieldType);
 		const isDateLiteral = isDateField && DATE_LITERAL_PATTERN.test(text ?? "");
 		const isMultiValue = MULTI_VALUE_OPERATORS.includes(condition.operator);
-		const base = { field: condition.field, operator: condition.operator };
-		const literal = isMultiValue ? { values: [text] } : { value: text };
-		const saved = isDateLiteral ? { dateLiteral: text } : literal;
-		return text == null ? base : { ...base, ...saved };
+		const blankCondition = { field: condition.field, operator: condition.operator };
+		const literalValue = isMultiValue ? { values: [text] } : { value: text };
+		const savedValue = isDateLiteral ? { dateLiteral: text } : literalValue;
+		return text == null ? blankCondition : { ...blankCondition, ...savedValue };
 	}
 
 	/**
@@ -843,6 +839,21 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	}
 
 	/**
+	 * @description Renumbers custom logic once a condition is removed: later conditions move up a number, and a
+	 * reference to the removed one becomes `?`, which validate() flags
+	 * @param {Number} removedNumber The removed condition's number
+	 * @returns {String} The renumbered logic; AND or OR stays as it is
+	 */
+	_renumberLogic(removedNumber) {
+		const logic = this._definition.conditionLogic;
+		const renumberCondition = (text) => {
+			const number = Number(text);
+			return number === removedNumber ? "?" : String(number > removedNumber ? number - 1 : number);
+		};
+		return this.isCustomLogic ? logic.replace(/\d+/g, renumberCondition) : logic;
+	}
+
+	/**
 	 * @description Replaces a condition outright, then saves
 	 * @param {Number} index The condition's position
 	 * @param {Object} condition The new condition
@@ -863,8 +874,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		const fields = await Promise.all(requests);
 		// Fields of an object the admin has since switched away from would overwrite the new object's fields
 		if (objectApiName === this._definition.objectApiName) {
-			const entries = paths.map((path, index) => [path, fields[index]]);
-			this._fields = { ...this._fields, ...Object.fromEntries(entries) };
+			this._storeFields(paths, fields);
 		}
 	}
 
@@ -877,7 +887,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 */
 	_saveSlotValue(index, reference, objectType) {
 		const condition = this._definition.conditions[index];
-		const target = this._initTarget(this._fields[condition.field], condition.operator);
+		const target = this._initTarget(this._fieldsByPath[condition.field], condition.operator);
 		const typePrefix = SLOT_PREFIXES[target.type] + (target.isCollection ? "Collection" : "");
 		const prefix = objectType ? RECORD_SLOT_PREFIX : typePrefix;
 		const slot = this._findFreeSlot(prefix, index);
@@ -920,6 +930,31 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	}
 
 	/**
+	 * @description Writes the definition as JSON, without rows still being filled in
+	 * @returns {String} The JSON
+	 */
+	_serializeDefinition() {
+		const { fields, orderBy } = this._definition;
+		const definition = {
+			...this._definition,
+			fields: fields.filter(Boolean),
+			orderBy: orderBy.filter((sortOrder) => sortOrder.field)
+		};
+		return JSON.stringify(definition);
+	}
+
+	/**
+	 * @description Keeps resolved fields by their paths, beside those resolved before
+	 * @param {Array} paths The conditions' field paths
+	 * @param {Array} fields Each path's field, in the same order
+	 */
+	_storeFields(paths, fields) {
+		const entries = paths.map((path, index) => [path, fields[index]]);
+		const resolvedFieldsByPath = Object.fromEntries(entries);
+		this._fieldsByPath = { ...this._fieldsByPath, ...resolvedFieldsByPath };
+	}
+
+	/**
 	 * @description Types the outputs to the queried object, and the record collection slots too, since Flow Builder
 	 * needs every generic input typed before it can save the flow; a slot in use is retyped when it gets its value
 	 * @param {String} objectApiName The queried object
@@ -927,6 +962,31 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	_setGenericTypes(objectApiName) {
 		const typeNames = ["U__record", "U__records", ...RECORD_SLOTS.map((slot) => `T__${slot}`)];
 		typeNames.forEach((typeName) => this._setGenericType(typeName, objectApiName));
+	}
+
+	/**
+	 * @description Shows an input's error in the input itself, or clears it
+	 * @param {Element} input An input whose `data-error` names its error
+	 */
+	_showInputError(input) {
+		const message = this._errors[input.dataset.error] ?? "";
+		input.setCustomValidity(message);
+		input.reportValidity();
+	}
+
+	/**
+	 * @description Starts the query over for a new object, since the old object's fields don't apply
+	 * @param {String} objectApiName The new object, or blank
+	 */
+	_startQuery(objectApiName) {
+		this._releaseAllSlots();
+		this._isCustomLogic = false;
+		// Like Get Records, a new query filters by all conditions, starting with an empty one
+		const conditions = objectApiName ? [NEW_CONDITION] : [];
+		// Replaced, not merged, so the old object's logic and options go too
+		this._definition = parseDefinition();
+		this._updateDefinition({ objectApiName, conditions, conditionLogic: "AND" });
+		this._setGenericTypes(objectApiName);
 	}
 
 	/**
@@ -944,13 +1004,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 */
 	_updateDefinition(changes) {
 		this._definition = { ...this._definition, ...changes };
-		const { fields, orderBy } = this._definition;
-		const definition = {
-			...this._definition,
-			fields: fields.filter(Boolean),
-			orderBy: orderBy.filter((sortOrder) => sortOrder.field)
-		};
-		this._savedJson = JSON.stringify(definition);
+		this._savedJson = this._serializeDefinition();
 		this._saveInput("queryDefinition", this._savedJson, "String");
 		if (this._hasValidated) {
 			this._refreshErrors();
@@ -979,7 +1033,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 * @returns {String} An error, or null
 	 */
 	_validateValue(condition) {
-		const fieldType = toValueField(this._fields[condition.field], condition.operator)?.type;
+		const fieldType = toValueField(this._fieldsByPath[condition.field], condition.operator)?.type;
 		const isWholeNumber = ["INTEGER", "LONG"].includes(fieldType);
 		// Checks the text, since a JS number rounds off a fraction Apex's Decimal keeps, ex: 42.0000000000000001
 		const isFraction = isWholeNumber && /\.\d*[1-9]/.test(condition.value ?? "");

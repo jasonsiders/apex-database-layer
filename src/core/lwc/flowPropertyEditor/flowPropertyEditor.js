@@ -54,7 +54,7 @@ export default class FlowPropertyEditor extends LightningElement {
 	 * @param {String} name The input's name
 	 */
 	_deleteInput(name) {
-		this._dispatch("configuration_editor_input_value_deleted", { name });
+		this._dispatchEditorEvent("configuration_editor_input_value_deleted", { name });
 	}
 
 	/**
@@ -62,7 +62,7 @@ export default class FlowPropertyEditor extends LightningElement {
 	 * @param {String} type The event type
 	 * @param {Object} detail The event's details
 	 */
-	_dispatch(type, detail) {
+	_dispatchEditorEvent(type, detail) {
 		this.dispatchEvent(new CustomEvent(type, { bubbles: true, cancelable: false, composed: true, detail }));
 	}
 
@@ -87,7 +87,7 @@ export default class FlowPropertyEditor extends LightningElement {
 		if (value == null || value === "") {
 			this._deleteInput(name);
 		} else {
-			this._dispatch("configuration_editor_input_value_changed", {
+			this._dispatchEditorEvent("configuration_editor_input_value_changed", {
 				name,
 				newValue: value,
 				newValueDataType: valueDataType
@@ -114,7 +114,7 @@ export default class FlowPropertyEditor extends LightningElement {
 	 */
 	_setGenericType(typeName, typeValue) {
 		if (typeValue) {
-			this._dispatch("configuration_editor_generic_type_mapping_changed", { typeName, typeValue });
+			this._dispatchEditorEvent("configuration_editor_generic_type_mapping_changed", { typeName, typeValue });
 		}
 	}
 }

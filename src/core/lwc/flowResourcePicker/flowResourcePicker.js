@@ -193,7 +193,7 @@ export default class FlowResourcePicker extends LightningElement {
 	_activeIndex = -1;
 	_builderContext;
 	_describeNames;
-	_describes = new Map();
+	_describesByObject = new Map();
 	_isDirty = false;
 	_isEditing = false;
 	_isTouched = false;
@@ -303,27 +303,12 @@ export default class FlowResourcePicker extends LightningElement {
 	 * @returns {Array} Sections of options, ready for the template
 	 */
 	get menu() {
-		// Field pickers list fields as SLDS entities, like Flow Builder's own
-		const typeClass = this.isPicklistOnly ? " slds-listbox__option_entity" : " picker-option";
-		let index = 0;
-		return this._sections.map((section) => ({
-			...section,
-			// A section without a label, ex: a host's leading shortcut, has no header
-			hasHeader: this.isResourceMenu && Boolean(section.label),
-			items: section.items.map((item) => {
-				const isActive = index === this._activeIndex;
-				const activeClass = isActive ? " slds-has-focus" : "";
-				const option = {
-					...item,
-					domId: `option-${index}`,
-					isActive: String(isActive),
-					isCurrent: item.value === this._value,
-					className: "slds-media slds-media_center slds-listbox__option" + typeClass + activeClass
-				};
-				index++;
-				return option;
-			})
-		}));
+		let offset = 0;
+		return this._sections.map((section) => {
+			const menuSection = this._initMenuSection(section, offset);
+			offset += section.items.length;
+			return menuSection;
+		});
 	}
 
 	get optionTextClass() {
@@ -504,12 +489,12 @@ export default class FlowResourcePicker extends LightningElement {
 	 * @param {KeyboardEvent} event Keydown on the text field
 	 */
 	handleKeyDown(event) {
-		const active = this.isOpen ? this.options[this._activeIndex] : null;
+		const activeOption = this.isOpen ? this.options[this._activeIndex] : null;
 		const actions = {
 			ArrowDown: () => this._moveActive(1),
 			ArrowUp: () => this._moveActive(-1),
 			// Otherwise ArrowRight moves the caret, so keyboard users can drill into a row that Enter selects
-			ArrowRight: active?.isDrillable ? () => this._drill(active) : null,
+			ArrowRight: activeOption?.isDrillable ? () => this._drill(activeOption) : null,
 			Enter: () => this._chooseActive(),
 			// Flow Builder closes its editor on Escape, so an open menu keeps it; a closed one passes it on
 			Escape: this.isOpen ? () => this._dismiss(event) : null
@@ -552,11 +537,7 @@ export default class FlowResourcePicker extends LightningElement {
 		event.preventDefault();
 		// Unlike the input and the remove button, the pill's link has no disabled state of its own
 		if (!this.disabled) {
-			this._isEditing = true;
-			const path = this._selection.value;
-			this._text = this._loadOptions ? path : `{!${path}}`;
-			this._shouldFocus = true;
-			this._open();
+			this._editSelection();
 		}
 	}
 
@@ -567,7 +548,7 @@ export default class FlowResourcePicker extends LightningElement {
 		this._selection = null;
 		this._text = "";
 		this._shouldFocus = true;
-		this._emitChange(null, null);
+		this._setValue(null, null);
 	}
 
 	// **** PRIVATE **** //
@@ -578,15 +559,15 @@ export default class FlowResourcePicker extends LightningElement {
 	 * @returns {Promise<Object>} The object's UI API object info
 	 */
 	_describeObject = (objectApiName) => {
-		if (!this._describes.has(objectApiName)) {
+		if (!this._describesByObject.has(objectApiName)) {
 			const names = this._describeNames ?? [];
 			const isNew = !names.includes(objectApiName);
 			const deferred = initDeferred();
-			this._describes.set(objectApiName, deferred);
+			this._describesByObject.set(objectApiName, deferred);
 			// A new array even when retrying, so the wire fetches again
 			this._describeNames = isNew ? [...names, objectApiName] : [...names];
 		}
-		return this._describes.get(objectApiName).promise;
+		return this._describesByObject.get(objectApiName).promise;
 	};
 
 	/**
@@ -656,24 +637,25 @@ export default class FlowResourcePicker extends LightningElement {
 	}
 
 	/**
-	 * @description Fires `change`, unless the value is unchanged.
-	 * @param {String} value The new value, or null to clear it
-	 * @param {String} valueDataType `reference`, the literal's data type, or null
+	 * @description Fires `change` with the current value
 	 * @param {Object} selection For references, the chosen item; records add its `objectType` and `isCollection`
 	 */
-	_emitChange(value, valueDataType, selection) {
-		// The host's options are always paths, so only the value can change; hosts needn't pass a valueDataType
-		const isSameType = Boolean(this._loadOptions) || valueDataType === this._valueDataType;
-		const isUnchanged = value === this._value && isSameType;
-		if (!isUnchanged) {
-			this._value = value;
-			this._valueDataType = valueDataType;
-			const { objectType, isCollection } = selection ?? {};
-			const detail = objectType
-				? { name: this.name, value, valueDataType, objectType, isCollection }
-				: { name: this.name, value, valueDataType };
-			this.dispatchEvent(new CustomEvent("change", { detail }));
-		}
+	_dispatchChange(selection) {
+		const { objectType, isCollection } = selection ?? {};
+		const change = { name: this.name, value: this._value, valueDataType: this._valueDataType };
+		const detail = objectType ? { ...change, objectType, isCollection } : change;
+		this.dispatchEvent(new CustomEvent("change", { detail }));
+	}
+
+	/**
+	 * @description Edits the pill's reference as typed text: a dotted path for the host's options, or else a merge field
+	 */
+	_editSelection() {
+		this._isEditing = true;
+		const path = this._selection.value;
+		this._text = this._loadOptions ? path : `{!${path}}`;
+		this._shouldFocus = true;
+		this._open();
 	}
 
 	/**
@@ -704,13 +686,9 @@ export default class FlowResourcePicker extends LightningElement {
 			: await this._loadResources(parentPath);
 		// An unresolved parent (ex: "$GlobalConstant") searches the root for the whole path instead
 		const term = parent || !parentPath ? searchTerm : path;
+		// An older load can finish after a newer one, so only the newest shows
 		if (requestId === this._requestId) {
-			const matches = filterSections(sections, term);
-			this._matchCount = matches.reduce((count, section) => count + section.items.length, 0);
-			// shortcut: an exact match past MAX_OPTIONS isn't listed, so Enter can't pick it; keep it if that bites
-			this._sections = limitSections(matches, MAX_OPTIONS);
-			this._trail = this._initTrail(parent);
-			this._activeIndex = this._findActiveIndex();
+			this._showMenu(parent, sections, term);
 		}
 	}
 
@@ -732,8 +710,8 @@ export default class FlowResourcePicker extends LightningElement {
 	 * @returns {Number} The option's index, or -1 for none
 	 */
 	_findTypedIndex() {
-		const typed = this._text.trim().toLowerCase();
-		const isTyped = (name) => name?.toLowerCase() === typed;
+		const typedText = this._text.trim().toLowerCase();
+		const isTyped = (name) => name?.toLowerCase() === typedText;
 		return this.options.findIndex((item) => isTyped(item.label) || isTyped(item.value));
 	}
 
@@ -786,8 +764,8 @@ export default class FlowResourcePicker extends LightningElement {
 		const lookupObjects = (this._builderContext?.recordLookups ?? []).map((lookup) => lookup.object);
 		const triggerObject = this._builderContext?.start?.object;
 		const objectApiNames = [...lookupObjects, triggerObject].filter(Boolean);
-		const objects = new Set(objectApiNames);
-		return [...objects];
+		const uniqueNames = new Set(objectApiNames);
+		return [...uniqueNames];
 	}
 
 	/**
@@ -800,6 +778,39 @@ export default class FlowResourcePicker extends LightningElement {
 		const labels = parent?.trailLabels ?? parent?.pathLabel?.split(" > ") ?? [];
 		const segments = parent?.value?.split(".") ?? [];
 		return labels.map((label, index) => ({ label, value: segments.slice(0, index + 1).join(".") }));
+	}
+
+	/**
+	 * @description Builds a menu section for the template
+	 * @param {Object} section The section
+	 * @param {Number} offset How many options the sections above it list
+	 * @returns {Object} The section, with its options
+	 */
+	_initMenuSection(section, offset) {
+		const items = section.items.map((item, position) => this._initOption(item, offset + position));
+		// A section without a label, ex: a host's leading shortcut, has no header
+		const hasHeader = this.isResourceMenu && Boolean(section.label);
+		return { ...section, hasHeader, items };
+	}
+
+	/**
+	 * @description Builds an option for the template, with its DOM id, highlight, and checkmark for the current value
+	 * @param {Object} item The menu item
+	 * @param {Number} index The option's position in the whole menu
+	 * @returns {Object} The option
+	 */
+	_initOption(item, index) {
+		const isActive = index === this._activeIndex;
+		const activeClass = isActive ? " slds-has-focus" : "";
+		// Field pickers list fields as SLDS entities, like Flow Builder's own
+		const typeClass = this.isPicklistOnly ? " slds-listbox__option_entity" : " picker-option";
+		return {
+			...item,
+			domId: `option-${index}`,
+			isActive: String(isActive),
+			isCurrent: item.value === this._value,
+			className: "slds-media slds-media_center slds-listbox__option" + typeClass + activeClass
+		};
 	}
 
 	/**
@@ -824,9 +835,9 @@ export default class FlowResourcePicker extends LightningElement {
 		// Waits for the latest load, so the highlight lands on fresh options, not ones the typing replaced
 		await this._menuLoad;
 		const count = this.options.length;
-		const current = offset < 0 ? Math.max(this._activeIndex, 0) : this._activeIndex;
-		const next = wasOpen ? (current + offset + count) % count : Math.max(this._activeIndex, 0);
-		this._activeIndex = count ? next : -1;
+		const currentIndex = offset < 0 ? Math.max(this._activeIndex, 0) : this._activeIndex;
+		const nextIndex = wasOpen ? (currentIndex + offset + count) % count : Math.max(this._activeIndex, 0);
+		this._activeIndex = count ? nextIndex : -1;
 	}
 
 	/**
@@ -853,11 +864,8 @@ export default class FlowResourcePicker extends LightningElement {
 	 */
 	async _refreshSelection() {
 		const refreshId = ++this._refreshId;
-		const value = this._value;
-		const isConstant = String(value).startsWith(GLOBAL_CONSTANT_PREFIX);
-		const isPath = this._valueDataType === REFERENCE || isConstant || Boolean(this._loadOptions);
-		const path = isPath ? value : null;
-		this._text = path || value == null ? "" : String(value);
+		const path = this._getSelectionPath();
+		this._text = path || this._value == null ? "" : String(this._value);
 		// Flow Builder sets builderContext, value, and valueDataType together, so only the last one's refresh resolves
 		await Promise.resolve();
 		const isLatest = refreshId === this._refreshId;
@@ -866,6 +874,16 @@ export default class FlowResourcePicker extends LightningElement {
 		if (refreshId === this._refreshId) {
 			this._selection = selection;
 		}
+	}
+
+	/**
+	 * @description The current value's path, if it shows as a pill: references, global constants, and host options
+	 * @returns {String} The path, or null for a literal
+	 */
+	_getSelectionPath() {
+		const isConstant = String(this._value).startsWith(GLOBAL_CONSTANT_PREFIX);
+		const isPath = this._valueDataType === REFERENCE || isConstant || Boolean(this._loadOptions);
+		return isPath ? this._value : null;
 	}
 
 	/**
@@ -882,7 +900,7 @@ export default class FlowResourcePicker extends LightningElement {
 		} else if (this._isRejected(parsed, literal)) {
 			this._refreshSelection();
 		} else {
-			this._emitChange(literal.value, literal.dataType);
+			this._setValue(literal.value, literal.dataType);
 		}
 	}
 
@@ -930,14 +948,15 @@ export default class FlowResourcePicker extends LightningElement {
 	 * @param {Object} error The wire's error, if the whole request failed
 	 */
 	_settleDescribe(objectApiName, response, error) {
-		const request = this._describes.get(objectApiName);
+		const request = this._describesByObject.get(objectApiName);
 		const isSuccess = response?.statusCode === 200;
 		const isFailure = Boolean(error) || (response != null && !isSuccess);
 		if (isSuccess) {
 			request?.resolve(response.result);
 		} else if (isFailure) {
-			this._describes.delete(objectApiName);
-			request?.reject(new Error(`Couldn't describe ${objectApiName}`));
+			this._describesByObject.delete(objectApiName);
+			const describeError = new Error(`Couldn't describe ${objectApiName}`);
+			request?.reject(describeError);
 		}
 	}
 
@@ -949,12 +968,12 @@ export default class FlowResourcePicker extends LightningElement {
 		if (item.isLiteral) {
 			this._selection = null;
 			this._text = item.value;
-			this._emitChange(item.value, "String");
+			this._setValue(item.value, "String");
 		} else {
 			this._selection = item;
 			this._text = "";
 			const valueDataType = toValueDataType(item);
-			this._emitChange(item.value, valueDataType, item);
+			this._setValue(item.value, valueDataType, item);
 		}
 		this._endEditing();
 	}
@@ -974,6 +993,39 @@ export default class FlowResourcePicker extends LightningElement {
 		} else {
 			this._refreshSelection();
 		}
+	}
+
+	/**
+	 * @description Saves a new value and fires `change`, unless the value is unchanged.
+	 * @param {String} value The new value, or null to clear it
+	 * @param {String} valueDataType `reference`, the literal's data type, or null
+	 * @param {Object} selection For references, the chosen item; records add its `objectType` and `isCollection`
+	 */
+	_setValue(value, valueDataType, selection) {
+		// The host's options are always paths, so only the value can change; hosts needn't pass a valueDataType
+		const isSameType = Boolean(this._loadOptions) || valueDataType === this._valueDataType;
+		const isUnchanged = value === this._value && isSameType;
+		if (!isUnchanged) {
+			this._value = value;
+			this._valueDataType = valueDataType;
+			this._dispatchChange(selection);
+		}
+	}
+
+	/**
+	 * @description Shows the options that match the search term, the first `MAX_OPTIONS` of them, with the drilled-into
+	 * item's breadcrumbs
+	 * @param {Object} parent The drilled-into item, or null at the root
+	 * @param {Array} sections The options to search
+	 * @param {String} term The search term
+	 */
+	_showMenu(parent, sections, term) {
+		const matches = filterSections(sections, term);
+		this._matchCount = matches.reduce((count, section) => count + section.items.length, 0);
+		// shortcut: an exact match past MAX_OPTIONS isn't listed, so Enter can't pick it; keep it if that bites
+		this._sections = limitSections(matches, MAX_OPTIONS);
+		this._trail = this._initTrail(parent);
+		this._activeIndex = this._findActiveIndex();
 	}
 
 	/**

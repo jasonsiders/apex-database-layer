@@ -72,18 +72,11 @@ export function validateRange(key, value, range) {
  * @returns {Boolean} True if any one level of parentheses has both AND and OR
  */
 export function hasMixedOperators(logic) {
+	const tokens = logic.toUpperCase().match(/AND|OR|\(|\)/g) ?? [];
 	const levels = [new Set()];
 	let isMixed = false;
-	for (const token of logic.toUpperCase().match(/AND|OR|\(|\)/g) ?? []) {
-		if (token === "(") {
-			levels.push(new Set());
-		} else if (token === ")") {
-			levels.pop();
-		} else {
-			const level = levels.at(-1) ?? new Set();
-			level.add(token);
-			isMixed = isMixed || level.size > 1;
-		}
+	for (const token of tokens) {
+		isMixed = addOperatorToken(levels, token) || isMixed;
 	}
 	return isMixed;
 }
@@ -95,17 +88,10 @@ export function hasMixedOperators(logic) {
  * @returns {Boolean} True if well formed
  */
 export function isWellFormed(logic) {
-	let depth = 0;
-	let isOperandNext = true;
-	let isValid = true;
-	for (const token of logic.toUpperCase().match(/\d+|AND|OR|NOT|\(|\)/g) ?? []) {
-		const isOperand = token === "NOT" || token === "(" || /^\d+$/.test(token);
-		depth += token === "(" ? 1 : 0;
-		depth -= token === ")" ? 1 : 0;
-		isValid = isValid && isOperand === isOperandNext && depth >= 0;
-		isOperandNext = ["AND", "OR", "NOT", "("].includes(token);
-	}
-	return isValid && !isOperandNext && depth === 0;
+	const tokens = logic.toUpperCase().match(/\d+|AND|OR|NOT|\(|\)/g) ?? [];
+	const start = { depth: 0, isOperandNext: true, isValid: true };
+	const end = tokens.reduce(readLogicToken, start);
+	return end.isValid && !end.isOperandNext && end.depth === 0;
 }
 
 /**
@@ -172,9 +158,44 @@ export function dropCoveredFields(fields) {
  */
 function namesEachCondition(logic, conditionCount) {
 	const numbers = (logic.match(/\d+/g) ?? []).map(Number);
-	const named = new Set(numbers);
-	const expected = Array.from({ length: conditionCount }, (_, index) => index + 1);
-	return named.size === conditionCount && expected.every((number) => named.has(number));
+	const namedNumbers = new Set(numbers);
+	const expectedNumbers = Array.from({ length: conditionCount }, (_, index) => index + 1);
+	return namedNumbers.size === conditionCount && expectedNumbers.every((number) => namedNumbers.has(number));
+}
+
+/**
+ * @description Reads one AND, OR, or parenthesis of custom logic: `(` opens a level, `)` closes one, and AND or OR
+ * joins the innermost open level
+ * @param {Array} levels The operators each open level of parentheses has, innermost last
+ * @param {String} token `AND`, `OR`, `(`, or `)`
+ * @returns {Boolean} True if the innermost open level now has both AND and OR
+ */
+function addOperatorToken(levels, token) {
+	if (token === "(") {
+		levels.push(new Set());
+	} else if (token === ")") {
+		levels.pop();
+	} else {
+		levels.at(-1)?.add(token);
+	}
+	return levels.at(-1)?.size > 1;
+}
+
+/**
+ * @description Reads one token of custom logic: an operand must come where one is expected, and a parenthesis must
+ * never close more than have opened
+ * @param {Object} state `{ depth, isOperandNext, isValid }` after the tokens before it
+ * @param {String} token A condition number, `AND`, `OR`, `NOT`, `(`, or `)`
+ * @returns {Object} The state after the token
+ */
+function readLogicToken(state, token) {
+	const isOperand = token === "NOT" || token === "(" || /^\d+$/.test(token);
+	const opened = token === "(" ? 1 : 0;
+	const closed = token === ")" ? 1 : 0;
+	const depth = state.depth + opened - closed;
+	const isValid = state.isValid && isOperand === state.isOperandNext && depth >= 0;
+	const isOperandNext = ["AND", "OR", "NOT", "("].includes(token);
+	return { depth, isOperandNext, isValid };
 }
 
 /**

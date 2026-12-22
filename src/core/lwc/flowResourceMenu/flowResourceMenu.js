@@ -257,9 +257,7 @@ export async function getChildSections(item, context, target, describeObject) {
  */
 export function filterSections(sections, searchTerm) {
 	const term = searchTerm?.trim()?.toLowerCase() ?? "";
-	return sections
-		.map((section) => ({ ...section, items: section.items.filter((item) => matchesSearch(item, term)) }))
-		.filter((section) => section.items.length);
+	return sections.map((section) => filterSection(section, term)).filter((section) => section.items.length);
 }
 
 /**
@@ -270,20 +268,15 @@ export function filterSections(sections, searchTerm) {
  * @returns {Promise<Object>} The matching item, or null if the reference doesn't exist
  */
 export async function resolveItem(path, context, describeObject) {
-	let sections = getRootSections(context, null);
-	let item = null;
-	let value = "";
-	for (const segment of path?.split(".") ?? []) {
-		value = value ? `${value}.${segment}` : segment;
-		const match = findItem(sections, value);
-		item = match ?? item;
-		// The last item's children aren't needed, so its object isn't described
-		if (match && value !== path) {
-			// eslint-disable-next-line no-await-in-loop
-			sections = await getChildSections(match, context, null, describeObject);
-		}
+	const segments = path?.split(".") ?? [];
+	const rootSections = getRootSections(context, null);
+	let step = { item: null, sections: rootSections, value: "" };
+	for (const segment of segments) {
+		// Each step searches the menu the step before it drilled into, so the steps run in order
+		// eslint-disable-next-line no-await-in-loop
+		step = await resolveStep(step, segment, path, context, describeObject);
 	}
-	return item?.value === path ? item : null;
+	return step.item?.value === path ? step.item : null;
 }
 
 /**
@@ -325,8 +318,9 @@ export function parseInput(text) {
 export function parsePath(text) {
 	const path = text?.trim() ?? "";
 	const hasPath = path !== "";
+	const isComplete = hasPath && !path.endsWith(".");
 	const segments = splitPath(path);
-	return { isReference: hasPath, isComplete: hasPath && !path.endsWith("."), path, ...segments };
+	return { isReference: hasPath, isComplete, path, ...segments };
 }
 
 /**
@@ -415,17 +409,27 @@ export function initSection(label, items, isSorted = true) {
  */
 function applyTarget(sections, target, context) {
 	return sections
-		.map((section) => ({
-			...section,
-			items: section.items
-				.map((item) => ({
-					...item,
-					isSelectable: isAssignable(item, target),
-					isDrillable: canDrill(item, target, context)
-				}))
-				.filter((item) => item.isSelectable || item.isDrillable)
-		}))
+		.map((section) => applyTargetToSection(section, target, context))
 		.filter((section) => section.items.length);
+}
+
+/**
+ * @description Marks each of a section's items as selectable and/or drillable for the target, dropping items that
+ * are neither
+ * @param {Object} section The section to evaluate
+ * @param {Object} target The input being configured. Null includes everything.
+ * @param {Object} context Used to look up action outputs
+ * @returns {Object} The section, with its remaining items
+ */
+function applyTargetToSection(section, target, context) {
+	const items = section.items
+		.map((item) => ({
+			...item,
+			isSelectable: isAssignable(item, target),
+			isDrillable: canDrill(item, target, context)
+		}))
+		.filter((item) => item.isSelectable || item.isDrillable);
+	return { ...section, items };
 }
 
 /**
@@ -434,12 +438,19 @@ function applyTarget(sections, target, context) {
  * @returns {Set} The values
  */
 function toListedValues(picklistValues) {
-	if (!LISTED_VALUES.has(picklistValues)) {
-		const values = picklistValues.map(({ value }) => value);
-		const valueSet = new Set(values);
-		LISTED_VALUES.set(picklistValues, valueSet);
-	}
-	return LISTED_VALUES.get(picklistValues);
+	return LISTED_VALUES.get(picklistValues) ?? cacheListedValues(picklistValues);
+}
+
+/**
+ * @description Builds the values a target lists, as a set, and keeps it for the target's other items
+ * @param {Array} picklistValues The target's `{ value }` options
+ * @returns {Set} The values
+ */
+function cacheListedValues(picklistValues) {
+	const values = picklistValues.map(({ value }) => value);
+	const listedValues = new Set(values);
+	LISTED_VALUES.set(picklistValues, listedValues);
+	return listedValues;
 }
 
 /**
@@ -608,12 +619,23 @@ function initFilterItem(filter, source, context) {
 function initGlobal(global) {
 	const parent = initGlobalItem(global);
 	const items = Object.entries(global.fields).flatMap(([dataType, names]) =>
-		names.map((name) => {
-			const { value, pathLabel } = joinPath(parent, name, name);
-			return initItem({ value, label: name, pathLabel, dataType });
-		})
+		initGlobalFields(parent, dataType, names)
 	);
 	return { label: global.label, items };
+}
+
+/**
+ * @description Builds a global variable's fields of one data type as items.
+ * @param {Object} parent The global variable's item
+ * @param {String} dataType The fields' Flow data type
+ * @param {Array} names The fields' API names
+ * @returns {Array} The field items
+ */
+function initGlobalFields(parent, dataType, names) {
+	return names.map((name) => {
+		const { value, pathLabel } = joinPath(parent, name, name);
+		return initItem({ value, label: name, pathLabel, dataType });
+	});
 }
 
 /**
@@ -633,16 +655,16 @@ function initGlobalItem(global) {
 
 /**
  * @description Applies defaults to an item, deriving its icon and drill-down from its data type.
- * @param {Object} props The item's properties
+ * @param {Object} properties The item's properties
  * @returns {Object} The item
  */
-function initItem(props) {
-	const isRecord = props.dataType === SOBJECT;
-	const recordIcon = props.isCollection ? ICON_RECORD_COLLECTION : ICON_RECORD;
-	const typeIcon = TYPE_ICONS[props.dataType] ?? "utility:text";
+function initItem(properties) {
+	const isRecord = properties.dataType === SOBJECT;
+	const recordIcon = properties.isCollection ? ICON_RECORD_COLLECTION : ICON_RECORD;
+	const typeIcon = TYPE_ICONS[properties.dataType] ?? "utility:text";
 	const icon = isRecord ? recordIcon : typeIcon;
 	const drillType = isRecord ? DRILL_RECORD : null;
-	return { icon, isCollection: false, isLiteral: false, drillType, pathLabel: props.label, ...props };
+	return { icon, isCollection: false, isLiteral: false, drillType, pathLabel: properties.label, ...properties };
 }
 
 /**
@@ -708,23 +730,31 @@ function initLookupItem(lookup, context) {
 function initOutputItems(action, context) {
 	const outputs = context?.automaticOutputVariables?.[action.value] ?? [];
 	return outputs
-		.map((output) => {
-			const dataType = FLOW_TYPES_BY_OUTPUT_TYPE[output.dataType] ?? "String";
-			const label = output.label ?? output.name;
-			const { value, pathLabel } = joinPath(action, output.name, label);
-			return initItem({
-				value,
-				label,
-				pathLabel,
-				dataType,
-				objectType: output.sobjectType,
-				isCollection: output.maxOccurs > 1
-			});
-		})
+		.map((output) => initOutputItem(action, output))
 		.sort(
 			(first, second) =>
 				Number(second.dataType === SOBJECT) - Number(first.dataType === SOBJECT) || compareLabels(first, second)
 		);
+}
+
+/**
+ * @description Builds the item for one of an action's outputs.
+ * @param {Object} action The action's item
+ * @param {Object} output The output, from `automaticOutputVariables`
+ * @returns {Object} The output's item
+ */
+function initOutputItem(action, output) {
+	const dataType = FLOW_TYPES_BY_OUTPUT_TYPE[output.dataType] ?? "String";
+	const label = output.label ?? output.name;
+	const { value, pathLabel } = joinPath(action, output.name, label);
+	return initItem({
+		value,
+		label,
+		pathLabel,
+		dataType,
+		objectType: output.sobjectType,
+		isCollection: output.maxOccurs > 1
+	});
 }
 
 /**
@@ -813,9 +843,9 @@ function initResourceSections(context) {
  * @returns {Array} The screen component items
  */
 function initScreenItems(builderContext, scope) {
-	const flatten = (fields) => fields.flatMap((field) => [field, ...flatten(field.fields ?? [])]);
+	const flattenFields = (fields) => fields.flatMap((field) => [field, ...flattenFields(field.fields ?? [])]);
 	const screens = (builderContext.screens ?? []).filter((screen) => scope.isUpstream(screen.name));
-	const fields = screens.flatMap((screen) => flatten(screen.fields ?? []));
+	const fields = screens.flatMap((screen) => flattenFields(screen.fields ?? []));
 	return fields.filter((field) => field.dataType).map(initTypedItem);
 }
 
@@ -874,6 +904,24 @@ function splitPath(path) {
 }
 
 /**
+ * @description Resolves one more segment of a reference, drilling into the item it matches
+ * @param {Object} step `{ item, sections, value }`: the last item matched, the menu to search, and the path so far
+ * @param {String} segment The next segment, ex: `Owner`
+ * @param {String} path The whole reference
+ * @param {Object} context `{ builderContext, automaticOutputVariables, objectLabels }`
+ * @param {Function} describeObject Resolves an object's describe, given its API name
+ * @returns {Promise<Object>} The step after this segment
+ */
+async function resolveStep(step, segment, path, context, describeObject) {
+	const value = step.value ? `${step.value}.${segment}` : segment;
+	const match = findItem(step.sections, value);
+	// The last item's children aren't needed, so its object isn't described
+	const isParent = Boolean(match) && value !== path;
+	const sections = isParent ? await getChildSections(match, context, null, describeObject) : step.sections;
+	return { item: match ?? step.item, sections, value };
+}
+
+/**
  * @description Whether an item's label or value contains the search term.
  * @param {Object} item The item to evaluate
  * @param {String} term Lowercase search term
@@ -881,6 +929,17 @@ function splitPath(path) {
  */
 function matchesSearch(item, term) {
 	return `${item.label}\n${item.value}\n${item.drillValue ?? ""}`.toLowerCase().includes(term);
+}
+
+/**
+ * @description Narrows a section to items whose label or value contains the search term.
+ * @param {Object} section The section to filter
+ * @param {String} term Lowercase search term
+ * @returns {Object} The section, with only its matching items
+ */
+function filterSection(section, term) {
+	const items = section.items.filter((item) => matchesSearch(item, term));
+	return { ...section, items };
 }
 
 /**
@@ -916,7 +975,7 @@ function findSources(elements, target) {
 	const sourcesByTarget = mapSourcesByTarget(elements);
 	const getSources = (name) => sourcesByTarget.get(name) ?? [];
 	const firstSources = getSources(target);
-	return walk(firstSources, getSources);
+	return findReachableNames(firstSources, getSources);
 }
 
 /**
@@ -926,13 +985,20 @@ function findSources(elements, target) {
  */
 function mapSourcesByTarget(elements) {
 	const sourcesByTarget = new Map();
-	elements.forEach((element) => {
-		getTargets(element).forEach((next) => {
-			const sources = sourcesByTarget.get(next) ?? [];
-			sourcesByTarget.set(next, [...sources, element.name]);
-		});
-	});
+	elements.forEach((element) => indexSources(sourcesByTarget, element));
 	return sourcesByTarget;
+}
+
+/**
+ * @description Records an element as a source of each element it connects to
+ * @param {Map} sourcesByTarget The sources found so far, by their target's API name
+ * @param {Object} element A flow element
+ */
+function indexSources(sourcesByTarget, element) {
+	getTargets(element).forEach((targetName) => {
+		const sources = sourcesByTarget.get(targetName) ?? [];
+		sourcesByTarget.set(targetName, [...sources, element.name]);
+	});
 }
 
 /**
@@ -948,7 +1014,7 @@ function findLoopBody(elementsByName, loop) {
 		// Reaching the loop again ends an iteration
 		return name === loop.name ? [] : getTargets(element);
 	};
-	const body = walk(firstTargets, getNext);
+	const body = findReachableNames(firstTargets, getNext);
 	body.delete(loop.name);
 	return body;
 }
@@ -978,16 +1044,27 @@ function getTargets(element) {
  * @param {Function} getNext Lists the API names one step on from an element
  * @returns {Set} The API names reached, including the first ones
  */
-function walk(firstNames, getNext) {
+function findReachableNames(firstNames, getNext) {
 	const reached = new Set(firstNames);
 	const queue = [...reached];
 	// An index, not shift(), keeps the walk linear in large flows
 	for (let index = 0; index < queue.length; index++) {
-		const unseen = getNext(queue[index]).filter((name) => !reached.has(name));
-		unseen.forEach((name) => reached.add(name));
-		queue.push(...unseen);
+		visitElement(queue[index], getNext, reached, queue);
 	}
 	return reached;
+}
+
+/**
+ * @description Takes one step on from an element, queueing the API names the walk hasn't reached yet
+ * @param {String} name The element's API name
+ * @param {Function} getNext Lists the API names one step on from an element
+ * @param {Set} reached The API names reached so far
+ * @param {Array} queue The API names still to step on from
+ */
+function visitElement(name, getNext, reached, queue) {
+	const unseen = getNext(name).filter((nextName) => !reached.has(nextName));
+	unseen.forEach((nextName) => reached.add(nextName));
+	queue.push(...unseen);
 }
 
 /**
@@ -1006,13 +1083,24 @@ function initScope(builderContext, elementName) {
 	const isKnown = Boolean(elementName) && elementsByName.has(elementName);
 	const sources = isKnown ? findSources(elements, elementName) : null;
 	const loops = sources ? (builderContext.loops ?? []) : [];
-	const containingLoops = loops.filter((loop) => findLoopBody(elementsByName, loop).has(elementName));
-	const containingLoopNames = containingLoops.map((loop) => loop.name);
-	const loopNames = new Set(containingLoopNames);
+	const loopNames = findContainingLoopNames(loops, elementsByName, elementName);
 	return {
 		isInLoop: (loop) => !sources || loopNames.has(loop.name),
 		isUpstream: (name) => !sources || sources.has(name)
 	};
+}
+
+/**
+ * @description Finds the loops whose "For Each" path contains an element
+ * @param {Array} loops The flow's loops
+ * @param {Map} elementsByName Every element in the flow, by API name
+ * @param {String} elementName The element's API name
+ * @returns {Set} The API names of the loops that contain the element
+ */
+function findContainingLoopNames(loops, elementsByName, elementName) {
+	const containingLoops = loops.filter((loop) => findLoopBody(elementsByName, loop).has(elementName));
+	const containingLoopNames = containingLoops.map((loop) => loop.name);
+	return new Set(containingLoopNames);
 }
 
 /**
@@ -1047,7 +1135,8 @@ function initTriggerItems(builderContext, context) {
 		{ value: "$Record__Prior", label: `Prior Values of Triggering ${objectLabel}` }
 	];
 	const count = hasPriorValues ? 2 : 1;
-	return (start.object ? triggers.slice(0, count) : []).map((trigger) =>
+	const availableTriggers = start.object ? triggers.slice(0, count) : [];
+	return availableTriggers.map((trigger) =>
 		initItem({
 			...trigger,
 			pathLabel: trigger.value,

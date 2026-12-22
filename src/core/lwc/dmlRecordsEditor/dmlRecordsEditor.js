@@ -429,8 +429,8 @@ export default class DmlRecordsEditor extends FlowPropertyEditor {
 	_initHowMany() {
 		const hasCollection = this._values.recordCollection?.value != null;
 		const hasRecord = this._values.record?.value != null;
-		const saved = hasRecord ? ONE : this._howMany;
-		return hasCollection ? MULTIPLE : saved;
+		const howManyWithoutCollection = hasRecord ? ONE : this._howMany;
+		return hasCollection ? MULTIPLE : howManyWithoutCollection;
 	}
 
 	/**

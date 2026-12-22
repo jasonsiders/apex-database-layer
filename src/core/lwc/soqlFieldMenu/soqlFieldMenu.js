@@ -89,7 +89,7 @@ export function getAllFieldsPath(field) {
 function resolveLevel(objectApiName, segments) {
 	const start = objectApiName ? initLevel(objectApiName, null, 0) : Promise.resolve(null);
 	// Each level needs the one above it, so the levels load in order
-	return segments.reduce((pending, segment) => pending.then((level) => descendTo(level, segment)), start);
+	return segments.reduce((pending, segment) => pending.then((level) => followSegment(level, segment)), start);
 }
 
 /**
@@ -98,9 +98,9 @@ function resolveLevel(objectApiName, segments) {
  * @param {String} segment The relationship name, ex: `Owner`
  * @returns {Promise<Object>} The related object's level, or null if the segment isn't a relationship
  */
-function descendTo(level, segment) {
+function followSegment(level, segment) {
 	const relationship = level?.fields.find((field) => isRelationship(field) && field.relationshipName === segment);
-	return relationship && level.depth < MAX_RELATIONSHIPS ? descend(level, relationship) : null;
+	return relationship && level.depth < MAX_RELATIONSHIPS ? followRelationship(level, relationship) : null;
 }
 
 /**
@@ -121,7 +121,7 @@ async function initLevel(objectApiName, option, depth) {
  * @param {Object} relationship The lookup field
  * @returns {Promise<Object>} The related object's level
  */
-function descend(level, relationship) {
+function followRelationship(level, relationship) {
 	// Labeled by its lookup, like Flow Builder: `Account ID`
 	const option = joinPath(level.option, relationship.relationshipName, relationship.label);
 	return initLevel(relationship.referenceTo, option, level.depth + 1);
@@ -145,10 +145,11 @@ function isRelationship(field) {
  * @returns {Array} An All Fields section, then "Relationship Fields" and "Record Fields"
  */
 function initSections(level, filter, storedFields) {
-	const stored = new Set(storedFields);
+	const storedPaths = new Set(storedFields);
 	// A level whose fields are all stored already offers only its parents' fields, through its lookups
-	const isCovered = isStored(level, ALL_FIELDS, stored);
-	const isUsable = (field) => !isCovered && !isStored(level, field.apiName, stored) && passesFilter(field, filter);
+	const isCovered = isStored(level, ALL_FIELDS, storedPaths);
+	const isUsable = (field) =>
+		!isCovered && !isStored(level, field.apiName, storedPaths) && passesFilter(field, filter);
 	const sharedLabels = findSharedLabels(level.fields);
 	const allFieldsSection = initAllFieldsSection(level, filter, isCovered);
 	const lookupOptions = initLookupOptions(level, isUsable, sharedLabels);
@@ -164,12 +165,12 @@ function initSections(level, filter, storedFields) {
  * @description Whether another row stores a field of a level already, ex: `Account.Name` for `Name` under `Account`
  * @param {Object} level The level from `resolveLevel`
  * @param {String} name The field's API name, or `*` for All Fields
- * @param {Set} stored The fields other rows store
+ * @param {Set} storedPaths The fields other rows store
  * @returns {Boolean} True if the field's path is stored
  */
-function isStored(level, name, stored) {
+function isStored(level, name, storedPaths) {
 	const path = joinPath(level.option, name);
-	return stored.has(path.value);
+	return storedPaths.has(path.value);
 }
 
 /**
@@ -236,13 +237,13 @@ function initRecordOptions(level, isUsable, sharedLabels) {
  * @returns {Set} The shared labels
  */
 function findSharedLabels(fields) {
-	const seen = new Set();
-	const shared = new Set();
+	const seenLabels = new Set();
+	const sharedLabels = new Set();
 	fields.forEach((field) => {
-		const labels = seen.has(field.label) ? shared : seen;
+		const labels = seenLabels.has(field.label) ? sharedLabels : seenLabels;
 		labels.add(field.label);
 	});
-	return shared;
+	return sharedLabels;
 }
 
 /**
