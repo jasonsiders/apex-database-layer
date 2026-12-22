@@ -1,12 +1,11 @@
 @SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs,PMD.CyclomaticComplexity,PMD.NcssCount')
 @IsTest
 private class DmlTest {
-	// **** VARIABLES **** //
 	private static final LeadStatus CONVERTED_STATUS;
 
 	static {
 		CONVERTED_STATUS = DmlTest.getConvertedStatus();
-		// Custom metadata actually defined in the org should not interfere with this test:
+		// Custom metadata actually defined in the org should not interfere with this test
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType);
 	}
 
@@ -59,7 +58,8 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldApplyDmlOptionsOnInsert() {
-		Account account = new Account(Name = 'x'.repeat(300));
+		String longName = 'x'.repeat(300);
+		Account account = new Account(Name = longName);
 		Database.DmlOptions options = new Database.DmlOptions();
 		options.AllowFieldTruncation = true;
 
@@ -99,87 +99,105 @@ private class DmlTest {
 	@IsTest
 	private static void shouldDoInsertAsync() {
 		Account account = DmlTest.initAccount();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doInsertAsync(account);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
 	private static void shouldDoInsertAsyncWithAccessLevel() {
 		Account account = DmlTest.initAccount();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doInsertAsync(account, System.AccessLevel.SYSTEM_MODE);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
 	private static void shouldDoInsertAsyncWithCallback() {
 		Account account = DmlTest.initAccount();
 		DataSource.AsyncSaveCallback callback = new Dml.EmptySaveCallback();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doInsertAsync(account, callback);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
 	private static void shouldDoInsertAsyncWithCallbackAndAccessLevel() {
 		Account account = DmlTest.initAccount();
 		DataSource.AsyncSaveCallback callback = new Dml.EmptySaveCallback();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doInsertAsync(account, callback, System.AccessLevel.SYSTEM_MODE);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
 	private static void shouldDoInsertImmediate() {
 		Account account = DmlTest.initAccount();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doInsertImmediate(account);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
 	private static void shouldInsertImmediateWithAccessLevel() {
 		Account account = DmlTest.initAccount();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doInsertImmediate(account, System.AccessLevel.SYSTEM_MODE);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
@@ -278,87 +296,105 @@ private class DmlTest {
 	@IsTest
 	private static void shouldDoUpdateAsync() {
 		Account account = DmlTest.initAccount();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doUpdateAsync(account);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
 	private static void shouldDoUpdateAsyncWithAccessLevel() {
 		Account account = DmlTest.initAccount();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doUpdateAsync(account, System.AccessLevel.SYSTEM_MODE);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
 	private static void shouldDoUpdateAsyncWithCallback() {
 		Account account = DmlTest.initAccount();
 		DataSource.AsyncSaveCallback callback = new Dml.EmptySaveCallback();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doUpdateAsync(account, callback);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
 	private static void shouldDoUpdateAsyncWithCallbackAndAccessLevel() {
 		Account account = DmlTest.initAccount();
 		DataSource.AsyncSaveCallback callback = new Dml.EmptySaveCallback();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doUpdateAsync(account, callback, System.AccessLevel.SYSTEM_MODE);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
 	private static void shouldDoUpdateImmediate() {
 		Account account = DmlTest.initAccount();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doUpdateImmediate(account);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
 	private static void shouldDoUpdateImmediateWithAccessLevel() {
 		Account account = DmlTest.initAccount();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doUpdateImmediate(account, System.AccessLevel.SYSTEM_MODE);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
@@ -396,11 +432,11 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldDoUpsertWithExternalIdField() {
-		Account acc = DmlTest.initAccount();
+		Account toUpsert = DmlTest.initAccount();
 		SObjectField field = Account.Id;
 
 		Test.startTest();
-		Database.UpsertResult result = DatabaseLayer.Dml?.doUpsert(acc, field);
+		Database.UpsertResult result = DatabaseLayer.Dml?.doUpsert(toUpsert, field);
 		Test.stopTest();
 
 		Assert.areEqual(true, result?.isSuccess(), 'DML failed: ' + result?.getErrors());
@@ -419,11 +455,15 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldDoUpsertWithExternalIdFieldAndAccessLevel() {
-		Account acc = DmlTest.initAccount();
+		Account toUpsert = DmlTest.initAccount();
 		SObjectField externalIdField = Account.Id;
 
 		Test.startTest();
-		Database.UpsertResult result = DatabaseLayer.Dml.doUpsert(acc, externalIdField, System.AccessLevel.SYSTEM_MODE);
+		Database.UpsertResult result = DatabaseLayer.Dml.doUpsert(
+			toUpsert,
+			externalIdField,
+			System.AccessLevel.SYSTEM_MODE
+		);
 		Test.stopTest();
 
 		Assert.areEqual(true, result?.isSuccess(), 'DML failed: ' + result?.getErrors());
@@ -431,11 +471,11 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldDoUpsertWithExternalIdFieldAndAllOrNone() {
-		Account acc = DmlTest.initAccount();
+		Account toUpsert = DmlTest.initAccount();
 		SObjectField externalIdField = Account.Id;
 
 		Test.startTest();
-		Database.UpsertResult result = DatabaseLayer.Dml.doUpsert(acc, externalIdField, true);
+		Database.UpsertResult result = DatabaseLayer.Dml.doUpsert(toUpsert, externalIdField, true);
 		Test.stopTest();
 
 		Assert.areEqual(true, result?.isSuccess(), 'DML failed: ' + result?.getErrors());
@@ -443,12 +483,12 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldDoUpsertWithExternalIdFieldAndAllOrNoneAndAccessLevel() {
-		Account acc = DmlTest.initAccount();
+		Account toUpsert = DmlTest.initAccount();
 		SObjectField externalIdField = Account.Id;
 
 		Test.startTest();
 		Database.UpsertResult result = DatabaseLayer.Dml.doUpsert(
-			acc,
+			toUpsert,
 			externalIdField,
 			true,
 			System.AccessLevel.SYSTEM_MODE
@@ -557,87 +597,105 @@ private class DmlTest {
 	@IsTest
 	private static void shouldDoDeleteAsync() {
 		Account account = DmlTest.initAccount();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doDeleteAsync(account);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
 	private static void shouldDoDeleteAsyncWithAccessLevel() {
 		Account account = DmlTest.initAccount();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doDeleteAsync(account, System.AccessLevel.SYSTEM_MODE);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
 	private static void shouldDoDeleteAsyncWithCallback() {
 		Account account = DmlTest.initAccount();
 		DataSource.AsyncDeleteCallback callback = new Dml.EmptyDeleteCallback();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doDeleteAsync(account, callback);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
 	private static void shouldDoDeleteAsyncWithCallbackAndAccessLevel() {
 		Account account = DmlTest.initAccount();
 		DataSource.AsyncDeleteCallback callback = new Dml.EmptyDeleteCallback();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doDeleteAsync(account, callback, System.AccessLevel.SYSTEM_MODE);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
 	private static void shouldDoDeleteImmediate() {
 		Account account = DmlTest.initAccount();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doDeleteImmediate(account);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
 	private static void shouldDoDeleteImmediateWithAccessLevel() {
 		Account account = DmlTest.initAccount();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doDeleteImmediate(account, System.AccessLevel.SYSTEM_MODE);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
@@ -912,15 +970,30 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldProcessEmptyDeleteCallback() {
-		// Purely for code coverage -- run the default Async DML Callbacks
+		// Purely for code coverage: async DML needs an external object, and this package has none
+		Dml.EmptyDeleteCallback callback = new Dml.EmptyDeleteCallback();
+
+		Test.startTest();
 		try {
-			Test.startTest();
-			new Dml.EmptyDeleteCallback()?.processDelete(null);
-			new Dml.EmptySaveCallback()?.processSave(null);
-			Test.stopTest();
+			callback?.processDelete(null);
 		} catch (Exception error) {
-			Assert.fail('Failed to run Empty Callbacks');
+			Assert.fail('Failed to run the empty delete callback: ' + error);
 		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldProcessEmptySaveCallback() {
+		// Purely for code coverage: async DML needs an external object, and this package has none
+		Dml.EmptySaveCallback callback = new Dml.EmptySaveCallback();
+
+		Test.startTest();
+		try {
+			callback?.processSave(null);
+		} catch (Exception error) {
+			Assert.fail('Failed to run the empty save callback: ' + error);
+		}
+		Test.stopTest();
 	}
 
 	@IsTest
@@ -928,20 +1001,14 @@ private class DmlTest {
 		Account account = DmlTest.initAccount();
 
 		Test.startTest();
-		try {
-			// Set a savepoint:
-			System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
-			Assert.isNotNull(savepoint, 'Did not set a savepoint');
-			// Perform some DML:
-			insert account;
-			// Roll back that DML & release the savepoint:
-			DatabaseLayer.Dml.rollback(savepoint);
-			DatabaseLayer.Dml.releaseSavepoint(savepoint);
-		} catch (Exception error) {
-			Assert.fail(error?.toString());
-		}
+		// A savepoint set before Test.startTest() doesn't exist after it
+		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
+		insert account;
+		DatabaseLayer.Dml.rollback(savepoint);
+		DatabaseLayer.Dml.releaseSavepoint(savepoint);
 		Test.stopTest();
 
+		Assert.isNotNull(savepoint, 'Did not set a savepoint');
 		Assert.areEqual(0, [SELECT COUNT() FROM Account], 'DML operation was not rolled back');
 	}
 
@@ -1023,7 +1090,9 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldBlockDmlPastTheRowLimit() {
-		List<Account> accounts = new List<Account>{ DmlTest.initAccount(), DmlTest.initAccount() };
+		Account firstAccount = DmlTest.initAccount();
+		Account secondAccount = DmlTest.initAccount();
+		List<Account> accounts = new List<Account>{ firstAccount, secondAccount };
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.dmlRows = Limits.getLimitDmlRows() - 1;
 		String expected = 'Too many DML rows: ' + (fake.dmlRows + accounts?.size());
@@ -1075,15 +1144,18 @@ private class DmlTest {
 		Account account = DmlTest.initAccount();
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.dmlStatements = Limits.getLimitDmlStatements();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doInsertAsync(account);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
@@ -1092,15 +1164,18 @@ private class DmlTest {
 		Account account = DmlTest.initAccount();
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.dmlStatements = Limits.getLimitDmlStatements();
+		System.TypeException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doInsertImmediate(account);
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
-			DmlTest.assertInvalidEntityType(error);
+			caught = error;
 		}
 		Test.stopTest();
+
+		DmlTest.assertInvalidEntityType(caught);
 	}
 
 	@IsTest
@@ -1129,10 +1204,10 @@ private class DmlTest {
 
 		Test.startTest();
 		try {
-			// Updates will fail, since there isn't an Id set:
+			// Updates will fail, since there isn't an Id set
 			DatabaseLayer.Dml.doUpdate(account);
 			Assert.fail('Did not throw a System.DmlException');
-		} catch (System.DmlException error) {
+		} catch (System.DmlException expected) {
 			// As expected...
 		}
 		Test.stopTest();
@@ -1239,7 +1314,7 @@ private class DmlTest {
 
 	// **** HELPER **** //
 	/**
-	 * @description In API v60.0+, async & immediate DML only accepts external objects, and this package doesn't include any
+	 * @description Async and immediate DML accept only external objects since API v60.0, and this package has none
 	 * @param error The exception thrown by the async or immediate DML call
 	 */
 	private static void assertInvalidEntityType(System.TypeException error) {
@@ -1247,14 +1322,27 @@ private class DmlTest {
 		Assert.isTrue(isInvalidEntityType, 'Unexpected error: ' + error);
 	}
 
+	/**
+	 * @description Finds a converted lead status, which lead conversion requires
+	 * @return The status, or null if the org has none
+	 */
 	private static LeadStatus getConvertedStatus() {
 		return [SELECT ApiName FROM LeadStatus WHERE IsConverted = TRUE LIMIT 1] ?? null;
 	}
 
+	/**
+	 * @description Builds an unsaved account with the one field the platform requires
+	 * @return The account
+	 */
 	private static Account initAccount() {
 		return new Account(Name = 'Robinson Industries');
 	}
 
+	/**
+	 * @description Builds a conversion of the lead to the org's converted status
+	 * @param lead The saved lead to convert
+	 * @return The lead conversion
+	 */
 	private static Database.LeadConvert initLeadConvert(Lead lead) {
 		Database.LeadConvert leadToConvert = new Database.LeadConvert();
 		leadToConvert?.setLeadId(lead?.Id);
