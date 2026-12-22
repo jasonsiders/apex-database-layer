@@ -1,31 +1,25 @@
-/**
- * @description Mocks the Database.Error class for testing DML failures.
- */
+/** @description Stands in for Database.Error, which can't be constructed, so tests can build DML failures */
 @IsTest
 public class MockError {
-	/**
-	 *  Mocks the `Database.Error` class, since this type cannot be manually constructed.
-	 **/
+	// **** CONSTANTS **** //
+	/** @description An exception's real status code is only available inside a real DML operation */
 	private static final String MOCK_STATUS_CODE = 'MOCK_DML';
-
+	/** @description Named to match Database.Error's JSON, which toDatabaseError deserializes into */
 	private String message;
+	/** @description Named to match Database.Error's JSON, which toDatabaseError deserializes into */
 	private String statusCode;
 
+	// **** PUBLIC **** //
 	/**
-	 * @description Constructor that creates a MockError from an exception
+	 * @description Copies the exception's message, with a placeholder status code
 	 * @param error The exception to convert to a mock error
 	 */
 	public MockError(Exception error) {
-		// Note: It's not possible to retrieve the actual status code
-		// of an Exception outside of an actual DML context.
-		// This class will always use a dummy status code
 		this.message = error?.getMessage();
 		this.statusCode = MOCK_STATUS_CODE;
 	}
 
-	/**
-	 * @description Constructor overload creates a MockError from a System.DmlException
-	 */
+	/** @description Builds a mock error from a blank System.DmlException */
 	public MockError() {
 		this(new System.DmlException());
 	}
@@ -35,23 +29,23 @@ public class MockError {
 	 * @return Database.Error representation of this mock error
 	 */
 	public Database.Error toDatabaseError() {
-		return (Database.Error) JSON.deserialize(JSON.serialize(this), Database.Error.class);
+		String serialized = JSON.serialize(this);
+		return (Database.Error) JSON.deserialize(serialized, Database.Error.class);
 	}
 
 	/**
-	 * @description Converts the mock error to a DmlException that can be thrown
+	 * @description Converts the mock error to a DmlException, with the message format of a real one
 	 * @return DmlException representation of this mock error
 	 */
 	public System.DmlException toDmlException() {
-		// De-converts the Error to a DmlException to be thrown in DML Operations
 		System.DmlException error = new System.DmlException();
-		String msg =
+		String dmlMessage =
 			'DML failed. First exception on row X; first error: ' +
 			this.statusCode +
 			', ' +
 			this.message +
 			': []';
-		error?.setMessage(msg);
+		error?.setMessage(dmlMessage);
 		return error;
 	}
 }

@@ -1,15 +1,18 @@
-/**
- * @description Mock implementation of SOQL operations for testing. Provides comprehensive query mocking with configurable result simulation and global/instance-level mock management.
- */
+/** @description Returns a simulator's results instead of querying, for one query or for every query */
 @SuppressWarnings('PMD.AvoidGlobalModifier')
 @IsTest
 global class MockSoql extends Soql {
+	// **** CONSTANTS **** //
+	/** @description The platform names unaliased aggregate columns with this prefix and the column's index */
 	private static final String AGGREGATE_KEY_PREFIX = 'expr';
+	/** @description Simulates every query that has no simulator of its own */
 	private static MockSoql.Simulator globalMock;
+	/** @description Simulates this query, in place of the global simulator */
 	private transient MockSoql.Simulator currentMock;
 
+	// **** PUBLIC **** //
 	/**
-	 * @description Constructor for MockSoql instance.
+	 * @description Built by DatabaseLayer.Soql once mocks are enabled
 	 * @param factory The DatabaseLayer factory instance
 	 */
 	public MockSoql(DatabaseLayer factory) {
@@ -17,7 +20,7 @@ global class MockSoql extends Soql {
 	}
 
 	/**
-	 * @description Constructor for MockSoql instance with raw SOQL query string.
+	 * @description Built by DatabaseLayer.Soql once mocks are enabled
 	 * @param factory The DatabaseLayer factory instance
 	 * @param queryString The raw SOQL query string to parse
 	 */
@@ -25,9 +28,8 @@ global class MockSoql extends Soql {
 		super(queryString);
 	}
 
-	// **** STATIC **** //
 	/**
-	 * @description Sets a global mock simulator to be used for all SOQL queries unless overridden.
+	 * @description Sets a global mock simulator to be used for all SOQL queries unless overridden
 	 * @param simulator The simulator to use for mocking queries
 	 * @return The configured simulator instance
 	 */
@@ -37,21 +39,27 @@ global class MockSoql extends Soql {
 	}
 
 	/**
-	 * @description Creates and sets a new StaticResults global mock with fluent interface.
+	 * @description Creates and sets a new StaticResults global mock with fluent interface
 	 * @return A StaticResults instance for method chaining
 	 */
 	global static MockSoql.StaticResults setGlobalMock() {
-		return (MockSoql.StaticResults) MockSoql.setGlobalMock(new MockSoql.StaticResults());
+		MockSoql.StaticResults simulator = new MockSoql.StaticResults();
+		MockSoql.setGlobalMock(simulator);
+		return simulator;
 	}
 
-	// **** MEMBER **** //
+	/**
+	 * @description Builds a request that runs the query's simulator instead of querying
+	 * @param operation The type of query to run
+	 * @return A MockSoql.Request for the operation
+	 */
 	public override Soql.Request initRequest(Soql.Operation operation) {
 		MockSoql.Simulator simulator = this.getSimulator();
 		return new MockSoql.Request(this, operation, simulator);
 	}
 
 	/**
-	 * @description Sets a mock simulator for this specific query instance.
+	 * @description Sets a mock simulator for this specific query instance
 	 * @param simulator The simulator to use for this query
 	 * @return The configured simulator instance
 	 */
@@ -61,72 +69,66 @@ global class MockSoql extends Soql {
 	}
 
 	/**
-	 * @description Creates and sets a new StaticResults mock for this query instance.
+	 * @description Creates and sets a new StaticResults mock for this query instance
 	 * @return A StaticResults instance for method chaining
 	 */
 	global MockSoql.StaticResults setMock() {
-		return (MockSoql.StaticResults) this.setMock(new MockSoql.StaticResults());
+		MockSoql.StaticResults simulator = new MockSoql.StaticResults();
+		this.setMock(simulator);
+		return simulator;
 	}
 
-	private MockSoql.Simulator getSimulator() {
-		// If the current query has a specific simulator assigned to it, return that simulator
-		// Else return the globally assigned simulator
-		return this.currentMock ?? MockSoql.globalMock;
-	}
-
-	// **** INNER **** //
-	/**
-	 * @description Mock implementation of aggregate query results with support for aliases and auto-generated field names.
-	 */
+	/** @description Lets tests build aggregate results, which the platform can't construct */
 	global class AggregateResult extends Soql.AggregateResult {
-		private Integer numUnaliasedKeys = 0;
+		/** @description Counts unaliased columns, which sets the next generated alias */
+		private Integer numUnaliasedKeys;
 
-		/**
-		 * @description Constructor for empty MockSoql.AggregateResult.
-		 */
+		/** @description Builds an empty result */
 		global AggregateResult() {
 			super(null);
+			this.numUnaliasedKeys = 0;
 		}
 
 		/**
-		 * @description Adds a parameter with a specific alias to the aggregate result.
+		 * @description Adds a parameter with a specific alias to the aggregate result
 		 * @param alias The alias for the parameter
 		 * @param value The value of the parameter
 		 * @return This AggregateResult instance for method chaining
 		 */
 		global AggregateResult addParameter(String alias, Object value) {
 			this.params?.put(alias, value);
-			this.incrementAliasedKeyCount(alias);
+			this.incrementUnaliasedKeyCount(alias);
 			return this;
 		}
 
 		/**
-		 * @description Adds a parameter with an auto-generated alias to the aggregate result.
+		 * @description Names the parameter as the platform names an unaliased column: `expr0`, `expr1`, and so on
 		 * @param value The value of the parameter
 		 * @return This AggregateResult instance for method chaining
 		 */
 		global AggregateResult addParameter(Object value) {
-			// If a key is not given, assign one using the default aggregate key prefix
 			String key = AGGREGATE_KEY_PREFIX + this.numUnaliasedKeys;
 			return this.addParameter(key, value);
 		}
 
-		private void incrementAliasedKeyCount(String key) {
-			// If the key is unaliased, increment the counter. Else, do nothing
+		/**
+		 * @description Counts the key if it uses the unaliased prefix, so the next generated alias doesn't reuse it
+		 * @param key The parameter's alias
+		 */
+		private void incrementUnaliasedKeyCount(String key) {
 			if (key?.startsWith(AGGREGATE_KEY_PREFIX) == true) {
 				this.numUnaliasedKeys++;
 			}
 		}
 	}
 
-	/**
-	 * @description Mock implementation of Database.Cursor using List<SObject> for behavior simulation.
-	 */
+	/** @description Fetches from the simulated records, since a real Database.Cursor needs a real query */
 	global class Cursor extends Soql.Cursor {
+		/** @description The simulated query's records */
 		private List<SObject> records;
 
 		/**
-		 * @description Constructor for MockSoql.Cursor
+		 * @description Private, since only MockSoql.Request builds one
 		 * @param records The simulated query's records, which the cursor fetches from
 		 */
 		private Cursor(List<SObject> records) {
@@ -135,31 +137,41 @@ global class MockSoql extends Soql {
 			this.records = records;
 		}
 
+		/**
+		 * @description Validates the arguments like a real cursor, then returns the records in that range
+		 * @param position The index of the first record to fetch
+		 * @param count The number of records to fetch
+		 * @return The fetched records
+		 * @throws Soql.InvalidParameterValueException If either argument is negative, or the range is out of bounds
+		 */
 		global override List<SObject> fetch(Integer position, Integer count) {
-			// Mocks native functionality by retrieving SObjects between the specified params from the underlying list
 			this.validateFetch(position, count);
-			// Strangely, there isn't a native List.slice method in Apex:
 			return (List<SObject>) this.slice(this.records, position, count);
 		}
 
+		/**
+		 * @description Counts the simulated records, as a real cursor counts its query's rows
+		 * @return The number of simulated records
+		 */
 		global override Integer getNumRecords() {
 			return this.records?.size() ?? 0;
 		}
 
+		/**
+		 * @description Fakes a Database.Cursor, so Soql.Cursor.getCursor() returns a non-null object
+		 * @return A Database.Cursor with a plausible queryId
+		 */
 		private Database.Cursor initMockCursor() {
-			// Mocks a fake Database.Cursor object, so that Soql.Cursor.getCursor() will return a non-null object
-			// Note: Cursors have a 15-character queryId property that always starts with the same key prefix
-			// Hijacking the existing mock record Id to generate this:
-			String queryId = '0r8' + String.valueOf(MockRecord.initRecordId(User.SObjectType))?.right(12);
-			return (Database.Cursor) JSON.deserialize(
-				JSON.serialize(new Map<String, Object>{ 'queryId' => queryId }),
-				Database.Cursor.class
-			);
+			Id mockId = MockRecord.initRecordId(User.SObjectType);
+			// A cursor's queryId has 15 characters, and always starts with the same key prefix
+			String queryId = '0r8' + String.valueOf(mockId)?.right(12);
+			Map<String, Object> cursorValues = new Map<String, Object>{ 'queryId' => queryId };
+			String serialized = JSON.serialize(cursorValues);
+			return (Database.Cursor) JSON.deserialize(serialized, Database.Cursor.class);
 		}
 
 		/**
-		 * @description Retrieves a portion of the provided objects, starting at the "first" index.
-		 * Similar to slice() in JS, except the second parameter specifies the number of elements to return, not the ending index
+		 * @description Apex lists have no slice method; unlike JS slice(), the last argument is a count, not an index
 		 * @param input The objects to retrieve from
 		 * @param first The index of the first object to retrieve
 		 * @param numElements The maximum number of objects to retrieve
@@ -172,20 +184,31 @@ global class MockSoql extends Soql {
 			Integer inputSize = input?.size() ?? 0;
 			Integer endIndex = Math.min(first + numElements, inputSize);
 			for (Integer i = first; i < endIndex; i++) {
-				results?.add(input[i]);
+				results?.add(input?.get(i));
 			}
 			return results;
 		}
 
+		/**
+		 * @description Throws what a real cursor throws for the same invalid arguments
+		 * @param position The index of the first record to fetch
+		 * @param count The number of records to fetch
+		 * @throws System.NullPointerException If either argument is null
+		 * @throws Soql.InvalidParameterValueException If either argument is negative, or the range is out of bounds
+		 */
 		private void validateFetch(Integer position, Integer count) {
-			// Throws an exception if the provided arguments are invalid
 			this.validateFetchArgsAreNotNull(position, count);
 			this.validateFetchArgsArePositive(position, count);
 			this.validateFetchArgsAreInBounds(position, count);
 		}
 
+		/**
+		 * @description Throws a real cursor's message, which a plain NullPointerException wouldn't have
+		 * @param position The index of the first record to fetch
+		 * @param count The number of records to fetch
+		 * @throws System.NullPointerException If either argument is null
+		 */
 		private void validateFetchArgsAreNotNull(Integer position, Integer count) {
-			// Neither parameter should be null:
 			if (position == null || count == null) {
 				System.Exception error = new System.NullPointerException();
 				error?.setMessage('Attempt to de-reference a null object');
@@ -193,39 +216,53 @@ global class MockSoql extends Soql {
 			}
 		}
 
+		/**
+		 * @description Rejects negative arguments, as a real cursor does
+		 * @param position The index of the first record to fetch
+		 * @param count The number of records to fetch
+		 * @throws Soql.InvalidParameterValueException If either argument is negative
+		 */
 		private void validateFetchArgsArePositive(Integer position, Integer count) {
-			// Neither parameter should be negative:
 			if (position < 0) {
-				throw new Soql.InvalidParameterValueException('Start position cannot be a negative value: ' + position);
+				String message = 'Start position cannot be a negative value: ' + position;
+				Soql.InvalidParameterValueException error = new Soql.InvalidParameterValueException(message);
+				throw error;
 			} else if (count < 0) {
-				throw new Soql.InvalidParameterValueException('Fetch size cannot be a negative value: ' + count);
+				String message = 'Fetch size cannot be a negative value: ' + count;
+				Soql.InvalidParameterValueException error = new Soql.InvalidParameterValueException(message);
+				throw error;
 			}
 		}
 
+		/**
+		 * @description Rejects a range past the last record, as a real cursor does
+		 * @param position The index of the first record to fetch
+		 * @param count The number of records to fetch
+		 * @throws Soql.InvalidParameterValueException If the range ends past the last record
+		 */
 		private void validateFetchArgsAreInBounds(Integer position, Integer count) {
 			Integer maxIndexToFetch = (position + count);
 			Integer upperBound = this.records?.size();
 			if (maxIndexToFetch > upperBound) {
-				throw new Soql.InvalidParameterValueException('Fetch beyond bound detected: ' + maxIndexToFetch);
+				String message = 'Fetch beyond bound detected: ' + maxIndexToFetch;
+				Soql.InvalidParameterValueException error = new Soql.InvalidParameterValueException(message);
+				throw error;
 			}
 		}
 	}
 
 	/**
-	 * @description Mock implementation of Database.QueryLocator for testing batch processing operations.
-	 * Note: Because the underlying Database.QueryLocator object itself cannot be mocked,
-	 * getLocator() will always return null in mock scenarios.
-	 * Most custom implementations will call getQuery() or iterator() directly,
-	 * but standard mechanisms (ie., Database.Batchable classes) won't work with this.
-	 * One workaround is to individually test the start(), execute(), and finish() methods,
-	 * instead of testing via Database.executeBatch()
+	 * @description getLocator() returns null, since a Database.QueryLocator can't be mocked
+	 * So Database.executeBatch can't run one; test a batch's start, execute and finish methods directly instead
 	 */
 	global class QueryLocator extends Soql.QueryLocator {
+		/** @description The simulated query's SOQL */
 		private String query;
+		/** @description The simulated query's records */
 		private List<SObject> records;
 
 		/**
-		 * @description Constructor for MockSoql.QueryLocator
+		 * @description Private, since only MockSoql.Request builds one
 		 * @param query The simulated query's SOQL
 		 * @param records The simulated query's records, which the locator iterates
 		 */
@@ -235,61 +272,71 @@ global class MockSoql extends Soql {
 			this.records = records;
 		}
 
+		/**
+		 * @description Returns the simulated query's SOQL, as a real locator does
+		 * @return The simulated query's SOQL
+		 */
 		global override String getQuery() {
 			return this.query;
 		}
 
+		/**
+		 * @description Iterates the simulated records, in place of the real locator's query
+		 * @return An iterator over the simulated records
+		 */
 		global override System.Iterator<SObject> iterator() {
 			return new MockSoql.QueryLocatorIterator(this.records);
 		}
 	}
 
-	/**
-	 * @description Mock iterator implementation for QueryLocator batch processing.
-	 */
+	/** @description Iterates a mock QueryLocator's records, as the platform iterates a real one's query results */
 	global class QueryLocatorIterator implements System.Iterator<SObject> {
-		private Integer index = 0;
+		/** @description The index of the next record to return */
+		private Integer index;
+		/** @description The records to iterate */
 		private List<SObject> records;
 
 		/**
-		 * @description Constructor for QueryLocatorIterator
+		 * @description Private, since callers get one from MockSoql.QueryLocator.iterator()
 		 * @param records The list of records to iterate over
 		 */
 		private QueryLocatorIterator(List<SObject> records) {
+			this.index = 0;
 			this.records = records;
 		}
 
 		/**
-		 * @description Checks if there are more records to iterate over.
+		 * @description Checks if there are more records to iterate over
 		 * @return True if there are more records, false otherwise
 		 */
 		global Boolean hasNext() {
-			return this.index < records?.size();
+			return this.index < this.records?.size();
 		}
 
 		/**
-		 * @description Returns the next record in the iteration.
+		 * @description Returns the next record in the iteration
 		 * @return The next SObject record
 		 * @throws System.NoSuchElementException If no more elements exist
 		 */
 		global SObject next() {
 			if (this.hasNext() == true) {
-				return this.records[index++];
+				return this.records?.get(this.index++);
 			} else {
-				String msg = 'Iterator has no more elements.';
-				throw new System.NoSuchElementException(msg);
+				System.NoSuchElementException error = new System.NoSuchElementException(
+					'Iterator has no more elements.'
+				);
+				throw error;
 			}
 		}
 	}
 
-	/**
-	 * @description Mock SOQL request implementation that uses simulators to return predefined results.
-	 */
+	/** @description Runs the query's simulator in place of each real query operation */
 	public class Request extends Soql.Request {
+		/** @description Supplies the results, or null for an empty result */
 		private transient MockSoql.Simulator simulator;
 
 		/**
-		 * @description Constructor for MockSoql.Request
+		 * @description Private, since only MockSoql.initRequest builds one
 		 * @param query The Soql query instance
 		 * @param operation The operation type being performed
 		 * @param simulator The simulator instance for mock behavior
@@ -305,7 +352,7 @@ global class MockSoql extends Soql {
 		 * @return List of aggregate results from the simulation
 		 */
 		public override List<Soql.AggregateResult> doAggregateQuery() {
-			return (List<Soql.AggregateResult>) this.simulate() ?? new List<Soql.AggregateResult>();
+			return (List<Soql.AggregateResult>) this.simulate() ?? new List<Soql.AggregateResult>{};
 		}
 
 		/**
@@ -341,49 +388,42 @@ global class MockSoql extends Soql {
 		 * @return Query results from the simulation
 		 */
 		public override Object doQuery() {
-			return this.simulate() ?? new List<SObject>();
+			return this.simulate() ?? new List<SObject>{};
 		}
 
 		/**
 		 * @description Runs the simulator logic to generate mock query results
-		 * @return Simulated query results
+		 * @return Simulated query results, or null if there is no simulator
 		 */
 		private Object simulate() {
-			// Run the Simulator logic
 			return this.simulator?.simulateQuery(this.query);
 		}
 	}
 
-	/**
-	 * @description Interface for defining custom query simulation logic.
-	 */
+	/** @description Implement this to return results that depend on the query, ex: by its FROM object */
 	global interface Simulator {
 		/**
-		 * @description Simulates a SOQL query execution and returns mock results.
+		 * @description Simulates a SOQL query execution and returns mock results
 		 * @param queryToMock The SOQL query being mocked
 		 * @return List of objects representing query results
 		 */
 		List<Object> simulateQuery(Soql queryToMock);
 	}
 
-	/**
-	 * @description Static result simulator that returns predefined results or throws configured exceptions.
-	 */
+	/** @description Returns the same results, or throws the same error, for every query it simulates */
 	global class StaticResults implements MockSoql.Simulator {
+		/** @description Thrown in place of returning results, if set */
 		private Exception error;
+		/** @description Returned for every query, unless an error is set */
 		private List<Object> results;
 
-		/**
-		 * @description Constructor for StaticResults class
-		 */
+		/** @description Private, since callers get one from the 0-arg setGlobalMock or setMock */
 		@SuppressWarnings('PMD.EmptyStatementBlock')
 		private StaticResults() {
-			// Callers have no need to ever reference the StaticResults object directly
-			// instead, use the StaticResults objects returned by the 0-arg setGlobalMock/setMock methods
 		}
 
 		/**
-		 * @description Configures the simulator to throw the specified exception.
+		 * @description Configures the simulator to throw the specified exception
 		 * @param error The exception to throw when the query is executed
 		 * @return This StaticResults instance for method chaining
 		 */
@@ -393,7 +433,7 @@ global class MockSoql extends Soql {
 		}
 
 		/**
-		 * @description Configures the simulator to throw a generic QueryException.
+		 * @description Configures the simulator to throw a generic QueryException
 		 * @return This StaticResults instance for method chaining
 		 */
 		global MockSoql.StaticResults withError() {
@@ -401,7 +441,7 @@ global class MockSoql extends Soql {
 		}
 
 		/**
-		 * @description Configures the simulator to return the specified results.
+		 * @description Configures the simulator to return the specified results
 		 * @param results The list of objects to return when the query is executed
 		 * @return This StaticResults instance for method chaining
 		 */
@@ -411,15 +451,26 @@ global class MockSoql extends Soql {
 		}
 
 		/**
-		 * @description Executes the configured simulation (return results or throw error).
+		 * @description Throws the configured error if there is one, else returns the configured results
 		 * @param queryToMock The SOQL query being simulated
-		 * @return The configured results or throws the configured exception
+		 * @return The configured results
+		 * @throws Exception The configured error, if set
 		 */
 		global List<Object> simulateQuery(Soql queryToMock) {
 			if (this.error != null) {
 				throw this.error;
+			} else {
+				return this.results;
 			}
-			return this.results;
 		}
+	}
+
+	// **** PRIVATE **** //
+	/**
+	 * @description A query's own simulator wins over the global one
+	 * @return The simulator for this query, or null if there is none
+	 */
+	private MockSoql.Simulator getSimulator() {
+		return this.currentMock ?? MockSoql.globalMock;
 	}
 }

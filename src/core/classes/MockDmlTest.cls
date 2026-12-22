@@ -1,7 +1,6 @@
 @SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs,PMD.CyclomaticComplexity,PMD.NcssCount')
 @IsTest
 private class MockDmlTest {
-	// **** VARIABLES **** //
 	private static final Integer TEST_SIZE;
 
 	static {
@@ -15,12 +14,7 @@ private class MockDmlTest {
 	@IsTest
 	private static void shouldMockLeadConvert() {
 		String convertedStatus = 'Foo!';
-		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>();
-		for (Integer i = 0; i < TEST_SIZE; i++) {
-			Lead lead = (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
-			Database.LeadConvert leadToConvert = MockDmlTest.initLeadConvert(lead?.Id, convertedStatus);
-			leadsToConvert?.add(leadToConvert);
-		}
+		List<Database.LeadConvert> leadsToConvert = MockDmlTest.initLeadConverts(TEST_SIZE, convertedStatus);
 
 		Test.startTest();
 		List<Database.LeadConvertResult> results = DatabaseLayer.Dml?.doConvert(leadsToConvert);
@@ -28,15 +22,12 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leadsToConvert?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(
-			results?.size(),
-			MockDml.CONVERTED?.getRecords(Lead.SObjectType)?.size(),
-			'Wrong # of converted records'
-		);
+		List<SObject> convertedLeads = MockDml.CONVERTED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(results?.size(), convertedLeads?.size(), 'Wrong # of converted records');
 		for (Database.LeadConvertResult result : results) {
 			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
 			Id leadId = result?.getLeadId();
-			Lead lead = (Lead) MockDml.CONVERTED.get(leadId);
+			Lead lead = (Lead) MockDml.CONVERTED?.get(leadId);
 			Assert.areNotEqual(null, lead, 'Missing lead: ' + leadId);
 			Assert.areNotEqual(null, lead?.ConvertedAccountId, 'Lead: Missing ConvertedAccountId');
 			Assert.areNotEqual(null, lead?.ConvertedContactId, 'Lead: Missing ConvertedContactId');
@@ -66,8 +57,8 @@ private class MockDmlTest {
 	@IsTest
 	private static void shouldMockLeadConvertWithExistingRecords() {
 		Account account = (Account) new MockRecord(Account.SObjectType)?.withId()?.toSObject();
-		Map<Id, Lead> leads = new Map<Id, Lead>();
-		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>();
+		Map<Id, Lead> leads = new Map<Id, Lead>{};
+		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>{};
 		for (Integer i = 0; i < TEST_SIZE; i++) {
 			Lead lead = (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
 			leads?.put(lead?.Id, lead);
@@ -82,11 +73,8 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leadsToConvert?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(
-			results?.size(),
-			MockDml.CONVERTED?.getRecords(Lead.SObjectType)?.size(),
-			'Wrong # of converted records'
-		);
+		List<SObject> convertedLeads = MockDml.CONVERTED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(results?.size(), convertedLeads?.size(), 'Wrong # of converted records');
 		for (Database.LeadConvertResult result : results) {
 			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
 			Id leadId = result?.getLeadId();
@@ -100,9 +88,8 @@ private class MockDmlTest {
 
 	@IsTest
 	private static void shouldThrowExceptionIfMissingLeadIdOnConvert() {
-		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>();
+		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>{};
 		for (Integer i = 0; i < TEST_SIZE; i++) {
-			// ! Missing lead id -- will cause an error
 			Database.LeadConvert leadToConvert = MockDmlTest.initLeadConvert(null, 'Foo!');
 			leadsToConvert?.add(leadToConvert);
 		}
@@ -111,92 +98,76 @@ private class MockDmlTest {
 		try {
 			DatabaseLayer.Dml?.doConvert(leadsToConvert);
 			Assert.fail('An error was not thrown for missing Lead Id');
-		} catch (System.DmlException error) {
+		} catch (System.DmlException expected) {
 			// As expected...
-		} finally {
-			Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		}
+		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
 	}
 
 	@IsTest
 	private static void shouldThrowExceptionIfMissingLeadStatusConvert() {
-		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>();
-		for (Integer i = 0; i < TEST_SIZE; i++) {
-			Lead lead = (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
-			// ! Missing converted status -- will cause an error
-			Database.LeadConvert leadToConvert = MockDmlTest.initLeadConvert(lead?.Id, null);
-			leadsToConvert?.add(leadToConvert);
-		}
+		List<Database.LeadConvert> leadsToConvert = MockDmlTest.initLeadConverts(TEST_SIZE, null);
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml?.doConvert(leadsToConvert);
 			Assert.fail('An error was not thrown for missing converted status');
-		} catch (System.DmlException error) {
+		} catch (System.DmlException expected) {
 			// As expected...
-		} finally {
-			Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		}
+		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
 	}
 
 	@IsTest
 	private static void shouldThrowExceptionIfErrorInjectedOnConvert() {
 		MockDml.shouldFail();
-		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>();
-		for (Integer i = 0; i < TEST_SIZE; i++) {
-			Lead lead = (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
-			Database.LeadConvert leadToConvert = MockDmlTest.initLeadConvert(lead?.Id, 'Some Status');
-			leadsToConvert?.add(leadToConvert);
-		}
+		List<Database.LeadConvert> leadsToConvert = MockDmlTest.initLeadConverts(TEST_SIZE, 'Some Status');
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml?.doConvert(leadsToConvert);
 			Assert.fail('Did not throw an error');
-		} catch (Exception error) {
-			// ...as expected...
-			Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
-			Assert.areEqual(0, MockDml.CONVERTED?.getRecords(Lead.SObjectType)?.size(), 'Wrong # of converted records');
+		} catch (Exception expected) {
+			// As expected...
 		}
+		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
+
+		List<SObject> convertedLeads = MockDml.CONVERTED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(0, convertedLeads?.size(), 'Wrong # of converted records');
 	}
 
 	@IsTest
 	private static void shouldUndoEarlierConversionsIfALaterLeadFailsWithAllOrNone() {
-		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>();
-		for (Integer i = 0; i < 3; i++) {
-			Lead lead = (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
-			Database.LeadConvert leadToConvert = MockDmlTest.initLeadConvert(lead?.Id, 'Some Status');
-			leadsToConvert?.add(leadToConvert);
-		}
+		List<Database.LeadConvert> leadsToConvert = MockDmlTest.initLeadConverts(3, 'Some Status');
 		Id failingLeadId = leadsToConvert?.get(1)?.getLeadId();
-		MockDml.shouldFailIf(new MockDmlTest.FailureByFieldValue('Id', failingLeadId));
+		MockDml.ConditionalFailure failure = new MockDmlTest.FailureByFieldValue('Id', failingLeadId);
+		MockDml.shouldFailIf(failure);
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doConvert(leadsToConvert);
 			Assert.fail('Did not throw a System.DmlException');
-		} catch (System.DmlException error) {
+		} catch (System.DmlException expected) {
 			// As expected...
 		}
 		Test.stopTest();
 
-		Assert.areEqual(0, MockDml.CONVERTED?.getRecords(Lead.SObjectType)?.size(), 'Kept converted leads');
-		Assert.areEqual(0, MockDml.INSERTED?.getRecords(Account.SObjectType)?.size(), 'Kept created accounts');
-		Assert.areEqual(0, MockDml.INSERTED?.getRecords(Contact.SObjectType)?.size(), 'Kept created contacts');
-		Assert.areEqual(0, MockDml.INSERTED?.getRecords(Opportunity.SObjectType)?.size(), 'Kept created opportunities');
+		List<SObject> convertedLeads = MockDml.CONVERTED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(0, convertedLeads?.size(), 'Kept converted leads');
+		List<SObject> insertedAccounts = MockDml.INSERTED?.getRecords(Account.SObjectType);
+		Assert.areEqual(0, insertedAccounts?.size(), 'Kept created accounts');
+		List<SObject> insertedContacts = MockDml.INSERTED?.getRecords(Contact.SObjectType);
+		Assert.areEqual(0, insertedContacts?.size(), 'Kept created contacts');
+		List<SObject> insertedOpportunities = MockDml.INSERTED?.getRecords(Opportunity.SObjectType);
+		Assert.areEqual(0, insertedOpportunities?.size(), 'Kept created opportunities');
 	}
 
 	@IsTest
 	private static void shouldFailSilentlyIfErrorAndNotAllOrNoneOnConvert() {
-		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>();
-		for (Integer i = 0; i < TEST_SIZE; i++) {
-			Lead lead = (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
-			Database.LeadConvert leadToConvert = MockDmlTest.initLeadConvert(lead?.Id, 'Some Status');
-			leadsToConvert?.add(leadToConvert);
-		}
+		List<Database.LeadConvert> leadsToConvert = MockDmlTest.initLeadConverts(TEST_SIZE, 'Some Status');
 		MockDml.shouldFail();
 
 		Test.startTest();
@@ -205,7 +176,8 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leadsToConvert?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(0, MockDml.CONVERTED?.getRecords(Lead.SObjectType)?.size(), 'Wrong # of converted records');
+		List<SObject> convertedLeads = MockDml.CONVERTED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(0, convertedLeads?.size(), 'Wrong # of converted records');
 		for (Database.LeadConvertResult result : results) {
 			Assert.isFalse(result?.isSuccess(), 'Should not have succeeded');
 		}
@@ -221,13 +193,10 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(
-			leads?.size(),
-			MockDml.DELETED?.getRecords(Lead.SObjectType)?.size(),
-			'Wrong # of deleted records'
-		);
+		List<SObject> deletedLeads = MockDml.DELETED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(leads?.size(), deletedLeads?.size(), 'Wrong # of deleted records');
 		for (Database.DeleteResult result : results) {
-			Assert.isTrue(result?.isSuccess(), 'Should not have succeeded');
+			Assert.isTrue(result?.isSuccess(), 'Did not succeed');
 		}
 	}
 
@@ -241,13 +210,10 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(
-			leads?.size(),
-			MockDml.DELETED?.getRecords(Lead.SObjectType)?.size(),
-			'Wrong # of deleted records'
-		);
+		List<SObject> deletedLeads = MockDml.DELETED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(leads?.size(), deletedLeads?.size(), 'Wrong # of deleted records');
 		for (Database.DeleteResult result : results) {
-			Assert.isTrue(result?.isSuccess(), 'Should not have succeeded');
+			Assert.isTrue(result?.isSuccess(), 'Did not succeed');
 		}
 	}
 
@@ -261,13 +227,10 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(
-			leads?.size(),
-			MockDml.DELETED?.getRecords(Lead.SObjectType)?.size(),
-			'Wrong # of deleted records'
-		);
+		List<SObject> deletedLeads = MockDml.DELETED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(leads?.size(), deletedLeads?.size(), 'Wrong # of deleted records');
 		for (Database.DeleteResult result : results) {
-			Assert.isTrue(result?.isSuccess(), 'Should not have succeeded');
+			Assert.isTrue(result?.isSuccess(), 'Did not succeed');
 		}
 	}
 
@@ -282,9 +245,10 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(results?.size(), MockDml.PURGED?.getRecords(Lead.SObjectType)?.size(), 'Wrong # purged');
+		List<SObject> purgedLeads = MockDml.PURGED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(results?.size(), purgedLeads?.size(), 'Wrong # purged');
 		for (Database.EmptyRecycleBinResult result : results) {
-			Assert.isTrue(result?.isSuccess(), 'Should not have succeeded');
+			Assert.isTrue(result?.isSuccess(), 'Did not succeed');
 		}
 	}
 
@@ -297,12 +261,14 @@ private class MockDmlTest {
 		try {
 			DatabaseLayer.Dml.doDelete(leads);
 			Assert.fail('Did not throw an error');
-		} catch (Exception error) {
-			// ...as expected...
-			Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
-			Assert.areEqual(0, MockDml.DELETED?.getRecords(Lead.SObjectType)?.size(), 'Wrong # of deleted records');
+		} catch (Exception expected) {
+			// As expected...
 		}
+		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
+
+		List<SObject> deletedLeads = MockDml.DELETED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(0, deletedLeads?.size(), 'Wrong # of deleted records');
 	}
 
 	@IsTest
@@ -316,7 +282,8 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(0, MockDml.DELETED?.getRecords(Lead.SObjectType)?.size(), 'Wrong # of deleted records');
+		List<SObject> deletedLeads = MockDml.DELETED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(0, deletedLeads?.size(), 'Wrong # of deleted records');
 		for (Database.DeleteResult result : results) {
 			Assert.isFalse(result?.isSuccess(), 'Should not have succeeded');
 			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
@@ -333,11 +300,8 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(
-			leads?.size(),
-			MockDml.INSERTED?.getRecords(Lead.SObjectType)?.size(),
-			'Wrong # of inserted records'
-		);
+		List<SObject> insertedLeads = MockDml.INSERTED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(leads?.size(), insertedLeads?.size(), 'Wrong # of inserted records');
 		for (Database.SaveResult result : results) {
 			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
 			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
@@ -354,11 +318,8 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(
-			leads?.size(),
-			MockDml.INSERTED?.getRecords(Lead.SObjectType)?.size(),
-			'Wrong # of inserted records'
-		);
+		List<SObject> insertedLeads = MockDml.INSERTED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(leads?.size(), insertedLeads?.size(), 'Wrong # of inserted records');
 		for (Database.SaveResult result : results) {
 			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
 			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
@@ -375,11 +336,8 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(
-			leads?.size(),
-			MockDml.INSERTED?.getRecords(Lead.SObjectType)?.size(),
-			'Wrong # of inserted records'
-		);
+		List<SObject> insertedLeads = MockDml.INSERTED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(leads?.size(), insertedLeads?.size(), 'Wrong # of inserted records');
 		for (Database.SaveResult result : results) {
 			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
 			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
@@ -395,12 +353,14 @@ private class MockDmlTest {
 		try {
 			DatabaseLayer.Dml.doInsert(leads);
 			Assert.fail('Did not throw an error');
-		} catch (Exception error) {
-			// ...as expected...
-			Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
-			Assert.areEqual(0, MockDml.INSERTED?.getRecords(Lead.SObjectType)?.size(), 'Wrong # of inserted records');
+		} catch (Exception expected) {
+			// As expected...
 		}
+		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
+
+		List<SObject> insertedLeads = MockDml.INSERTED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(0, insertedLeads?.size(), 'Wrong # of inserted records');
 	}
 
 	@IsTest
@@ -414,7 +374,8 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(0, MockDml.INSERTED?.getRecords(Lead.SObjectType)?.size(), 'Wrong # of inserted records');
+		List<SObject> insertedLeads = MockDml.INSERTED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(0, insertedLeads?.size(), 'Wrong # of inserted records');
 		for (Database.SaveResult result : results) {
 			Assert.isFalse(result?.isSuccess(), 'Should not have succeeded');
 			Assert.areEqual(null, result?.getId(), 'Insert failed, but has an Id?');
@@ -429,12 +390,13 @@ private class MockDmlTest {
 		try {
 			DatabaseLayer.Dml.doInsert(accounts);
 			Assert.fail('Did not throw a System.DmlException');
-		} catch (System.DmlException error) {
+		} catch (System.DmlException expected) {
 			// As expected...
 		}
 		Test.stopTest();
 
-		Assert.areEqual(0, MockDml.INSERTED?.getRecords(Account.SObjectType)?.size(), 'Registered records');
+		List<SObject> insertedAccounts = MockDml.INSERTED?.getRecords(Account.SObjectType);
+		Assert.areEqual(0, insertedAccounts?.size(), 'Registered records');
 		for (Account account : accounts) {
 			Assert.isNull(account?.Id, 'Assigned an Id to ' + account?.Name);
 		}
@@ -451,28 +413,34 @@ private class MockDmlTest {
 		Assert.isTrue(results?.get(0)?.isSuccess(), 'First record failed');
 		Assert.isFalse(results?.get(1)?.isSuccess(), 'Second record succeeded');
 		Assert.isTrue(results?.get(2)?.isSuccess(), 'Third record failed');
-		Assert.areEqual(2, MockDml.INSERTED?.getRecords(Account.SObjectType)?.size(), 'Wrong # of inserted records');
-		Assert.isTrue(MockDml.INSERTED?.wasProcessed(accounts?.get(0)), 'Did not register the first record');
-		Assert.isTrue(MockDml.INSERTED?.wasProcessed(accounts?.get(2)), 'Did not register the third record');
+		List<SObject> insertedAccounts = MockDml.INSERTED?.getRecords(Account.SObjectType);
+		Assert.areEqual(2, insertedAccounts?.size(), 'Wrong # of inserted records');
+		Boolean firstWasProcessed = MockDml.INSERTED?.wasProcessed(accounts?.get(0));
+		Boolean thirdWasProcessed = MockDml.INSERTED?.wasProcessed(accounts?.get(2));
+		Assert.isTrue(firstWasProcessed, 'Did not register the first record');
+		Assert.isTrue(thirdWasProcessed, 'Did not register the third record');
 		Assert.isNull(accounts?.get(1)?.Id, 'Assigned an Id to the failed record');
 	}
 
 	@IsTest
 	private static void shouldFailInsertOfRecordWithId() {
 		Account account = (Account) new MockRecord(Account.SObjectType)?.withId()?.toSObject();
+		System.DmlException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doInsert(account);
 			Assert.fail('Did not throw a System.DmlException');
 		} catch (System.DmlException error) {
-			String message = error?.getMessage();
-			Boolean isExpectedError = message?.contains('cannot specify Id in an insert call');
-			Assert.isTrue(isExpectedError, 'Wrong error: ' + message);
+			caught = error;
 		}
 		Test.stopTest();
 
-		Assert.isFalse(MockDml.INSERTED?.wasProcessed(account), 'Registered the record');
+		String message = caught?.getMessage();
+		Boolean isExpectedError = message?.contains('cannot specify Id in an insert call');
+		Boolean wasProcessed = MockDml.INSERTED?.wasProcessed(account);
+		Assert.isTrue(isExpectedError, 'Wrong error: ' + message);
+		Assert.isFalse(wasProcessed, 'Registered the record');
 	}
 
 	@IsTest
@@ -485,11 +453,8 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(events?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(
-			events?.size(),
-			MockDml.PUBLISHED?.getRecords(BatchApexErrorEvent.SObjectType)?.size(),
-			'Wrong # of published records'
-		);
+		List<SObject> publishedEvents = MockDml.PUBLISHED?.getRecords(BatchApexErrorEvent.SObjectType);
+		Assert.areEqual(events?.size(), publishedEvents?.size(), 'Wrong # of published records');
 		for (Database.SaveResult result : results) {
 			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
 			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
@@ -497,7 +462,7 @@ private class MockDmlTest {
 	}
 
 	@IsTest
-	private static void shouldThrowExceptionIfErrorOnPublish() {
+	private static void shouldNotPublishIfErrorOnPublish() {
 		List<BatchApexErrorEvent> events = MockDmlTest.initRecords(BatchApexErrorEvent.SObjectType);
 		MockDml.shouldFail();
 
@@ -506,11 +471,8 @@ private class MockDmlTest {
 		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
 
-		Assert.areEqual(
-			0,
-			MockDml.PUBLISHED?.getRecords(BatchApexErrorEvent.SObjectType)?.size(),
-			'Wrong # of published records'
-		);
+		List<SObject> publishedEvents = MockDml.PUBLISHED?.getRecords(BatchApexErrorEvent.SObjectType);
+		Assert.areEqual(0, publishedEvents?.size(), 'Wrong # of published records');
 	}
 
 	@IsTest
@@ -524,11 +486,8 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(events?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(
-			0,
-			MockDml.PUBLISHED?.getRecords(BatchApexErrorEvent.SObjectType)?.size(),
-			'Wrong # of published records'
-		);
+		List<SObject> publishedEvents = MockDml.PUBLISHED?.getRecords(BatchApexErrorEvent.SObjectType);
+		Assert.areEqual(0, publishedEvents?.size(), 'Wrong # of published records');
 		for (Database.SaveResult result : results) {
 			Assert.isFalse(result?.isSuccess(), 'Should not have succeeded');
 			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
@@ -545,11 +504,8 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(
-			leads?.size(),
-			MockDml.UNDELETED?.getRecords(Lead.SObjectType)?.size(),
-			'Wrong # of undeleted records'
-		);
+		List<SObject> undeletedLeads = MockDml.UNDELETED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(leads?.size(), undeletedLeads?.size(), 'Wrong # of undeleted records');
 		for (Database.UndeleteResult result : results) {
 			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
 			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
@@ -565,12 +521,14 @@ private class MockDmlTest {
 		try {
 			DatabaseLayer.Dml.doUndelete(leads);
 			Assert.fail('Did not throw an error');
-		} catch (Exception error) {
-			// ...as expected...
-			Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
-			Assert.areEqual(0, MockDml.UNDELETED?.getRecords(Lead.SObjectType)?.size(), 'Wrong # of undeleted records');
+		} catch (Exception expected) {
+			// As expected...
 		}
+		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
+
+		List<SObject> undeletedLeads = MockDml.UNDELETED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(0, undeletedLeads?.size(), 'Wrong # of undeleted records');
 	}
 
 	@IsTest
@@ -584,7 +542,8 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(0, MockDml.UNDELETED?.getRecords(Lead.SObjectType)?.size(), 'Wrong # of undeleted records');
+		List<SObject> undeletedLeads = MockDml.UNDELETED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(0, undeletedLeads?.size(), 'Wrong # of undeleted records');
 		for (Database.UndeleteResult result : results) {
 			Assert.isFalse(result?.isSuccess(), 'Should not have succeeded');
 			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
@@ -601,11 +560,8 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(
-			leads?.size(),
-			MockDml.UPDATED?.getRecords(Lead.SObjectType)?.size(),
-			'Wrong # of updated records'
-		);
+		List<SObject> updatedLeads = MockDml.UPDATED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(leads?.size(), updatedLeads?.size(), 'Wrong # of updated records');
 		for (Database.SaveResult result : results) {
 			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
 			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
@@ -622,11 +578,8 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(
-			leads?.size(),
-			MockDml.UPDATED?.getRecords(Lead.SObjectType)?.size(),
-			'Wrong # of updated records'
-		);
+		List<SObject> updatedLeads = MockDml.UPDATED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(leads?.size(), updatedLeads?.size(), 'Wrong # of updated records');
 		for (Database.SaveResult result : results) {
 			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
 			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
@@ -643,11 +596,8 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(
-			leads?.size(),
-			MockDml.UPDATED?.getRecords(Lead.SObjectType)?.size(),
-			'Wrong # of updated records'
-		);
+		List<SObject> updatedLeads = MockDml.UPDATED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(leads?.size(), updatedLeads?.size(), 'Wrong # of updated records');
 		for (Database.SaveResult result : results) {
 			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
 			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
@@ -663,12 +613,14 @@ private class MockDmlTest {
 		try {
 			DatabaseLayer.Dml.doUpdate(leads);
 			Assert.fail('Did not throw an error');
-		} catch (Exception error) {
-			// ...as expected...
-			Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
-			Assert.areEqual(0, MockDml.UPDATED?.getRecords(Lead.SObjectType)?.size(), 'Wrong # of updated records');
+		} catch (Exception expected) {
+			// As expected...
 		}
+		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
+
+		List<SObject> updatedLeads = MockDml.UPDATED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(0, updatedLeads?.size(), 'Wrong # of updated records');
 	}
 
 	@IsTest
@@ -682,7 +634,8 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(0, MockDml.UPDATED?.getRecords(Lead.SObjectType)?.size(), 'Wrong # of updated records');
+		List<SObject> updatedLeads = MockDml.UPDATED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(0, updatedLeads?.size(), 'Wrong # of updated records');
 		for (Database.SaveResult result : results) {
 			Assert.isFalse(result?.isSuccess(), 'Should not have succeeded');
 			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
@@ -692,20 +645,23 @@ private class MockDmlTest {
 	@IsTest
 	private static void shouldThrowExceptionIfUpdatingRecordWithoutId() {
 		Account accountWithoutId = new Account(Name = 'No Id');
+		System.DmlException caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Dml.doUpdate(accountWithoutId);
 			Assert.fail('Did not throw a System.DmlException');
 		} catch (System.DmlException error) {
-			String message = error?.getMessage();
-			Boolean isExpectedError = message?.contains('Id not specified in an update call');
-			Assert.isTrue(isExpectedError, 'Wrong error: ' + message);
+			caught = error;
 		}
 		Test.stopTest();
 
+		String message = caught?.getMessage();
+		Boolean isExpectedError = message?.contains('Id not specified in an update call');
+		Assert.isTrue(isExpectedError, 'Wrong error: ' + message);
 		Assert.isNull(accountWithoutId?.Id, 'Assigned an Id');
-		Assert.areEqual(0, MockDml.UPDATED?.getRecords(Account.SObjectType)?.size(), 'Registered the record');
+		List<SObject> updatedAccounts = MockDml.UPDATED?.getRecords(Account.SObjectType);
+		Assert.areEqual(0, updatedAccounts?.size(), 'Registered the record');
 	}
 
 	@IsTest
@@ -719,7 +675,8 @@ private class MockDmlTest {
 		Assert.isFalse(result?.isSuccess(), 'Should not have succeeded');
 		String message = result?.getErrors()?.get(0)?.getMessage();
 		Assert.areEqual('Id not specified in an update call', message, 'Wrong error');
-		Assert.areEqual(0, MockDml.UPDATED?.getRecords(Account.SObjectType)?.size(), 'Registered the record');
+		List<SObject> updatedAccounts = MockDml.UPDATED?.getRecords(Account.SObjectType);
+		Assert.areEqual(0, updatedAccounts?.size(), 'Registered the record');
 	}
 
 	@IsTest
@@ -732,11 +689,8 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(
-			leads?.size(),
-			MockDml.UPSERTED?.getRecords(Lead.SObjectType)?.size(),
-			'Wrong # of upserted records'
-		);
+		List<SObject> upsertedLeads = MockDml.UPSERTED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(leads?.size(), upsertedLeads?.size(), 'Wrong # of upserted records');
 		for (Database.UpsertResult result : results) {
 			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
 			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
@@ -766,12 +720,14 @@ private class MockDmlTest {
 		try {
 			DatabaseLayer.Dml.doUpsert(leads);
 			Assert.fail('Did not throw an error');
-		} catch (Exception error) {
-			// ...as expected...
-			Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
-			Assert.areEqual(0, MockDml.UPSERTED?.getRecords(Lead.SObjectType)?.size(), 'Wrong # of upserted records');
+		} catch (Exception expected) {
+			// As expected...
 		}
+		Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		Test.stopTest();
+
+		List<SObject> upsertedLeads = MockDml.UPSERTED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(0, upsertedLeads?.size(), 'Wrong # of upserted records');
 	}
 
 	@IsTest
@@ -785,7 +741,8 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(leads?.size(), results?.size(), 'Wrong # of results');
-		Assert.areEqual(0, MockDml.UPSERTED?.getRecords(Lead.SObjectType)?.size(), 'Wrong # of upserted records');
+		List<SObject> upsertedLeads = MockDml.UPSERTED?.getRecords(Lead.SObjectType);
+		Assert.areEqual(0, upsertedLeads?.size(), 'Wrong # of upserted records');
 		for (Database.UpsertResult result : results) {
 			Assert.isFalse(result?.isSuccess(), 'Should not have succeeded');
 			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
@@ -795,28 +752,36 @@ private class MockDmlTest {
 	@IsTest
 	private static void shouldProvideUsefulInformationAboutProcessedRecords() {
 		Lead testLead = (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
-		// Pre-test asserts
-		Assert.isFalse(MockDml.UPDATED.wasProcessed(testLead), 'Pre-test: Should not have been processed');
-		Assert.areEqual(null, MockDml.UPDATED.get(testLead), 'Pre-test: Lead was processed');
-		Assert.areEqual(0, MockDml.UPDATED.getRecords(Lead.SObjectType)?.size(), 'Pre-test: Wrong # of lead updates');
-		Assert.areEqual(0, MockDml.UPDATED.getRecords(Lead.SObjectType)?.size(), 'Pre-test: Wrong # of total updates');
 		testLead.Company = 'Credicor Inc.';
+		Lead otherLead = (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
 
 		Test.startTest();
 		DatabaseLayer.Dml?.doUpdate(testLead);
 		Test.stopTest();
 
-		// Post-test asserts
-		Assert.isTrue(MockDml.UPDATED.wasProcessed(testLead), 'Lead was not processed');
-		Lead updatedLead = (Lead) MockDml.UPDATED.get(testLead);
+		Boolean wasProcessed = MockDml.UPDATED?.wasProcessed(testLead);
+		Lead updatedLead = (Lead) MockDml.UPDATED?.get(testLead);
+		List<SObject> updatedLeads = MockDml.UPDATED?.getRecords(Lead.SObjectType);
+		Boolean otherWasProcessed = MockDml.UPDATED?.wasProcessed(otherLead);
+		SObject otherUpdatedLead = MockDml.UPDATED?.get(otherLead);
+		Assert.isTrue(wasProcessed, 'Lead was not processed');
 		Assert.areNotEqual(null, updatedLead, 'Lead was not updated');
 		Assert.areEqual(testLead?.Company, updatedLead?.Company, 'Did not update Company');
-		Assert.areEqual(1, MockDml.UPDATED.getRecords(Lead.SObjectType)?.size(), 'Wrong # of lead updates');
-		Assert.areEqual(1, MockDml.UPDATED.getRecords(Lead.SObjectType)?.size(), 'Wrong # of total updates');
+		Assert.areEqual(1, updatedLeads?.size(), 'Wrong # of lead updates');
+		Assert.isFalse(otherWasProcessed, 'Should not have been processed');
+		Assert.isNull(otherUpdatedLead, 'Returned a lead that was not processed');
+	}
 
-		// Callers can also call this method to erase the current history:
+	@IsTest
+	private static void shouldEraseAllHistories() {
+		List<Lead> leads = MockDmlTest.initRecords(Lead.SObjectType, true);
+		DatabaseLayer.Dml?.doUpdate(leads);
+
+		Test.startTest();
 		MockDml.eraseAllHistories();
-		Assert.isTrue(MockDml.UPDATED.getAll()?.isEmpty(), 'Did not reset history');
+		Test.stopTest();
+
+		Assert.isTrue(MockDml.UPDATED?.getAll()?.isEmpty(), 'Did not reset history');
 	}
 
 	@IsTest
@@ -827,47 +792,33 @@ private class MockDmlTest {
 			Account.SObjectType
 		);
 		MockDml.shouldFailIf(failure);
+		List<Database.SaveResult> insertResults = DatabaseLayer.Dml.doInsert(accounts);
 
 		Test.startTest();
-		// Inserts should succeed
-		try {
-			DatabaseLayer.Dml.doInsert(accounts);
-		} catch (System.DmlException error) {
-			Assert.fail('An error was thrown');
-		}
-		// Updates should throw an error
 		try {
 			DatabaseLayer.Dml.doUpdate(accounts);
 			Assert.fail('Did not throw an error');
-		} catch (System.DmlException error) {
+		} catch (System.DmlException expected) {
 			// As expected...
 		}
 		Test.stopTest();
+
+		Assert.isTrue(insertResults?.get(0)?.isSuccess(), 'Failed an operation the failure does not cover');
 	}
 
 	@IsTest
 	private static void shouldClearFailures() {
-		// The MockDml class provides a way to clear failures from an object
 		List<Lead> leads = MockDmlTest.initRecords(Lead.SObjectType, true);
 		MockDml.shouldFail();
 
 		Test.startTest();
-		// Since the DML object has a failure, it will throw an error when run:
-		try {
-			DatabaseLayer.Dml?.doUpdate(leads);
-			Assert.fail('Did not throw an error');
-		} catch (System.DmlException error) {
-			// As expected...
-		}
-
-		// Now clear the failure and try again - an error should NOT be thrown
 		MockDml.shouldSucceed();
-		try {
-			DatabaseLayer.Dml?.doUpdate(leads);
-		} catch (System.DmlException error) {
-			Assert.fail('An error was thrown; failures were not cleared');
-		}
 		Test.stopTest();
+
+		List<Database.SaveResult> results = DatabaseLayer.Dml?.doUpdate(leads, false);
+		for (Database.SaveResult result : results) {
+			Assert.isTrue(result?.isSuccess(), 'Failures were not cleared: ' + result?.getErrors());
+		}
 	}
 
 	@IsTest
@@ -876,7 +827,7 @@ private class MockDmlTest {
 		DatabaseLayer.Dml.doInsert(accounts);
 
 		Test.startTest();
-		Map<SObjectType, List<SObject>> results = MockDml.INSERTED.getAll();
+		Map<SObjectType, List<SObject>> results = MockDml.INSERTED?.getAll();
 		Test.stopTest();
 
 		List<Account> insertedAccounts = results?.get(Account.SObjectType);
@@ -892,8 +843,10 @@ private class MockDmlTest {
 		DatabaseLayer.Dml.doInsert(accounts);
 		Test.stopTest();
 
-		Assert.isTrue(MockDml.INSERTED?.wasProcessed(firstAccount), 'Account was not inserted');
-		Assert.isFalse(MockDml.UPDATED?.wasProcessed(firstAccount), 'Account should not have updated');
+		Boolean wasInserted = MockDml.INSERTED?.wasProcessed(firstAccount);
+		Boolean wasUpdated = MockDml.UPDATED?.wasProcessed(firstAccount);
+		Assert.isTrue(wasInserted, 'Account was not inserted');
+		Assert.isFalse(wasUpdated, 'Account should not have updated');
 		Account insertedAccount = (Account) MockDml.INSERTED?.get(firstAccount);
 		Assert.areEqual(firstAccount?.Id, insertedAccount?.Id, 'Wrong Account retrieved');
 	}
@@ -904,16 +857,13 @@ private class MockDmlTest {
 		DatabaseLayer.Dml.doInsert(accounts);
 
 		Test.startTest();
-		// Take a snapshot
 		MockDml.Database snapshot = MockDml.MockDatabase?.snapshot();
 		Test.stopTest();
 
-		// Now simulate deleting the records:
+		// DML after the snapshot shows whether it is a copy
 		DatabaseLayer.Dml.doDelete(accounts);
-		// Both the current MockDatabase & the snapshot should be aware Inserted records:
 		Assert.isFalse(MockDml.INSERTED?.getAll()?.isEmpty(), 'MockDatabase: Should have inserted records');
 		Assert.isFalse(snapshot?.inserted?.getAll()?.isEmpty(), 'Snapshot: Should have inserted records');
-		// Only the MockDatabase is aware of the deleted records:
 		Assert.isFalse(MockDml.DELETED?.getAll()?.isEmpty(), 'MockDatabase: Should have deleted records');
 		Assert.isTrue(snapshot?.deleted?.getAll()?.isEmpty(), 'Snapshot: Should not have deleted records');
 	}
@@ -959,7 +909,7 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.isNotNull(savepoint, 'Did not return a System.Savepoint');
-		List<MockDml.Savepoint> savepointInfos = MockDml.SAVEPOINTS.getAll();
+		List<MockDml.Savepoint> savepointInfos = MockDml.SAVEPOINTS?.getAll();
 		Assert.areEqual(1, savepointInfos?.size(), 'Wrong # of Savepoints');
 		MockDml.Savepoint savepointInfo = savepointInfos?.get(0);
 		Assert.isTrue(savepointInfo?.wasReleased, 'Was not released');
@@ -976,9 +926,9 @@ private class MockDmlTest {
 		DatabaseLayer.Dml.rollback(savepoint);
 		Test.stopTest();
 
-		Assert.isTrue(MockDml.INSERTED.getAll()?.isEmpty(), 'Did not roll back DML operation');
+		Assert.isTrue(MockDml.INSERTED?.getAll()?.isEmpty(), 'Did not roll back DML operation');
 		Assert.isNotNull(savepoint, 'Did not return a System.Savepoint');
-		List<MockDml.Savepoint> savepointInfos = MockDml.SAVEPOINTS.getAll();
+		List<MockDml.Savepoint> savepointInfos = MockDml.SAVEPOINTS?.getAll();
 		Assert.areEqual(1, savepointInfos?.size(), 'Wrong # of Savepoints');
 		MockDml.Savepoint savepointInfo = savepointInfos?.get(0);
 		Assert.isFalse(savepointInfo?.wasReleased, 'Should not have been released');
@@ -995,7 +945,7 @@ private class MockDmlTest {
 		DatabaseLayer.Dml.rollback(savepoint);
 		Test.stopTest();
 
-		Assert.isTrue(MockDml.INSERTED.getAll()?.isEmpty(), 'Kept DML from between the rollbacks');
+		Assert.isTrue(MockDml.INSERTED?.getAll()?.isEmpty(), 'Kept DML from between the rollbacks');
 	}
 
 	@IsTest
@@ -1008,9 +958,9 @@ private class MockDmlTest {
 		DatabaseLayer.Dml.rollback(savepoint);
 		Test.stopTest();
 
-		Assert.isFalse(MockDml.INSERTED.getAll()?.isEmpty(), 'Savepoint should not have reset DML history');
+		Assert.isFalse(MockDml.INSERTED?.getAll()?.isEmpty(), 'Savepoint should not have reset DML history');
 		Assert.isNotNull(savepoint, 'Did not return a System.Savepoint');
-		List<MockDml.Savepoint> savepointInfos = MockDml.SAVEPOINTS.getAll();
+		List<MockDml.Savepoint> savepointInfos = MockDml.SAVEPOINTS?.getAll();
 		Assert.areEqual(1, savepointInfos?.size(), 'Wrong # of Savepoints');
 		MockDml.Savepoint savepointInfo = savepointInfos?.get(0);
 		Assert.isFalse(savepointInfo?.wasReleased, 'Should not have been released');
@@ -1019,24 +969,24 @@ private class MockDmlTest {
 
 	@IsTest
 	private static void shouldGetASpecificSavepoint() {
-		System.Savepoint sp1 = DatabaseLayer.Dml.setSavepoint();
-		System.Savepoint sp2 = DatabaseLayer.Dml.setSavepoint();
-		// Roll back the second savepoint, to distinguish the two:
-		DatabaseLayer.Dml.rollback(sp2);
+		System.Savepoint firstSavepoint = DatabaseLayer.Dml.setSavepoint();
+		System.Savepoint secondSavepoint = DatabaseLayer.Dml.setSavepoint();
+		// Roll back the second savepoint, to distinguish the two
+		DatabaseLayer.Dml.rollback(secondSavepoint);
 
 		Test.startTest();
-		MockDml.Savepoint spInfo1 = MockDml.SAVEPOINTS.get(sp1);
-		MockDml.Savepoint spInfo2 = MockDml.SAVEPOINTS.get(sp2);
+		MockDml.Savepoint firstInfo = MockDml.SAVEPOINTS?.get(firstSavepoint);
+		MockDml.Savepoint secondInfo = MockDml.SAVEPOINTS?.get(secondSavepoint);
 		Test.stopTest();
 
-		// The first savepoint should not be rolled back:
-		Assert.isNotNull(spInfo1, 'Did not return a Savepoint');
-		Assert.isFalse(spInfo1?.wasRolledBack, 'Should not have been rolled back');
-		Assert.isNotNull(MockDml.Savepoints.get(spInfo1?.index), 'No Savepoint matching ' + spInfo1?.index);
-		// The second savepoint should be rolled back:
-		Assert.isNotNull(spInfo2, 'Did not return a Savepoint');
-		Assert.isTrue(spInfo2?.wasRolledBack, 'Was not rolled back');
-		Assert.isNotNull(MockDml.Savepoints.get(spInfo2?.index), 'No Savepoint matching ' + spInfo2?.index);
+		MockDml.Savepoint firstByIndex = MockDml.SAVEPOINTS?.get(firstInfo?.index);
+		MockDml.Savepoint secondByIndex = MockDml.SAVEPOINTS?.get(secondInfo?.index);
+		Assert.isNotNull(firstInfo, 'Did not return a Savepoint');
+		Assert.isFalse(firstInfo?.wasRolledBack, 'Should not have been rolled back');
+		Assert.isNotNull(firstByIndex, 'No Savepoint matching ' + firstInfo?.index);
+		Assert.isNotNull(secondInfo, 'Did not return a Savepoint');
+		Assert.isTrue(secondInfo?.wasRolledBack, 'Was not rolled back');
+		Assert.isNotNull(secondByIndex, 'No Savepoint matching ' + secondInfo?.index);
 	}
 
 	@IsTest
@@ -1069,7 +1019,7 @@ private class MockDmlTest {
 			// Updates will fail, since there isn't an Id set:
 			DatabaseLayer.Dml.doUpdate(accounts);
 			Assert.fail('Did not throw a System.DmlException');
-		} catch (System.DmlException error) {
+		} catch (System.DmlException expected) {
 			// As expected...
 		}
 		Test.stopTest();
@@ -1155,8 +1105,30 @@ private class MockDmlTest {
 		return leadToConvert;
 	}
 
+	/**
+	 * @description Builds a lead conversion for each of a number of new mock leads
+	 * @param numLeads The number of leads to convert
+	 * @param convertedStatus The converted status, or null to build conversions that are missing one
+	 * @return The lead conversions
+	 */
+	private static List<Database.LeadConvert> initLeadConverts(Integer numLeads, String convertedStatus) {
+		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>{};
+		for (Integer i = 0; i < numLeads; i++) {
+			Lead lead = (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
+			Database.LeadConvert leadToConvert = MockDmlTest.initLeadConvert(lead?.Id, convertedStatus);
+			leadsToConvert?.add(leadToConvert);
+		}
+		return leadsToConvert;
+	}
+
+	/**
+	 * @description Builds TEST_SIZE records that MockDml can process without querying
+	 * @param objectType The type of record to build
+	 * @param withId Whether to give each record a mock Id, as an update or delete needs
+	 * @return The records
+	 */
 	private static List<SObject> initRecords(SObjectType objectType, Boolean withId) {
-		List<SObject> records = new List<SObject>();
+		List<SObject> records = new List<SObject>{};
 		for (Integer i = 0; i < TEST_SIZE; i++) {
 			MockRecord mock = new MockRecord(objectType);
 			if (withId == true) {
@@ -1168,6 +1140,11 @@ private class MockDmlTest {
 		return records;
 	}
 
+	/**
+	 * @description Builds TEST_SIZE new records, without Ids, as an insert needs
+	 * @param objectType The type of record to build
+	 * @return The records
+	 */
 	private static List<SObject> initRecords(SObjectType objectType) {
 		return MockDmlTest.initRecords(objectType, false);
 	}
@@ -1177,16 +1154,16 @@ private class MockDmlTest {
 	 * @return The accounts, in order: Good1, Bad, Good2
 	 */
 	private static List<Account> initAccountsWithOneBad() {
-		MockDml.shouldFailIf(new MockDmlTest.FailureByFieldValue('Name', 'Bad'));
+		MockDml.ConditionalFailure failure = new MockDmlTest.FailureByFieldValue('Name', 'Bad');
+		MockDml.shouldFailIf(failure);
 		return new List<Account>{ new Account(Name = 'Good1'), new Account(Name = 'Bad'), new Account(Name = 'Good2') };
 	}
 
-	// **** INNER **** //
-	/**
-	 * @description Example implementation of ConditionalFailure interface for testing DML operation failures
-	 */
+	/** @description Fails one operation on one object, to show how a ConditionalFailure targets some DML */
 	public class ExampleFailure implements MockDml.ConditionalFailure {
+		/** @description The operation that fails */
 		private Dml.Operation failingOperation;
+		/** @description The object whose records fail */
 		private SObjectType failingSObjectType;
 
 		/**
@@ -1206,7 +1183,6 @@ private class MockDmlTest {
 		 * @return Exception to throw if conditions match, null otherwise
 		 */
 		public Exception checkFailure(Dml.Operation operation, SObject record) {
-			// Only throw an error if updating an Account
 			Boolean shouldFail =
 				operation == this.failingOperation &&
 				record?.getSObjectType() == this.failingSObjectType;
@@ -1218,7 +1194,9 @@ private class MockDmlTest {
 	 * @description Fails only the records whose field matches a value, to fail some records of a request but not others
 	 */
 	private class FailureByFieldValue implements MockDml.ConditionalFailure {
+		/** @description The API name of the field to check */
 		private String fieldName;
+		/** @description The field value that fails a record */
 		private Object failingValue;
 
 		/**

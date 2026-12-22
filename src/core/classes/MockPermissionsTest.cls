@@ -8,6 +8,7 @@ private class MockPermissionsTest {
 		DatabaseLayer.useMocks();
 	}
 
+	// **** TESTS **** //
 	@IsTest
 	private static void shouldNotHavePermissionUnlessGranted() {
 		Test.startTest();
@@ -150,33 +151,53 @@ private class MockPermissionsTest {
 	}
 
 	@IsTest
-	private static void shouldNotStackRepeatedGrants() {
+	private static void shouldIgnoreRepeatedGrant() {
 		MockPermissions.grant(PERMISSION_NAME);
 
 		Test.startTest();
 		MockPermissions.grant(PERMISSION_NAME);
-		Boolean grantedResult = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
+		Test.stopTest();
+
+		Boolean result = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
+		Assert.isTrue(result, 'Repeated grant was not a no-op');
+	}
+
+	@IsTest
+	private static void shouldNotStackRepeatedGrants() {
+		MockPermissions.grant(PERMISSION_NAME);
+		MockPermissions.grant(PERMISSION_NAME);
+
+		Test.startTest();
 		MockPermissions.revoke(PERMISSION_NAME);
 		Test.stopTest();
 
-		Boolean revokedResult = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
-		Assert.isTrue(grantedResult, 'Repeated grant was not a no-op');
-		Assert.isFalse(revokedResult, 'One revoke should undo two grants');
+		Boolean result = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
+		Assert.isFalse(result, 'One revoke should undo two grants');
+	}
+
+	@IsTest
+	private static void shouldIgnoreRepeatedRevoke() {
+		MockPermissions.revoke(PERMISSION_NAME);
+
+		Test.startTest();
+		MockPermissions.revoke(PERMISSION_NAME);
+		Test.stopTest();
+
+		Boolean result = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
+		Assert.isFalse(result, 'Repeated revoke was not a no-op');
 	}
 
 	@IsTest
 	private static void shouldNotStackRepeatedRevokes() {
 		MockPermissions.revoke(PERMISSION_NAME);
+		MockPermissions.revoke(PERMISSION_NAME);
 
 		Test.startTest();
-		MockPermissions.revoke(PERMISSION_NAME);
-		Boolean revokedResult = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
 		MockPermissions.grant(PERMISSION_NAME);
 		Test.stopTest();
 
-		Boolean grantedResult = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
-		Assert.isFalse(revokedResult, 'Repeated revoke was not a no-op');
-		Assert.isTrue(grantedResult, 'One grant should undo two revokes');
+		Boolean result = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
+		Assert.isTrue(result, 'One grant should undo two revokes');
 	}
 
 	@IsTest

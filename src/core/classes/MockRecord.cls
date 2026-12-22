@@ -1,46 +1,49 @@
-/**
- * @description Builder pattern class for constructing mock SObject records with comprehensive field, relationship, and Id generation support for testing.
- */
+/** @description Builds SObjects with values tests can't set directly, like Ids, read-only fields and related lists */
 @SuppressWarnings('PMD.AvoidGlobalModifier,PMD.CognitiveComplexity,PMD.ExcessivePublicCount')
 @IsTest
 global class MockRecord {
+	// **** CONSTANTS **** //
+	/** @description The key of a record's Id in its untyped values */
 	private static final String ID_TOKEN = 'Id';
-	private static Integer numMockIds = 0;
-
+	/** @description Counts the Ids generated in this transaction, so each one is unique */
+	private static Integer numMockIds;
+	/** @description The record's type, which its generated Id's key prefix comes from */
 	private transient SObjectType objectType;
+	/** @description Untyped field and relationship values, which toSObject deserializes into an SObject */
 	private transient Map<String, Object> recordValues;
 
+	static {
+		numMockIds = 0;
+	}
+
+	// **** PUBLIC **** //
 	@SuppressWarnings('PMD.PropertyNamingConventions')
-	/**
-	 * @description The Id property of this mock record, mirroring standard SObject functionality.
-	 */
+	/** @description Mirrors SObject.Id, which every SObject has, even an untyped one */
 	global Id Id {
 		get {
-			// Mirrors standard SObject functionality; all SObject records have an Id property - even untyped!
 			return (Id) this.get(ID_TOKEN);
 		}
 	}
 
 	/**
-	 * @description Constructor that creates a MockRecord from an existing SObject, preserving all field values.
+	 * @description Constructor that creates a MockRecord from an existing SObject, preserving all field values
 	 * @param realRecord The existing SObject to copy values from
 	 */
 	global MockRecord(SObject realRecord) {
 		this.objectType = realRecord?.getSObjectType();
-		this.recordValues = (Map<String, Object>) JSON.deserializeUntyped(JSON.serialize(realRecord, false));
+		this.recordValues = MockRecord.toUntypedValues(realRecord);
 	}
 
 	/**
-	 * @description Constructor that creates an empty MockRecord for the specified SObject type.
+	 * @description Constructor that creates an empty MockRecord for the specified SObject type
 	 * @param objectType The SObjectType to create a mock record for
 	 */
 	global MockRecord(SObjectType objectType) {
 		this(objectType?.newSObject());
 	}
 
-	// **** STATIC **** //
 	/**
-	 * @description Generates a unique mock record Id for the specified SObject type.
+	 * @description Generates a unique mock record Id for the specified SObject type
 	 * @param objectType The SObjectType to generate an Id for
 	 * @return A unique mock Id following Salesforce Id format
 	 */
@@ -50,14 +53,13 @@ global class MockRecord {
 		// Build a valid 15-char Id, then let the platform normalize it to the full 18-char form. Its
 		// case-insensitivity checksum is computed correctly this way; an all-numeric 18-char literal
 		// has no valid checksum and is rejected by strict parsers (Id.valueOf, JSON deserialization).
-		String mid = 0?.toString()?.repeat(15 - prefix?.length() - suffix?.length());
-		String fifteenCharId = prefix + mid + suffix;
+		String zeroPadding = 0?.toString()?.repeat(15 - prefix?.length() - suffix?.length());
+		String fifteenCharId = prefix + zeroPadding + suffix;
 		return Id.valueOf(fifteenCharId);
 	}
 
-	// **** MEMBER **** //
 	/**
-	 * @description Adds multiple records to a related list for SOQL simulation.
+	 * @description Adds multiple records to a related list for SOQL simulation
 	 * @param relationship The child relationship to add records to
 	 * @param records List of SObject records to add
 	 * @return This MockRecord instance for method chaining
@@ -67,7 +69,7 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Adds multiple records to a related list using a lookup field.
+	 * @description Adds multiple records to a related list using a lookup field
 	 * @param lookupField The lookup field that defines the relationship
 	 * @param records List of SObject records to add
 	 * @return This MockRecord instance for method chaining
@@ -78,7 +80,7 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Adds a single record to a related list for SOQL simulation.
+	 * @description Adds a single record to a related list for SOQL simulation
 	 * @param relationship The child relationship to add the record to
 	 * @param record The SObject record to add
 	 * @return This MockRecord instance for method chaining
@@ -88,7 +90,7 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Adds a single record to a related list using a lookup field.
+	 * @description Adds a single record to a related list using a lookup field
 	 * @param lookupField The lookup field that defines the relationship
 	 * @param record The SObject record to add
 	 * @return This MockRecord instance for method chaining
@@ -98,7 +100,7 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Adds multiple MockRecord instances to a related list.
+	 * @description Adds multiple MockRecord instances to a related list
 	 * @param relationship The child relationship to add records to
 	 * @param mocks List of MockRecord instances to add
 	 * @return This MockRecord instance for method chaining
@@ -108,7 +110,7 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Adds multiple MockRecord instances to a related list using a lookup field.
+	 * @description Adds multiple MockRecord instances to a related list using a lookup field
 	 * @param lookupField The lookup field that defines the relationship
 	 * @param records List of MockRecord instances to add
 	 * @return This MockRecord instance for method chaining
@@ -119,7 +121,7 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Adds a single MockRecord instance to a related list.
+	 * @description Adds a single MockRecord instance to a related list
 	 * @param relationship The child relationship to add the record to
 	 * @param record The MockRecord instance to add
 	 * @return This MockRecord instance for method chaining
@@ -129,7 +131,7 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Adds a single MockRecord instance to a related list using a lookup field.
+	 * @description Adds a single MockRecord instance to a related list using a lookup field
 	 * @param lookupField The lookup field that defines the relationship
 	 * @param record The MockRecord instance to add
 	 * @return This MockRecord instance for method chaining
@@ -139,7 +141,7 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Retrieves the value of the specified field.
+	 * @description Retrieves the value of the specified field
 	 * @param parameterName The field name to retrieve
 	 * @return The current value of the field
 	 */
@@ -148,7 +150,7 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Retrieves the value of the specified SObjectField.
+	 * @description Retrieves the value of the specified SObjectField
 	 * @param field The SObjectField to retrieve
 	 * @return The current value of the field
 	 */
@@ -157,7 +159,7 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Retrieves the parent record for the specified lookup field.
+	 * @description Retrieves the parent record for the specified lookup field
 	 * @param lookupField The lookup field to retrieve the parent for
 	 * @return The parent SObject record
 	 */
@@ -167,7 +169,7 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Retrieves the related list for the specified child relationship.
+	 * @description Retrieves the related list for the specified child relationship
 	 * @param relationship The child relationship to retrieve records for
 	 * @return List of SObject records in the related list
 	 */
@@ -178,7 +180,7 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Retrieves the related list for the specified lookup field.
+	 * @description Retrieves the related list for the specified lookup field
 	 * @param lookupField The lookup field that defines the relationship
 	 * @return List of SObject records in the related list
 	 */
@@ -188,7 +190,7 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Sets multiple field values at once.
+	 * @description Sets multiple field values at once
 	 * @param incomingValues Map of field names to values
 	 * @return This MockRecord instance for method chaining
 	 */
@@ -198,7 +200,7 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Sets a single field value.
+	 * @description Sets a single field value
 	 * @param fieldName The field name to set
 	 * @param value The value to set
 	 * @return This MockRecord instance for method chaining
@@ -208,7 +210,7 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Sets a field value using SObjectField reference.
+	 * @description Sets a field value using SObjectField reference
 	 * @param field The SObjectField to set
 	 * @param value The value to set
 	 * @return This MockRecord instance for method chaining
@@ -218,18 +220,17 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Sets a parent lookup relationship using an SObject.
+	 * @description Sets the lookup and its parent, as a query like `SELECT Account.Name FROM Contact` returns them
 	 * @param lookupField The lookup field that defines the relationship
 	 * @param parent The parent SObject to associate
 	 * @return This MockRecord instance for method chaining
 	 */
 	global MockRecord setLookup(SObjectField lookupField, SObject parent) {
-		// Simulates a parent object retrieval in SOQL; ex., SELECT Id, Account.Name FROM Contact LIMIT 1
 		return this.addUntypedParentRecord(lookupField, parent);
 	}
 
 	/**
-	 * @description Sets a parent lookup relationship using a MockRecord.
+	 * @description Sets a parent lookup relationship using a MockRecord
 	 * @param lookupField The lookup field that defines the relationship
 	 * @param parent The parent MockRecord to associate
 	 * @return This MockRecord instance for method chaining
@@ -239,18 +240,17 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Sets a related list using SObjects and a child relationship.
+	 * @description Replaces the related list, as `SELECT (SELECT Id FROM Contacts) FROM Account` returns it
 	 * @param relationship The child relationship to set records for
 	 * @param relatedRecords List of SObjects for the related list
 	 * @return This MockRecord instance for method chaining
 	 */
 	global MockRecord setRelatedList(Schema.ChildRelationship relationship, List<SObject> relatedRecords) {
-		// Sets the related list used to simulate a child object retrieval in SOQL; ex., SELECT Id, (SELECT Id FROM Contacts) FROM Account LIMIT 1
 		return this.setUntypedChildRecords(relationship, relatedRecords);
 	}
 
 	/**
-	 * @description Sets a related list using SObjects and a lookup field.
+	 * @description Sets a related list using SObjects and a lookup field
 	 * @param lookupField The lookup field that defines the relationship
 	 * @param relatedRecords List of SObjects for the related list
 	 * @return This MockRecord instance for method chaining
@@ -261,7 +261,7 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Sets a related list using MockRecords and a child relationship.
+	 * @description Sets a related list using MockRecords and a child relationship
 	 * @param relationship The child relationship to set records for
 	 * @param relatedRecords List of MockRecords for the related list
 	 * @return This MockRecord instance for method chaining
@@ -271,7 +271,7 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Sets a related list using MockRecords and a lookup field.
+	 * @description Sets a related list using MockRecords and a lookup field
 	 * @param lookupField The lookup field that defines the relationship
 	 * @param relatedRecords List of MockRecords for the related list
 	 * @return This MockRecord instance for method chaining
@@ -282,15 +282,16 @@ global class MockRecord {
 	}
 
 	/**
-	 * @description Converts the MockRecord to an actual SObject instance.
+	 * @description Deserializes the values into an SObject, which is how read-only fields get set
 	 * @return The built SObject with all configured field values
 	 */
 	global SObject toSObject() {
-		return (SObject) JSON.deserialize(JSON.serialize(this.recordValues, false), SObject.class);
+		String serialized = JSON.serialize(this.recordValues, false);
+		return (SObject) JSON.deserialize(serialized, SObject.class);
 	}
 
 	/**
-	 * @description Generates and sets a unique Id for this record if one doesn't already exist.
+	 * @description Generates and sets a unique Id for this record if one doesn't already exist
 	 * @return This MockRecord instance for method chaining
 	 */
 	global MockRecord withId() {
@@ -298,32 +299,49 @@ global class MockRecord {
 		return this.setField(ID_TOKEN, recordId);
 	}
 
-	// **** OVERRIDES **** //
 	/**
-	 * @description Compares this MockRecord with another object for equality.
-	 * Overrides the standard equals() method by delegating to the underlying SObject's equals implementation.
-	 * Note: While this functionally overrides the equals() method, we don't technically override it
+	 * @description Delegates to the underlying SObject, so a mock equals the record it builds
 	 * @param obj The object to compare with
-	 * @return True if the objects are equal, false otherwise
+	 * @return True if the underlying SObject equals the object
 	 */
 	global Boolean equals(Object obj) {
 		return this.toSObject()?.equals(obj);
 	}
 
+	/**
+	 * @description Matches the underlying SObject's hash code, to stay consistent with equals
+	 * @return The underlying SObject's hash code
+	 */
 	global override Integer hashCode() {
-		// Use the underlying SObject's hashCode value:
 		return this.toSObject()?.hashCode();
 	}
 
+	/**
+	 * @description Delegates to the underlying SObject, so debug output shows the record it builds
+	 * @return The underlying SObject's string form
+	 */
 	global override String toString() {
-		// Use the underlying SObject for toString purposes:
 		return this.toSObject()?.toString();
 	}
 
 	// **** PRIVATE **** //
+	/**
+	 * @description Untyped values can hold read-only fields and relationships, which tests can't set on an SObject
+	 * @param realRecord The SObject to copy values from
+	 * @return The record's field values, keyed by field name
+	 */
+	private static Map<String, Object> toUntypedValues(SObject realRecord) {
+		String serialized = JSON.serialize(realRecord, false);
+		return (Map<String, Object>) JSON.deserializeUntyped(serialized);
+	}
+
+	/**
+	 * @description Untyped, so the SObject and MockRecord overloads share it
+	 * @param relationship The child relationship to add records to
+	 * @param untypedListOfRecords A List<SObject> or List<MockRecord> to add
+	 * @return This MockRecord instance for method chaining
+	 */
 	private MockRecord addUntypedChildRecords(Schema.ChildRelationship relationship, Object untypedListOfRecords) {
-		// Simulates a child object retrieval in SOQL; ex., SELECT Id, (SELECT Id FROM Contacts) FROM Account LIMIT 1
-		// This untyped method supports both mock & real records, used to consolidate logic from strongly-typed overrides
 		String relationshipName = relationship?.getRelationshipName();
 		MockRecord.RelatedList relatedList = (MockRecord.RelatedList) this.get(relationshipName) ??
 			new MockRecord.RelatedList();
@@ -332,71 +350,94 @@ global class MockRecord {
 		return this;
 	}
 
+	/**
+	 * @description Untyped, so the SObject and MockRecord overloads share it
+	 * @param lookupField The lookup field that defines the relationship
+	 * @param mockOrRealRecord The parent, as an SObject or MockRecord
+	 * @return This MockRecord instance for method chaining
+	 */
 	private MockRecord addUntypedParentRecord(SObjectField lookupField, Object mockOrRealRecord) {
-		// Simulates a parent object retrieval in SOQL
-		// This untyped method supports both mock & real records, used to consolidate logic from strongly-typed overrides
-		// Set the lookup/Id pointer
 		Id parentId = (mockOrRealRecord instanceof MockRecord)
 			? ((MockRecord) mockOrRealRecord)?.Id
 			: ((SObject) mockOrRealRecord)?.Id;
 		this.setField(lookupField, parentId);
-		// Set the lookup relationship
 		String relationshipName = lookupField?.getDescribe()?.getRelationshipName();
 		return this.setField(relationshipName, mockOrRealRecord);
 	}
 
+	/**
+	 * @description Finds the child relationship on this record's type that the lookup field defines
+	 * @param lookupField The lookup field on the child object
+	 * @return The matching child relationship
+	 */
 	private Schema.ChildRelationship getChildRelationship(SObjectField lookupField) {
 		return DatabaseLayer.Utils.ChildRelationships.getChildRelationshipFrom(lookupField);
 	}
 
+	/**
+	 * @description Untyped, so the SObject and MockRecord overloads share it
+	 * @param relationship The child relationship to set records for
+	 * @param mockOrRealRecords A List<SObject> or List<MockRecord> that replaces the related list
+	 * @return This MockRecord instance for method chaining
+	 */
 	private MockRecord setUntypedChildRecords(Schema.ChildRelationship relationship, Object mockOrRealRecords) {
-		// Sets the related list used to simulate a child object retrieval in SOQL
-		// This untyped method supports both mock & real records, used to consolidate logic from strongly-typed overrides
 		String relationshipName = relationship?.getRelationshipName();
-		// Overwrite previously set relationship name values before re-adding the related list:
-		this.setField(relationshipName, new MockRecord.RelatedList());
+		MockRecord.RelatedList emptyList = new MockRecord.RelatedList();
+		// addUntypedChildRecords appends, so clear any earlier related list first
+		this.setField(relationshipName, emptyList);
 		return this.addUntypedChildRecords(relationship, mockOrRealRecords);
 	}
 
-	// **** INNER **** //
+	/** @description Serializes like a queried related list, so toSObject can deserialize it into the parent */
 	private class RelatedList {
-		// Represents a child object relationship retrieved by SOQL.
-		// This structure is required when mocking related lists on an SObject
+		/** @description Part of a queried related list's JSON; always true, since a mock has no more pages */
 		private Boolean done;
+		/** @description Transient, since the records property serializes them as SObjects */
 		private transient List<MockRecord> mockRecords;
+		/** @description Transient, since the records property serializes them */
 		private transient List<SObject> realRecords;
+		/** @description Part of a queried related list's JSON */
 		private List<SObject> records {
 			get {
 				return this.getRecords();
 			}
 		}
+		/** @description Part of a queried related list's JSON */
 		private Integer totalSize {
 			get {
 				return this.getSize();
 			}
 		}
 
+		/** @description Starts empty and complete */
 		private RelatedList() {
 			this.done = true;
-			this.mockRecords = new List<MockRecord>();
-			this.realRecords = new List<SObject>();
+			this.mockRecords = new List<MockRecord>{};
+			this.realRecords = new List<SObject>{};
 		}
 
+		/**
+		 * @description Untyped, so the SObject and MockRecord overloads share it
+		 * @param incoming A List<SObject> or List<MockRecord> to add
+		 * @return This RelatedList instance for method chaining
+		 */
 		private RelatedList add(Object incoming) {
 			if (incoming instanceof List<MockRecord>) {
 				List<MockRecord> mocks = (List<MockRecord>) incoming;
 				this.mockRecords?.addAll(mocks);
 			} else {
-				List<SObject> real = (List<SObject>) incoming;
-				this.realRecords?.addAll(real);
+				List<SObject> incomingRecords = (List<SObject>) incoming;
+				this.realRecords?.addAll(incomingRecords);
 			}
 			return this;
 		}
 
+		/**
+		 * @description Combines the real records and the mocks' SObjects
+		 * @return Every record in the related list
+		 */
 		private List<SObject> getRecords() {
-			// Gets a consolidated list of SObject records,
-			// This may consist of both real records, and all mocks' SObject values
-			List<SObject> results = new List<SObject>();
+			List<SObject> results = new List<SObject>{};
 			results?.addAll(this.realRecords);
 			for (MockRecord mockRecord : this.mockRecords) {
 				SObject record = mockRecord?.toSObject();
@@ -405,6 +446,10 @@ global class MockRecord {
 			return results;
 		}
 
+		/**
+		 * @description Counts both the real records and the mocks
+		 * @return The number of records in the related list
+		 */
 		private Integer getSize() {
 			Integer numMocks = this.mockRecords?.size() ?? 0;
 			Integer numRecords = this.realRecords?.size() ?? 0;

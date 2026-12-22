@@ -1,30 +1,31 @@
 /**
- * @description Mock implementation of the Permissions class for testing custom permission logic.
- * Grants and revokes custom permissions in memory, without permission sets or permission set assignments.
- * The most recent call wins: `grant`/`revoke` set a user's state, and `grantToAll`/`revokeFromAll` reset every user's state.
+ * @description Grants and revokes custom permissions in memory, without permission sets or their assignments
+ * The latest call wins: `grant`/`revoke` set one user's state, and `grantToAll`/`revokeFromAll` reset every user's
  */
 @SuppressWarnings('PMD.AvoidGlobalModifier')
 @IsTest
 global class MockPermissions extends Permissions {
-	private static Map<String, Boolean> defaultStates = new Map<String, Boolean>{};
-	private static Map<String, Map<Id, Boolean>> userStates = new Map<String, Map<Id, Boolean>>{};
-	private static User runningUser {
-		get {
-			return new User(Id = UserInfo.getUserId());
-		}
+	/** @description Each permission's state for users without a user-specific state, keyed by `toKey` */
+	private static Map<String, Boolean> defaultStates;
+	/** @description Each permission's user-specific states, keyed by `toKey`, then by user Id */
+	private static Map<String, Map<Id, Boolean>> userStates;
+
+	static {
+		defaultStates = new Map<String, Boolean>{};
+		userStates = new Map<String, Map<Id, Boolean>>{};
 	}
 
-	// **** STATIC **** //
+	// **** PUBLIC **** //
 	/**
-	 * @description Grants a custom permission to the running user.
+	 * @description Grants a custom permission to the running user
 	 * @param permissionName The API name of the custom permission
 	 */
 	global static void grant(String permissionName) {
-		MockPermissions.grant(permissionName, runningUser);
+		MockPermissions.grant(permissionName, MockPermissions.runningUser);
 	}
 
 	/**
-	 * @description Grants a custom permission to the specified user.
+	 * @description Grants a custom permission to the specified user
 	 * @param permissionName The API name of the custom permission
 	 * @param user The user to grant the permission to
 	 */
@@ -33,7 +34,7 @@ global class MockPermissions extends Permissions {
 	}
 
 	/**
-	 * @description Grants a custom permission to the specified users.
+	 * @description Grants a custom permission to the specified users
 	 * @param permissionName The API name of the custom permission
 	 * @param users The users to grant the permission to
 	 */
@@ -42,7 +43,7 @@ global class MockPermissions extends Permissions {
 	}
 
 	/**
-	 * @description Grants a custom permission to all users, overriding any previous user-specific grants or revokes.
+	 * @description Grants a custom permission to all users, overriding any previous user-specific grants or revokes
 	 * @param permissionName The API name of the custom permission
 	 */
 	global static void grantToAll(String permissionName) {
@@ -50,15 +51,15 @@ global class MockPermissions extends Permissions {
 	}
 
 	/**
-	 * @description Revokes a custom permission from the running user.
+	 * @description Revokes a custom permission from the running user
 	 * @param permissionName The API name of the custom permission
 	 */
 	global static void revoke(String permissionName) {
-		MockPermissions.revoke(permissionName, runningUser);
+		MockPermissions.revoke(permissionName, MockPermissions.runningUser);
 	}
 
 	/**
-	 * @description Revokes a custom permission from the specified user.
+	 * @description Revokes a custom permission from the specified user
 	 * @param permissionName The API name of the custom permission
 	 * @param user The user to revoke the permission from
 	 */
@@ -67,7 +68,7 @@ global class MockPermissions extends Permissions {
 	}
 
 	/**
-	 * @description Revokes a custom permission from the specified users.
+	 * @description Revokes a custom permission from the specified users
 	 * @param permissionName The API name of the custom permission
 	 * @param users The users to revoke the permission from
 	 */
@@ -76,16 +77,15 @@ global class MockPermissions extends Permissions {
 	}
 
 	/**
-	 * @description Revokes a custom permission from all users, overriding any previous user-specific grants or revokes.
+	 * @description Revokes a custom permission from all users, overriding any previous user-specific grants or revokes
 	 * @param permissionName The API name of the custom permission
 	 */
 	global static void revokeFromAll(String permissionName) {
 		MockPermissions.setDefaultState(permissionName, false);
 	}
 
-	// **** MEMBER **** //
 	/**
-	 * @description Constructor for MockPermissions. Access this via DatabaseLayer.Permissions after enabling mocks.
+	 * @description Built by DatabaseLayer; tests reach it via DatabaseLayer.Permissions after enabling mocks
 	 * @param factory The DatabaseLayer factory instance
 	 */
 	public MockPermissions(DatabaseLayer factory) {
@@ -104,8 +104,15 @@ global class MockPermissions extends Permissions {
 	}
 
 	// **** PRIVATE **** //
+	/** @description A new User each time, since tests can switch the running user with System.runAs */
+	private static User runningUser {
+		get {
+			return new User(Id = UserInfo.getUserId());
+		}
+	}
+
 	/**
-	 * @description Sets a custom permission's state for all users, and clears any user-specific states.
+	 * @description Sets a custom permission's state for all users, and clears any user-specific states
 	 * @param permissionName The API name of the custom permission
 	 * @param isGranted Whether the permission is granted
 	 */
@@ -116,7 +123,7 @@ global class MockPermissions extends Permissions {
 	}
 
 	/**
-	 * @description Sets a custom permission's state for the specified users.
+	 * @description Sets a custom permission's state for the specified users
 	 * @param permissionName The API name of the custom permission
 	 * @param users The users whose state to set
 	 * @param isGranted Whether the permission is granted
@@ -131,7 +138,7 @@ global class MockPermissions extends Permissions {
 	}
 
 	/**
-	 * @description Normalizes a permission name for use as a map key, since the platform matches names case-insensitively
+	 * @description Lowercases a permission name for use as a map key, since the platform ignores its case
 	 * @param permissionName The API name of the custom permission
 	 * @return The lowercased permission name
 	 */

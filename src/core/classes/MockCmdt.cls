@@ -1,24 +1,25 @@
+/** @description Replaces a Custom Metadata Type's records with in-memory ones, so tests don't depend on the org's */
 @SuppressWarnings('PMD.AvoidGlobalModifier')
 @IsTest
 global class MockCmdt {
+	// **** PUBLIC **** //
 	/**
-	 * @description Creates and configures a MockCmdt.Repository for the specified Custom Metadata Type.
-	 * This allows mocking CMDT records in tests without database operations.
+	 * @description Reuses the type's mock repository if it already has one, so records added earlier are kept
 	 * @param objectType The SObjectType of the Custom Metadata Type to mock
 	 * @return A MockCmdt.Repository instance that can be configured with test data
 	 */
 	global static MockCmdt.Repository mock(SObjectType objectType) {
 		String objectApiName = objectType?.toString();
-		Cmdt.Repository existingRepo = Cmdt.repos?.get(objectApiName);
-		MockCmdt.Repository results = (existingRepo instanceof MockCmdt.Repository)
-			? (MockCmdt.Repository) existingRepo
+		Cmdt.Repository existingRepository = Cmdt.repos?.get(objectApiName);
+		MockCmdt.Repository repository = (existingRepository instanceof MockCmdt.Repository)
+			? (MockCmdt.Repository) existingRepository
 			: new MockCmdt.Repository(objectType);
-		Cmdt.repos?.put(objectApiName, results);
-		return results;
+		Cmdt.repos?.put(objectApiName, repository);
+		return repository;
 	}
 
 	/**
-	 * @description Remove an SObjectType from the list of repos. The `ofType` method will re-run the retrieval logic for that object
+	 * @description Removes the type's repository, so the next `Cmdt.ofType` call retrieves its records again
 	 * @param objectType The SObjectType to reset
 	 */
 	global static void reset(SObjectType objectType) {
@@ -26,35 +27,31 @@ global class MockCmdt {
 		Cmdt.repos?.remove(objectApiName);
 	}
 
-	// **** INNER **** //
-	/**
-	 * @description Mock implementation of the Cmdt.Repository interface for testing purposes.
-	 * Allows in-memory storage and manipulation of Custom Metadata Type records without database operations.
-	 */
+	/** @description Holds Custom Metadata Type records in memory, so tests control what Cmdt returns */
 	global virtual class Repository extends Cmdt.Repository {
 		/**
-		 * @description Constructor for MockCmdt.Repository class
+		 * @description Protected, since tests get a repository through MockCmdt.mock
 		 * @param objectType The SObjectType of the Custom Metadata Type to mock
 		 */
 		protected Repository(SObjectType objectType) {
 			super(objectType);
-			// Note: Setting to a non-null value bypasses any/all queries in the parent class
+			// The parent class only queries while its records are null
 			this.records = new Map<String, SObject>{};
 		}
 
 		/**
-		 * @description Adds multiple records from a list to the mock repository.
+		 * @description Adds multiple records from a list to the mock repository
 		 * @param recordList List of SObject records to add
 		 * @return This repository instance for method chaining
 		 */
 		global MockCmdt.Repository add(List<SObject> recordList) {
-			Map<String, SObject> recordMap = this.mapByQualifiedApiName(recordList);
-			this.records?.putAll(recordMap);
+			Map<String, SObject> recordsByName = this.mapByQualifiedApiName(recordList);
+			this.records?.putAll(recordsByName);
 			return this;
 		}
 
 		/**
-		 * @description Adds a single record to the mock repository.
+		 * @description Adds a single record to the mock repository
 		 * @param record The SObject record to add
 		 * @return This repository instance for method chaining
 		 */
@@ -63,7 +60,7 @@ global class MockCmdt {
 		}
 
 		/**
-		 * @description Removes all records from the mock repository.
+		 * @description Removes all records from the mock repository
 		 * @return This repository instance for method chaining
 		 */
 		global MockCmdt.Repository clear() {
@@ -72,7 +69,7 @@ global class MockCmdt {
 		}
 
 		/**
-		 * @description Removes records with the specified keys from the mock repository.
+		 * @description Removes records with the specified keys from the mock repository
 		 * @param keys Set of record keys to remove
 		 * @return This repository instance for method chaining
 		 */
@@ -82,7 +79,7 @@ global class MockCmdt {
 		}
 
 		/**
-		 * @description Removes records specified in the list from the mock repository.
+		 * @description Removes records specified in the list from the mock repository
 		 * @param recordList List of records to remove
 		 * @return This repository instance for method chaining
 		 */
@@ -92,7 +89,7 @@ global class MockCmdt {
 		}
 
 		/**
-		 * @description Removes a single record from the mock repository.
+		 * @description Removes a single record from the mock repository
 		 * @param record The SObject record to remove
 		 * @return This repository instance for method chaining
 		 */
@@ -101,7 +98,7 @@ global class MockCmdt {
 		}
 
 		/**
-		 * @description Removes a record with the specified key from the mock repository.
+		 * @description Removes a record with the specified key from the mock repository
 		 * @param key The record key to remove
 		 * @return This repository instance for method chaining
 		 */
