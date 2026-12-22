@@ -23,8 +23,9 @@ global class DatabaseLayerTestUtils {
 	}
 
 	/**
-	 * @description Adds a DatabaseLayerParameter__mdt record to the mock, alongside any already mocked. Does not
-	 * re-initialize plugins, so callers that need the parameter applied call `DatabaseLayer.Plugins.init()` themselves
+	 * @description Adds a DatabaseLayerParameter__mdt record to the mock, alongside any already mocked, and clears the
+	 * cached values so the next read sees it. Does not re-initialize plugins, so callers that need the parameter
+	 * applied to plugins call `DatabaseLayer.Plugins.init()` themselves
 	 * @param developerName The parameter's DeveloperName, ex: `SoqlQuoteAllStrings`
 	 * @param value The parameter's value, ex: `true`
 	 */
@@ -34,6 +35,7 @@ global class DatabaseLayerTestUtils {
 			Value__c = value
 		);
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
+		DatabaseLayer.Utils?.resetParameters();
 	}
 
 	/**

@@ -131,6 +131,7 @@ private class InvocableDmlInsertRecordsTest {
 
 	@IsTest
 	private static void shouldApplyAllOptions() {
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
 		DatabaseLayer.useMockDml();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
 		Id assignmentRuleId = MockRecord.initRecordId(Schema.SObjectType.AssignmentRule.getSObjectType());
@@ -188,6 +189,26 @@ private class InvocableDmlInsertRecordsTest {
 	}
 
 	@IsTest
+	private static void shouldThrowOnSystemModeWithoutTheOptIn() {
+		DatabaseLayer.useMockDml();
+		InvocableDml.Input input = new InvocableDml.Input();
+		input.accessLevel = 'SYSTEM_MODE';
+		input.recordCollection = InvocableDmlInsertRecordsTest.initAccounts(1);
+
+		Test.startTest();
+		Exception caughtError;
+		try {
+			InvocableDmlInsertRecordsTest.invoke(input);
+		} catch (System.IllegalArgumentException error) {
+			caughtError = error;
+		}
+		Test.stopTest();
+
+		Assert.isNotNull(caughtError, 'Allowed SYSTEM_MODE without the InvocableDmlSystemMode parameter');
+		Assert.isTrue(MockDml.INSERTED?.getRecords(Account.SObjectType)?.isEmpty(), 'Inserted despite the error');
+	}
+
+	@IsTest
 	private static void shouldBulkifyInputs() {
 		DatabaseLayer.useMockDml();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
@@ -213,6 +234,7 @@ private class InvocableDmlInsertRecordsTest {
 
 	@IsTest
 	private static void shouldApplyFirstInputSettingsToAllInputs() {
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
 		DatabaseLayer.useMockDml();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
 		InvocableDml.Input userMode = new InvocableDml.Input();

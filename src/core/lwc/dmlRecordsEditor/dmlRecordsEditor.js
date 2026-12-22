@@ -7,7 +7,7 @@ import FlowPropertyEditor, { ACCESS_LEVELS, NONE_OPTION } from "c/flowPropertyEd
 
 /** @description Static, unlike the query editor's, so it names the parameter instead of reading it */
 const ACCESS_LEVEL_HELP =
-	"USER_MODE (default) enforces the running user's object permissions, field-level security, and sharing rules. SYSTEM_MODE ignores object permissions and field-level security, but sharing rules still apply unless the InvocableDmlSystemModeWithoutSharing Database Layer Parameter is true.";
+	"USER_MODE (default) enforces the running user's object permissions, field-level security, and sharing rules. SYSTEM_MODE, allowed only when the InvocableDmlSystemMode Database Layer Parameter is true, ignores object permissions and field-level security, but sharing rules still apply unless the InvocableDmlSystemModeWithoutSharing Database Layer Parameter is true.";
 const FALSE = toBooleanConstant(false);
 const TRUE = toBooleanConstant(true);
 // Labeled like Flow Builder's boolean global constants

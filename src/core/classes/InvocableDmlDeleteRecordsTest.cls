@@ -31,7 +31,30 @@ private class InvocableDmlDeleteRecordsTest {
 	}
 
 	@IsTest
+	private static void shouldDeleteRecordThatEachInterviewLists() {
+		Account existing = new Account(Name = 'Test');
+		insert existing;
+		InvocableDml.Input first = new InvocableDml.Input();
+		first.record = new Account(Id = existing?.Id);
+		InvocableDml.Input second = new InvocableDml.Input();
+		second.record = new Account(Id = existing?.Id);
+		List<InvocableDml.Input> inputs = new List<InvocableDml.Input>{ first, second };
+
+		Test.startTest();
+		// The platform rejects an Id listed twice in one operation, so this only succeeds with the Id listed once:
+		List<InvocableDml.Output> outputs = InvocableDmlDeleteRecords.invoke(inputs);
+		Test.stopTest();
+
+		InvocableDmlResult firstResult = outputs?.get(0)?.result;
+		InvocableDmlResult secondResult = outputs?.get(1)?.result;
+		Assert.isTrue(firstResult?.isSuccess, 'First interview failed: ' + firstResult?.errors);
+		Assert.isTrue(secondResult?.isSuccess, 'Second interview failed: ' + secondResult?.errors);
+		Assert.areEqual(0, [SELECT COUNT() FROM Account], 'Record was not deleted');
+	}
+
+	@IsTest
 	private static void shouldApplySettings() {
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
 		DatabaseLayer.useMockDml();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
 		InvocableDml.Input input = new InvocableDml.Input();

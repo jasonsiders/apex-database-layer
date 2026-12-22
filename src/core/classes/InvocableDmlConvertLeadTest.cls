@@ -19,6 +19,7 @@ private class InvocableDmlConvertLeadTest {
 	// **** TESTS **** //
 	@IsTest
 	private static void shouldConvertLeadsAndReportErrors() {
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
 		Lead validLead = DatabaseLayerTestUtils.initLead();
 		Lead invalidLead = DatabaseLayerTestUtils.initLead();
 		// A distinct email, so a subscriber org's unique or duplicate checks on Email don't reject the second lead:
@@ -70,6 +71,7 @@ private class InvocableDmlConvertLeadTest {
 
 	@IsTest
 	private static void shouldApplyAllOptions() {
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
 		DatabaseLayer.useMockDml();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
 		Id leadId = MockRecord.initRecordId(Lead.SObjectType);
@@ -161,6 +163,7 @@ private class InvocableDmlConvertLeadTest {
 	 * @return A SYSTEM_MODE, partial-success input that converts the lead
 	 */
 	private static List<InvocableDmlConvertLead.Input> initHiddenLeadInputs() {
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
 		Lead hidden = DatabaseLayerTestUtils.initLead();
 		insert as system hidden;
 		InvocableDmlConvertLead.Input input = InvocableDmlConvertLeadTest.initInput(hidden?.Id);

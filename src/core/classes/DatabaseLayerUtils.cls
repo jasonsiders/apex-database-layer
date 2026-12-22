@@ -104,7 +104,7 @@ public without sharing class DatabaseLayerUtils {
 	}
 
 	/**
-	 * @description Clears the cached DatabaseLayerParameter__mdt values, so the next read queries them again
+	 * @description Clears the cached DatabaseLayerParameter__mdt values, so the next read reads them again
 	 */
 	public void resetParameters() {
 		this.parameters = null;
@@ -150,6 +150,25 @@ public without sharing class DatabaseLayerUtils {
 			System.AccessLevel level = this.levelsByName?.get(levelName);
 			if (level == null) {
 				throw new IllegalArgumentException('Invalid access level: ' + levelName);
+			}
+			return level;
+		}
+
+		/**
+		 * @description Like {@link parse}, but SYSTEM_MODE needs the org's opt-in, since it ignores object permissions and
+		 * field-level security, and anyone with access to a flow action's class can call it through the REST API
+		 * @param name The access level's name, ex: from a flow input
+		 * @param parameterName The DatabaseLayerParameter__mdt that must be "true" to allow SYSTEM_MODE
+		 * @return The matching System.AccessLevel
+		 * @throws System.IllegalArgumentException When the value isn't valid, or is SYSTEM_MODE without the opt-in
+		 */
+		public System.AccessLevel parseOptedIn(String name, String parameterName) {
+			System.AccessLevel level = this.parse(name);
+			Boolean isOptedIn = DatabaseLayer.Utils?.isParameterEnabled(parameterName) == true;
+			if (level == System.AccessLevel.SYSTEM_MODE && isOptedIn == false) {
+				throw new IllegalArgumentException(
+					'SYSTEM_MODE is off in this org: set the ' + parameterName + ' Database Layer Parameter to "true"'
+				);
 			}
 			return level;
 		}

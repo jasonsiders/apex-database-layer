@@ -26,6 +26,8 @@ import {
 } from "./soqlQueryDefinition";
 
 const USER_MODE_HELP = "User Mode gets only the records and fields the running user can see.";
+const SYSTEM_MODE_OPT_IN =
+	"Any System Mode runs only once an admin sets the InvocableSoqlSystemMode Database Layer Parameter's Value to true.";
 /**
  * @description Says a System Mode is off in this org, and how to turn it on
  * @param {String} mode The mode that's off, ex: "System Mode With Sharing"
@@ -38,11 +40,11 @@ const describeDisabledMode = (mode, value) =>
  * @description Builds a System Mode's Access Level options and help, once, so a re-read that finds the same mode
  * leaves the combobox as it is
  * @param {String} label System Mode's label, ex: "System Mode With Sharing"
- * @param {String} help The Access Level help
+ * @param {String} help The Access Level help, which gets the opt-in sentence appended
  * @returns {Object} The combobox `options` and `help`
  */
 const initSystemMode = (label, help) => ({
-	help,
+	help: `${help} ${SYSTEM_MODE_OPT_IN}`,
 	options: ACCESS_LEVELS.map((level) => ({ ...level, label: level.value === "SYSTEM_MODE" ? label : level.label }))
 });
 // System Mode's label and help by whether the InvocableSoqlSystemModeWithoutSharing parameter makes it ignore sharing;

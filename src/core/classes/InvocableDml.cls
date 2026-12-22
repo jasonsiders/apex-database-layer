@@ -3,13 +3,17 @@
  * operation, via `doDml`
  */
 public abstract inherited sharing class InvocableDml {
+	/** @description Opts the org into SYSTEM_MODE; off by default, see `Input.getAccessLevel` **/
+	private static final String SYSTEM_MODE_PARAMETER = 'InvocableDmlSystemMode';
 	/** @description Opts the org into SYSTEM_MODE without sharing; off by default, see `Input.isWithoutSharing` **/
 	private static final String WITHOUT_SHARING_PARAMETER = 'InvocableDmlSystemModeWithoutSharing';
 
 	// **** PUBLIC **** //
 	/**
 	 * @description Flow bulkifies interviews into one call; they share one DML operation, so a bulk run can't exhaust
-	 * the DML statement limit. One operation can only have one set of settings, so the first input's apply to all
+	 * the DML statement limit. One operation can only have one set of settings, so the first input's apply to all.
+	 * Interviews can list the same record, ex: each updates its opportunity's account, so records that share an Id
+	 * are merged into one, which the operation requires, and each gets the merged record's result
 	 * @param inputs One input per flow interview
 	 * @return One output per input, in the same order
 	 */
@@ -18,9 +22,11 @@ public abstract inherited sharing class InvocableDml {
 		List<SObject> records = this.collectRecords(outputs);
 		if (records?.isEmpty() == false) {
 			InvocableDml.Input settings = inputs?.get(0);
-			List<InvocableDmlResult> results = settings?.isWithoutSharing() == true
-				? new InvocableDml.SystemModeRunner().run(this, records, settings)
-				: this.doDml(records, settings);
+			InvocableDml.MergedRecords merged = new InvocableDml.MergedRecords(records);
+			List<InvocableDmlResult> mergedResults = settings?.isWithoutSharing() == true
+				? new InvocableDml.SystemModeRunner().run(this, merged.records, settings)
+				: this.doDml(merged.records, settings);
+			List<InvocableDmlResult> results = merged?.expandResults(mergedResults);
 			this.distributeResults(outputs, results);
 		}
 		return outputs;
@@ -29,7 +35,7 @@ public abstract inherited sharing class InvocableDml {
 	// **** PROTECTED **** //
 	/**
 	 * @description The DML operation the action performs, ex: insert
-	 * @param records Every input's records
+	 * @param records Every input's records, with records that share an Id merged into one
 	 * @param settings The input whose settings apply to the operation
 	 * @return The results, in record order
 	 */
@@ -81,7 +87,7 @@ public abstract inherited sharing class InvocableDml {
 		/** @description Text, not an enum, since Flow can't pass System.AccessLevel **/
 		@InvocableVariable(
 			label='Access Level'
-			description='USER_MODE (default) enforces the running user\'s object permissions, field-level security, and sharing rules. SYSTEM_MODE ignores object permissions and field-level security, but sharing rules still apply unless the InvocableDmlSystemModeWithoutSharing Database Layer Parameter is true.'
+			description='USER_MODE (default) enforces the running user\'s object permissions, field-level security, and sharing rules. SYSTEM_MODE, allowed only when the InvocableDmlSystemMode Database Layer Parameter is true, ignores object permissions and field-level security, but sharing rules still apply unless the InvocableDmlSystemModeWithoutSharing Database Layer Parameter is true.'
 		)
 		public String accessLevel;
 
@@ -176,12 +182,13 @@ public abstract inherited sharing class InvocableDml {
 		}
 
 		/**
-		 * @description Parsed by `DatabaseLayerUtils.AccessLevels.parse`
+		 * @description Parsed by `DatabaseLayerUtils.AccessLevels.parseOptedIn`
 		 * @return The matching System.AccessLevel
-		 * @throws System.IllegalArgumentException When the value isn't blank, USER_MODE, or SYSTEM_MODE
+		 * @throws System.IllegalArgumentException When the value isn't blank, USER_MODE, or SYSTEM_MODE, or is
+		 * SYSTEM_MODE while the `InvocableDmlSystemMode` parameter isn't "true"
 		 */
 		public System.AccessLevel getAccessLevel() {
-			return DatabaseLayer.Utils.AccessLevels.parse(this.accessLevel);
+			return DatabaseLayer.Utils.AccessLevels.parseOptedIn(this.accessLevel, InvocableDml.SYSTEM_MODE_PARAMETER);
 		}
 
 		/**
@@ -276,12 +283,110 @@ public abstract inherited sharing class InvocableDml {
 		}
 	}
 
+	/** @description Merges records that share an Id, since one DML operation rejects an Id listed twice **/
+	private class MergedRecords {
+		/** @description For each input record, in order, the index of the record it was listed or merged as **/
+		private List<Integer> positions = new List<Integer>{};
+		/** @description Finds the record a later one with the same Id merges into **/
+		private Map<Id, Integer> positionsById = new Map<Id, Integer>{};
+		/** @description The records for the DML operation; records without an Id keep their order and instance **/
+		private List<SObject> records = new List<SObject>{};
+
+		/**
+		 * @description Lists each record once per Id; records without an Id, ex: inserts, are listed as they are
+		 * @param originals Every input's records, in output order
+		 */
+		private MergedRecords(List<SObject> originals) {
+			for (SObject original : originals) {
+				this.addRecord(original);
+			}
+		}
+
+		/**
+		 * @description Gives each input record the result of the record it was listed or merged as
+		 * @param results The DML operation's results, in merged record order
+		 * @return One result per input record, in input order
+		 */
+		private List<InvocableDmlResult> expandResults(List<InvocableDmlResult> results) {
+			List<InvocableDmlResult> expanded = new List<InvocableDmlResult>{};
+			for (Integer position : this.positions) {
+				InvocableDmlResult result = results?.get(position);
+				expanded?.add(result);
+			}
+			return expanded;
+		}
+
+		/**
+		 * @description Lists a record, or merges it into an earlier record with the same Id
+		 * @param original An input's record
+		 */
+		private void addRecord(SObject original) {
+			Integer position = this.positionsById?.get(original?.Id);
+			if (position == null) {
+				position = this.appendRecord(original);
+			} else {
+				this.mergeRecord(position, original);
+			}
+			this.positions?.add(position);
+		}
+
+		/**
+		 * @description Lists a record no earlier record shares an Id with
+		 * @param original An input's record
+		 * @return The record's index
+		 */
+		private Integer appendRecord(SObject original) {
+			Integer position = this.records?.size();
+			this.records?.add(original);
+			if (original?.Id != null) {
+				this.positionsById?.put(original?.Id, position);
+			}
+			return position;
+		}
+
+		/**
+		 * @description Replaces the listed record with a copy that has the later record's populated fields too
+		 * @param position The listed record's index
+		 * @param later An input's record with the same Id
+		 */
+		private void mergeRecord(Integer position, SObject later) {
+			SObject earlier = this.records?.get(position);
+			SObject merged = this.mergeFields(earlier, later);
+			this.records?.set(position, merged);
+		}
+
+		/**
+		 * @description Through JSON, since SObject.put rejects the read-only, compound, and relationship fields that
+		 * queried records hold, ex: CreatedDate; neither input record changes
+		 * @param earlier The listed record
+		 * @param later A record with the same Id, whose populated fields win
+		 * @return A new record with both records' populated fields
+		 */
+		private SObject mergeFields(SObject earlier, SObject later) {
+			Map<String, Object> fields = this.toFieldMap(earlier);
+			Map<String, Object> laterFields = this.toFieldMap(later);
+			fields?.putAll(laterFields);
+			String serialized = JSON.serialize(fields, false);
+			return (SObject) JSON.deserialize(serialized, SObject.class);
+		}
+
+		/**
+		 * @description Keeps fields set to null, so a later record can still clear a field
+		 * @param record The record to convert
+		 * @return The record's populated fields, by name, plus its type in `attributes`
+		 */
+		private Map<String, Object> toFieldMap(SObject record) {
+			String serialized = JSON.serialize(record, false);
+			return (Map<String, Object>) JSON.deserializeUntyped(serialized);
+		}
+	}
+
 	/** @description Runs DML without sharing, which `Dml` inherits, since it's `inherited sharing` **/
 	private without sharing class SystemModeRunner {
 		/**
 		 * @description Runs the action's DML operation
 		 * @param action The DML action
-		 * @param records Every input's records
+		 * @param records Every input's records, with records that share an Id merged into one
 		 * @param settings A SYSTEM_MODE input, whose settings apply to the operation
 		 * @return The results, in record order
 		 */

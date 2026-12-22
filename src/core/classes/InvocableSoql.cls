@@ -79,6 +79,8 @@ public inherited sharing class InvocableSoql {
 		Schema.DisplayType.REFERENCE => Id.class,
 		Schema.DisplayType.TIME => Time.class
 	};
+	/** @description Opts the org into SYSTEM_MODE; off by default, see `InvocableSoql.Planner.addInput` **/
+	private static final String SYSTEM_MODE_PARAMETER = 'InvocableSoqlSystemMode';
 	/** @description Opts the org into SYSTEM_MODE without sharing; off by default, see `InvocableSoql.Batch.runQuery` **/
 	private static final String WITHOUT_SHARING_PARAMETER = 'InvocableSoqlSystemModeWithoutSharing';
 
@@ -310,7 +312,7 @@ public inherited sharing class InvocableSoql {
 		/** @description Text, not an enum, since Flow can't pass System.AccessLevel **/
 		@InvocableVariable(
 			label='Access Level'
-			description='USER_MODE (default) enforces the running user\'s object permissions, field-level security, and sharing rules. SYSTEM_MODE ignores object permissions and field-level security; the InvocableSoqlSystemModeWithoutSharing parameter decides whether it ignores sharing rules too.'
+			description='USER_MODE (default) enforces the running user\'s object permissions, field-level security, and sharing rules. SYSTEM_MODE, allowed only when the InvocableSoqlSystemMode Database Layer Parameter is true, ignores object permissions and field-level security; the InvocableSoqlSystemModeWithoutSharing parameter decides whether it ignores sharing rules too.'
 		)
 		public String accessLevel;
 
@@ -1892,7 +1894,10 @@ public inherited sharing class InvocableSoql {
 		 * @return The interview's distinct set of values, which receives its rows
 		 */
 		private InvocableSoql.Variant addInput(InvocableSoql.Input input) {
-			System.AccessLevel accessLevel = DatabaseLayer.Utils.AccessLevels.parse(input?.accessLevel);
+			System.AccessLevel accessLevel = DatabaseLayer.Utils.AccessLevels.parseOptedIn(
+				input?.accessLevel,
+				InvocableSoql.SYSTEM_MODE_PARAMETER
+			);
 			String levelName = DatabaseLayer.Utils.AccessLevels.getName(accessLevel);
 			String key = levelName + ':' + input?.queryDefinition;
 			InvocableSoql.Batch batch = this.batches?.get(key) ?? new InvocableSoql.Batch(input, accessLevel);
@@ -2930,8 +2935,9 @@ public inherited sharing class InvocableSoql {
 
 		/**
 		 * @description Normalizes a value so equal values match: decimals ignore scale, ex: 100 and 100.00, and text
-		 * ignores case unless its field is case-sensitive, like SOQL. IDs are already 18 characters, via
-		 * `InvocableSoql.Query.coerce`, so their case-insensitive form is still unique
+		 * ignores case unless its field is case-sensitive, like SOQL. Text lowercases by fixed `en_US` rules, since the
+		 * user's locale can lowercase a value and its row differently, ex: Turkish `LIMITED` to `lımıted`. IDs are
+		 * already 18 characters, via `InvocableSoql.Query.coerce`, so their case-insensitive form is still unique
 		 * @param value A field value, or a value the field was compared to
 		 * @return The value's key, or null for a null value
 		 */
@@ -2940,7 +2946,7 @@ public inherited sharing class InvocableSoql {
 			String text = (value instanceof Decimal)
 				? ((Decimal) value)?.stripTrailingZeros()?.toPlainString()
 				: String.valueOf(value);
-			return (this.isCaseSensitive == true) ? text : text?.toLowerCase();
+			return (this.isCaseSensitive == true) ? text : text?.toLowerCase('en_US');
 		}
 
 		/**

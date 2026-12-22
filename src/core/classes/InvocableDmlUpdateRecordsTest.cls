@@ -37,28 +37,37 @@ private class InvocableDmlUpdateRecordsTest {
 	}
 
 	@IsTest
-	private static void shouldThrowOnRecordListedTwice() {
-		Account existing = new Account(Name = 'Test');
+	private static void shouldMergeRecordsThatShareAnId() {
+		Account existing = new Account(Name = 'Before');
 		insert existing;
-		InvocableDml.Input input = new InvocableDml.Input();
-		input.record = new Account(Id = existing?.Id);
-		List<InvocableDml.Input> inputs = new List<InvocableDml.Input>{ input, input };
+		// Ex: a record-triggered flow on two opportunities of the same account, where each interview updates it:
+		InvocableDml.Input first = new InvocableDml.Input();
+		first.record = new Account(Id = existing?.Id, Description = 'First', Name = 'First');
+		InvocableDml.Input second = new InvocableDml.Input();
+		second.record = new Account(Id = existing?.Id, Name = 'Second', Phone = '555-0100');
+		List<InvocableDml.Input> inputs = new List<InvocableDml.Input>{ first, second };
 
 		Test.startTest();
-		Exception caughtError;
-		try {
-			InvocableDmlUpdateRecords.invoke(inputs);
-		} catch (System.ListException error) {
-			caughtError = error;
-		}
+		// The platform rejects an Id listed twice in one operation, so this only succeeds with one merged record:
+		List<InvocableDml.Output> outputs = InvocableDmlUpdateRecords.invoke(inputs);
 		Test.stopTest();
 
-		// Like a DML statement, the operation rejects an Id listed twice:
-		Assert.isNotNull(caughtError, 'Did not throw a System.ListException');
+		InvocableDmlResult firstResult = outputs?.get(0)?.result;
+		InvocableDmlResult secondResult = outputs?.get(1)?.result;
+		Assert.isTrue(firstResult?.isSuccess, 'First interview failed: ' + firstResult?.errors);
+		Assert.areEqual(existing?.Id, firstResult?.id, 'First result does not match its record');
+		Assert.isTrue(secondResult?.isSuccess, 'Second interview failed: ' + secondResult?.errors);
+		Assert.areEqual(existing?.Id, secondResult?.id, 'Second result does not match its record');
+		Account updated = [SELECT Description, Name, Phone FROM Account WHERE Id = :existing.Id];
+		Assert.areEqual('First', updated?.Description, 'Lost the first record\'s field');
+		Assert.areEqual('Second', updated?.Name, 'The later record did not win');
+		Assert.areEqual('555-0100', updated?.Phone, 'Lost the second record\'s field');
+		Assert.isFalse(first?.record?.isSet(Account.Phone), 'Changed an input record');
 	}
 
 	@IsTest
 	private static void shouldApplyAllOptions() {
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
 		DatabaseLayer.useMockDml();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
 		InvocableDml.Input input = new InvocableDml.Input();
@@ -97,6 +106,7 @@ private class InvocableDmlUpdateRecordsTest {
 
 	@IsTest
 	private static void shouldApplySharingWhenParameterIsFalse() {
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
 		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemModeWithoutSharing', 'false');
 		DatabaseLayer.Plugins.init();
 		InvocableDml.Input input = new InvocableDml.Input();
@@ -138,6 +148,7 @@ private class InvocableDmlUpdateRecordsTest {
 	 * @return A SYSTEM_MODE, partial-success input that renames the task
 	 */
 	private static InvocableDml.Input initHiddenTaskInput() {
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
 		Task hidden = new Task(Subject = 'Hidden');
 		insert hidden;
 		hidden.Subject = 'Renamed';

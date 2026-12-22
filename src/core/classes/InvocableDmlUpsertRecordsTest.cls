@@ -31,7 +31,38 @@ private class InvocableDmlUpsertRecordsTest {
 	}
 
 	@IsTest
+	private static void shouldMergeRecordsThatShareAnIdAndInsertNewOnes() {
+		Account existing = new Account(Name = 'Before');
+		insert existing;
+		InvocableDml.Input first = new InvocableDml.Input();
+		first.recordCollection = new List<Account>{
+			new Account(Id = existing?.Id, Name = 'After'),
+			new Account(Name = 'New')
+		};
+		InvocableDml.Input second = new InvocableDml.Input();
+		second.record = new Account(Id = existing?.Id, Phone = '555-0100');
+		List<InvocableDml.Input> inputs = new List<InvocableDml.Input>{ first, second };
+
+		Test.startTest();
+		List<InvocableDml.Output> outputs = InvocableDmlUpsertRecords.invoke(inputs);
+		Test.stopTest();
+
+		InvocableDml.Output firstOutput = outputs?.get(0);
+		InvocableDmlResult created = firstOutput?.resultCollection?.get(1);
+		InvocableDmlResult merged = outputs?.get(1)?.result;
+		Assert.areEqual(existing?.Id, firstOutput?.result?.id, 'First result does not match its record');
+		Assert.isTrue(created?.isCreated, 'New record was not created: ' + created?.errors);
+		Assert.areEqual(created?.id, firstOutput?.recordCollection?.get(1)?.Id, 'New record was not assigned its Id');
+		Assert.isTrue(merged?.isSuccess, 'Second interview failed: ' + merged?.errors);
+		Assert.areEqual(existing?.Id, merged?.id, 'Second result does not match its record');
+		Account updated = [SELECT Name, Phone FROM Account WHERE Id = :existing.Id];
+		Assert.areEqual('After', updated?.Name, 'Lost the first record\'s field');
+		Assert.areEqual('555-0100', updated?.Phone, 'Lost the second record\'s field');
+	}
+
+	@IsTest
 	private static void shouldApplySettingsAndExternalIdField() {
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
 		DatabaseLayer.useMockDml();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
 		InvocableDml.Input input = new InvocableDml.Input();

@@ -377,4 +377,42 @@ private class DatabaseLayerUtilsTest {
 
 		Assert.areEqual(Contact.SObjectType, describe?.getSObjectType(), 'Wrong object');
 	}
+
+	@IsTest
+	private static void shouldRejectSystemModeWithoutTheOptIn() {
+		Test.startTest();
+		Exception caughtError;
+		try {
+			DatabaseLayer.Utils.AccessLevels.parseOptedIn('SYSTEM_MODE', 'InvocableSoqlSystemMode');
+		} catch (System.IllegalArgumentException error) {
+			caughtError = error;
+		}
+		Test.stopTest();
+
+		Assert.isNotNull(caughtError, 'Allowed SYSTEM_MODE without the opt-in');
+		Assert.isTrue(caughtError?.getMessage()?.contains('InvocableSoqlSystemMode'), 'Did not name the parameter');
+	}
+
+	@IsTest
+	private static void shouldAllowSystemModeWithTheOptIn() {
+		DatabaseLayerTestUtils.mockParameter('InvocableSoqlSystemMode', 'true');
+
+		Test.startTest();
+		System.AccessLevel level = DatabaseLayer.Utils.AccessLevels.parseOptedIn(
+			'SYSTEM_MODE',
+			'InvocableSoqlSystemMode'
+		);
+		Test.stopTest();
+
+		Assert.areEqual(System.AccessLevel.SYSTEM_MODE, level, 'Wrong access level');
+	}
+
+	@IsTest
+	private static void shouldAllowUserModeWithoutTheOptIn() {
+		Test.startTest();
+		System.AccessLevel level = DatabaseLayer.Utils.AccessLevels.parseOptedIn(null, 'InvocableSoqlSystemMode');
+		Test.stopTest();
+
+		Assert.areEqual(System.AccessLevel.USER_MODE, level, 'Did not default to USER_MODE');
+	}
 }

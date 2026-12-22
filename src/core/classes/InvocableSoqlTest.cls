@@ -54,6 +54,7 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldMatchNullForABlankValue() {
+		DatabaseLayerTestUtils.mockParameter('InvocableSoqlSystemMode', 'true');
 		// A real query, since only the database shows a null bind matches records with no value, like Get Records
 		DatabaseLayer.useRealSoql();
 		Account account = new Account(Name = 'Acme');
@@ -90,6 +91,7 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldBindSlotValues() {
+		DatabaseLayerTestUtils.mockParameter('InvocableSoqlSystemMode', 'true');
 		// One real query, since only the database rejects a bind of the wrong type, ex: a Decimal for an Integer field
 		DatabaseLayer.useRealSoql();
 		Account account = new Account(Name = 'Acme', NumberOfEmployees = 50);
@@ -475,6 +477,7 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldApplyAccessLevel() {
+		DatabaseLayerTestUtils.mockParameter('InvocableSoqlSystemMode', 'true');
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(new List<SObject>{});
 		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account');
 		InvocableSoql.Input systemMode = query?.toInput();
@@ -492,6 +495,20 @@ private with sharing class InvocableSoqlTest {
 		Assert.areEqual(System.AccessLevel.SYSTEM_MODE, spy.queries?.get(0)?.accessLevel, 'Wrong access level');
 		Assert.areEqual(System.AccessLevel.USER_MODE, spy.queries?.get(1)?.accessLevel, 'Did not default to USER_MODE');
 		Assert.isInstanceOfType(caughtError, IllegalArgumentException.class, 'Wrong error: ' + caughtError);
+	}
+
+	@IsTest
+	private static void shouldRejectSystemModeWithoutTheOptIn() {
+		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(new List<SObject>{});
+		InvocableSoql.Input input = new InvocableSoqlTest.QueryBuilder('Account')?.toInput();
+		input.accessLevel = 'SYSTEM_MODE';
+
+		Test.startTest();
+		Exception caughtError = InvocableSoqlTest.invokeAndCatch(input);
+		Test.stopTest();
+
+		Assert.isInstanceOfType(caughtError, IllegalArgumentException.class, 'Wrong error: ' + caughtError);
+		Assert.isTrue(spy.queries?.isEmpty(), 'Queried despite the error');
 	}
 
 	@IsTest
@@ -1321,6 +1338,33 @@ private with sharing class InvocableSoqlTest {
 		Assert.isTrue(outputs[0].queryString?.endsWith('Id != \'' + contacts[0].Id + '\''), outputs[0].queryString);
 	}
 
+	@IsTest
+	private static void shouldMergePatternsAndExcludedIdsInARealQuery() {
+		// A real query, since only the database checks the merged `Name LIKE :list` bind and its `Id != null` stand-in
+		DatabaseLayer.useRealSoql();
+		Account acme = new Account(Name = 'Acme');
+		Account beta = new Account(Name = 'Beta');
+		insert as system new List<Account>{ acme, beta };
+		InvocableSoqlTest.QueryBuilder query = new InvocableSoqlTest.QueryBuilder('Account')
+			?.addField('Name')
+			?.addSlotCondition('Name', 'CONTAINS', 'text1');
+		query?.addSlotCondition('Id', 'NOT_EQUALS', 'text2');
+		// Each interview excludes the other's record, so the merged query reads both, and each keeps only its own:
+		List<InvocableSoql.Input> inputs = new List<InvocableSoql.Input>{
+			query?.toTextInput('cm', beta.Id),
+			query?.toTextInput('et', acme.Id)
+		};
+
+		Test.startTest();
+		List<InvocableSoql.Output> outputs = InvocableSoql.invoke(inputs);
+		Integer queries = Limits.getQueries();
+		Test.stopTest();
+
+		Assert.areEqual(1, queries, 'Did not merge the interviews');
+		Assert.areEqual(new List<String>{ 'Acme' }, InvocableSoqlTest.getNames(outputs[0]), 'Wrong 1st output');
+		Assert.areEqual(new List<String>{ 'Beta' }, InvocableSoqlTest.getNames(outputs[1]), 'Wrong 2nd output');
+	}
+
 	// A record-triggered flow on Contact gets each contact's siblings: `AccountId = {!$Record.AccountId}`. Flow sends a
 	// trigger batch of 200 interviews in one call, and a batch that ran one query each would exceed the SOQL limit
 	@IsTest
@@ -1974,6 +2018,7 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldBindMergedRangesAsTheirFieldsType() {
+		DatabaseLayerTestUtils.mockParameter('InvocableSoqlSystemMode', 'true');
 		// Real queries, since only the database rejects a bind of the wrong type, ex: a Decimal for an Integer field
 		DatabaseLayer.useRealSoql();
 		insert as system new List<Account>{
@@ -2176,6 +2221,7 @@ private with sharing class InvocableSoqlTest {
 
 	@IsTest
 	private static void shouldRunEachDefinitionAndAccessLevelSeparately() {
+		DatabaseLayerTestUtils.mockParameter('InvocableSoqlSystemMode', 'true');
 		InvocableSoqlTest.QuerySpy spy = InvocableSoqlTest.mockRows(new List<SObject>{});
 		InvocableSoqlTest.QueryBuilder byName = new InvocableSoqlTest.QueryBuilder('Account')
 			?.addField('Name')
@@ -2342,6 +2388,7 @@ private with sharing class InvocableSoqlTest {
 	}
 
 	private static List<InvocableSoql.Output> queryHiddenTask() {
+		DatabaseLayerTestUtils.mockParameter('InvocableSoqlSystemMode', 'true');
 		// Activities are private by default, so another user can't see this task unless sharing is ignored
 		DatabaseLayer.useRealSoql();
 		insert new Task(Subject = 'Hidden');
