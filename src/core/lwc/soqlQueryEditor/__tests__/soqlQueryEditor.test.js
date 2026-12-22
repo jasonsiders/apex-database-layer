@@ -323,6 +323,22 @@ describe("c-soql-query-editor", () => {
 		expect(savedDefinition(events).orderBy[0].nullOrder).toBeUndefined();
 	});
 
+	it("removes a sort field, keeping the others", async () => {
+		const { element, events } = await render({ objectApiName: "Contact", conditions: [], fields: [], orderBy: [] });
+		const sortRows = () => rows(element, "sortOrder");
+		await fire(sortRows()[0].querySelector('[data-property="direction"]'), { value: "DESCENDING" });
+		await fire(sortRows()[0].querySelector("c-soql-field-path"), { value: "LastName" });
+		element.shadowRoot.querySelector('lightning-button[data-name="addSort"]').click();
+		await flush();
+		await fire(sortRows()[1].querySelector("c-soql-field-path"), { value: "FirstName" });
+
+		sortRows()[1].querySelector("lightning-button-icon").click();
+		await flush();
+
+		expect(savedDefinition(events).orderBy).toEqual([{ field: "LastName", direction: "DESCENDING" }]);
+		expect(sortRows()).toHaveLength(1);
+	});
+
 	it("starts the query when an object is chosen, typing the outputs and record slots to it", async () => {
 		const { element, events } = await render();
 

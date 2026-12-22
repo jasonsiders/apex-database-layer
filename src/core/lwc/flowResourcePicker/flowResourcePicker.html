@@ -154,6 +154,12 @@
 									<li lwc:if={section.hasDivider} role="presentation" class="picker-divider"></li>
 								</ul>
 							</template>
+							<p
+								lwc:if={truncationNote}
+								class="picker-truncated slds-var-p-around_small slds-text-align_center slds-text-color_weak"
+							>
+								{truncationNote}
+							</p>
 						</template>
 						<p lwc:elseif={loadOptions} class="picker-empty slds-var-p-around_small slds-text-align_center">
 							We couldn't find any matching fields.

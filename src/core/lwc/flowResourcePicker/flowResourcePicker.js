@@ -24,6 +24,8 @@ const LITERAL_PATTERNS = {
 	Number: /^[+-]?(\d+(\.\d*)?|\.\d+)$/,
 	Time: /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,3})?)?Z?$/
 };
+// Rendering every match, ex: an org's 1,500+ objects, each with an icon, slows every keystroke
+const MAX_OPTIONS = 200;
 const ROOT_LABEL = "All Resources";
 
 /**
@@ -65,6 +67,23 @@ function isCalendarDate(text) {
 	const [year, month, date] = day.split("-").map(Number);
 	const timestamp = Date.UTC(year, month - 1, date);
 	return new Date(timestamp).toISOString().startsWith(day);
+}
+
+/**
+ * @description Keeps the first options across a menu's sections, in order
+ * @param {Array} sections The menu's sections
+ * @param {Number} limit The most options to keep
+ * @returns {Array} The sections, cut off after `limit` options, without any left empty
+ */
+function limitSections(sections, limit) {
+	let remaining = limit;
+	return sections
+		.map((section) => {
+			const items = section.items.slice(0, remaining);
+			remaining -= items.length;
+			return { ...section, items };
+		})
+		.filter((section) => section.items.length);
 }
 
 /**
@@ -180,6 +199,7 @@ export default class FlowResourcePicker extends LightningElement {
 	_isTouched = false;
 	_isOpen = false;
 	_loadOptions;
+	_matchCount = 0;
 	_menuLoad = Promise.resolve();
 	_objectLabels = {};
 	_refreshId = 0;
@@ -336,6 +356,18 @@ export default class FlowResourcePicker extends LightningElement {
 
 	get text() {
 		return this._text;
+	}
+
+	/**
+	 * @description Says how many matches the menu leaves out, if any
+	 * @returns {String} The note, or null when every match is listed
+	 */
+	get truncationNote() {
+		const shownCount = this.options.length;
+		const isTruncated = this._matchCount > shownCount;
+		const shown = shownCount.toLocaleString();
+		const total = this._matchCount.toLocaleString();
+		return isTruncated ? `Showing ${shown} of ${total}. Type to narrow.` : null;
 	}
 
 	// **** API SETTERS **** //
@@ -667,7 +699,8 @@ export default class FlowResourcePicker extends LightningElement {
 	}
 
 	/**
-	 * @description Builds the menu for the current text: the options in the drilled-into item, or at the top
+	 * @description Builds the menu for the current text: the first matching options in the drilled-into item, or at
+	 * the top
 	 */
 	async _buildMenu() {
 		const requestId = ++this._requestId;
@@ -678,7 +711,10 @@ export default class FlowResourcePicker extends LightningElement {
 		// An unresolved parent (ex: "$GlobalConstant") searches the root for the whole path instead
 		const term = parent || !parentPath ? searchTerm : path;
 		if (requestId === this._requestId) {
-			this._sections = filterSections(sections, term);
+			const matches = filterSections(sections, term);
+			this._matchCount = matches.reduce((count, section) => count + section.items.length, 0);
+			// shortcut: an exact match past MAX_OPTIONS isn't listed, so Enter can't pick it; keep it if that bites
+			this._sections = limitSections(matches, MAX_OPTIONS);
 			this._trail = this._initTrail(parent);
 			this._activeIndex = this._findActiveIndex();
 		}
@@ -686,12 +722,25 @@ export default class FlowResourcePicker extends LightningElement {
 
 	/**
 	 * @description The option to highlight. Like Flow Builder, a resource menu highlights nothing, and a field picker
-	 * highlights the current value if listed, else the first option, so Enter on open doesn't swap the value.
+	 * highlights the option the user typed, else the current value if listed, else the first option, so Enter saves
+	 * what Tab would, and Enter on open doesn't swap the value.
 	 * @returns {Number} The option's index, or -1 for none
 	 */
 	_findActiveIndex() {
+		const typedIndex = this._findTypedIndex();
 		const currentIndex = this.options.findIndex((item) => item.value === this._value);
-		return this.isPicklistOnly && this.options.length > 0 ? Math.max(currentIndex, 0) : -1;
+		const preferredIndex = typedIndex >= 0 ? typedIndex : currentIndex;
+		return this.isPicklistOnly && this.options.length > 0 ? Math.max(preferredIndex, 0) : -1;
+	}
+
+	/**
+	 * @description Finds the option whose label or value is the typed text, ignoring case like the search does
+	 * @returns {Number} The option's index, or -1 for none
+	 */
+	_findTypedIndex() {
+		const typed = this._text.trim().toLowerCase();
+		const isTyped = (name) => name?.toLowerCase() === typed;
+		return this.options.findIndex((item) => isTyped(item.label) || isTyped(item.value));
 	}
 
 	/**
@@ -754,7 +803,8 @@ export default class FlowResourcePicker extends LightningElement {
 	}
 
 	/**
-	 * @description Moves the highlight through the options, opening the menu first if it's closed.
+	 * @description Moves the highlight through the options, opening the menu first if it's closed. With nothing
+	 * highlighted, down lands on the first option and up on the last.
 	 * @param {Number} offset 1 to move down, -1 to move up
 	 */
 	async _moveActive(offset) {
@@ -763,7 +813,8 @@ export default class FlowResourcePicker extends LightningElement {
 		// Waits for the latest load, so the highlight lands on fresh options, not ones the typing replaced
 		await this._menuLoad;
 		const count = this.options.length;
-		const next = wasOpen ? (this._activeIndex + offset + count) % count : Math.max(this._activeIndex, 0);
+		const current = offset < 0 ? Math.max(this._activeIndex, 0) : this._activeIndex;
+		const next = wasOpen ? (current + offset + count) % count : Math.max(this._activeIndex, 0);
 		this._activeIndex = count ? next : -1;
 	}
 

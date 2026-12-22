@@ -275,6 +275,41 @@ describe("c-flow-resource-picker", () => {
 		expect(onChange).not.toHaveBeenCalled();
 	});
 
+	it("saves the typed option on Enter in picklist-only mode, not the first option that contains it", async () => {
+		const picklistValues = [
+			{ label: "Account Contact Role", value: "AccountContactRole" },
+			{ label: "Contact", value: "Contact" }
+		];
+		const { element, onChange } = await render({ isPicklistOnly: true, picklistValues });
+		await open(element);
+
+		await type(element, "contact");
+		await press(element, "Enter");
+
+		expect(lastChange(onChange)).toEqual({ name: "accessLevel", value: "Contact", valueDataType: "String" });
+	});
+
+	it("lists only the first 200 matches, with a note that typing narrows them", async () => {
+		const picklistValues = Array.from({ length: 1532 }, (_, index) => ({
+			label: `Object ${index}`,
+			value: `Object${index}`
+		}));
+		const { element } = await render({ isPicklistOnly: true, picklistValues });
+		const note = () => element.shadowRoot.querySelector(".picker-truncated")?.textContent;
+		const active = () => element.shadowRoot.querySelector('[role="option"][aria-selected="true"]');
+
+		await open(element);
+		expect(options(element).length).toBe(200);
+		expect(note()).toBe("Showing 200 of 1,532. Type to narrow.");
+		// Up from the first option wraps to the last one listed, past the note
+		await press(element, "ArrowUp");
+		expect(active().dataset.label).toBe("Object 199");
+
+		await type(element, "Object 15");
+		expect(options(element).length).toBe(43);
+		expect(note()).toBeUndefined();
+	});
+
 	it("reopens its menu on a click after Escape closes it, with focus still in the input", async () => {
 		const { element } = await render();
 		await open(element);
@@ -394,6 +429,16 @@ describe("c-flow-resource-picker", () => {
 		await press(element, "ArrowDown");
 		await press(element, "Enter");
 		expect(lastChange(onChange)).toEqual({ name: "accessLevel", value: "boolVar", valueDataType: "reference" });
+	});
+
+	it("highlights the last option on ArrowUp when nothing is highlighted", async () => {
+		const { element } = await render({ type: "Boolean" });
+		await open(element);
+
+		await press(element, "ArrowUp");
+
+		const active = element.shadowRoot.querySelector('[role="option"][aria-selected="true"]');
+		expect(active.id).toBe(options(element).at(-1).id);
 	});
 
 	it("highlights from the menu the latest typing loads, not the one it replaces", async () => {
