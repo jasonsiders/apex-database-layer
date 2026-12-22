@@ -11,10 +11,9 @@ private class SoqlTest {
 		Test.stopTest();
 
 		Integer expected = Database.countQuery('SELECT COUNT() FROM User');
+		Object numUsers = results?.get(0)?.get('expr0');
 		Assert.areEqual(1, results?.size(), 'Wrong # of Aggregate Results');
-		for (Soql.AggregateResult result : results) {
-			Assert.areEqual(expected, result?.get('expr0'), 'Wrong # of users');
-		}
+		Assert.areEqual(expected, numUsers, 'Wrong # of users');
 	}
 
 	@IsTest
@@ -50,13 +49,13 @@ private class SoqlTest {
 			?.toSoql();
 
 		Test.startTest();
-		Integer results = soql?.countQuery();
+		Integer count = soql?.countQuery();
 		Test.stopTest();
 
 		Integer expected = Database.countQuery(
 			'SELECT COUNT() FROM User WHERE Profile.Name = \'System Administrator\''
 		);
-		Assert.areEqual(expected, results, 'Wrong # of countQuery results');
+		Assert.areEqual(expected, count, 'Wrong # of countQuery results');
 	}
 
 	@IsTest
@@ -70,9 +69,9 @@ private class SoqlTest {
 
 		Test.startTest();
 		Integer count = soql?.countQuery();
-		List<User> users = (List<User>) SoqlTest.validateQuery(soql, expected);
 		Test.stopTest();
 
+		List<User> users = (List<User>) SoqlTest.validateQuery(soql, expected);
 		Integer userCount = users?.size();
 		Assert.areEqual(userCount, count, 'Wrong # of countQuery results');
 	}
@@ -131,12 +130,12 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldWrapInvalidCursorFetchErrors() {
-		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
+		Soql.Cursor cursor = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql()?.getCursor();
 
 		Test.startTest();
 		try {
 			// Negative parameters are not allowed!
-			soql?.getCursor()?.fetch(0, -1);
+			cursor?.fetch(0, -1);
 			Assert.fail('Did not throw a Soql.InvalidParameterValueException for batch fetch params');
 		} catch (Soql.InvalidParameterValueException expected) {
 			// As expected...
@@ -148,8 +147,8 @@ private class SoqlTest {
 	private static void shouldOpenACursorPastTheQueryLimit() {
 		// Opening a cursor spends no query; each fetch does
 		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.queries = Limits.getLimitQueries();
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
+		fakeLimits.queries = Limits.getLimitQueries();
 
 		Test.startTest();
 		Soql.Cursor cursor = soql?.getCursor();
@@ -161,9 +160,9 @@ private class SoqlTest {
 	@IsTest
 	private static void shouldBlockACursorFetchPastTheFetchLimit() {
 		Soql.Cursor cursor = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql()?.getCursor();
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.fetchCalls = Limits.getLimitFetchCallsOnApexCursor();
-		String expected = 'Too many fetch calls on Apex cursors: ' + (fake.fetchCalls + 1);
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
+		fakeLimits.fetchCalls = Limits.getLimitFetchCallsOnApexCursor();
+		String expected = 'Too many fetch calls on Apex cursors: ' + (fakeLimits.fetchCalls + 1);
 		Exception caught;
 
 		Test.startTest();
@@ -226,10 +225,10 @@ private class SoqlTest {
 		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
 
 		Test.startTest();
-		Map<Id, SObject> users = soql?.queryAndMap();
+		Map<Id, SObject> usersById = soql?.queryAndMap();
 		Test.stopTest();
 
-		Assert.areEqual(1, users?.size(), 'Wrong # of Users returned');
+		Assert.areEqual(1, usersById?.size(), 'Wrong # of Users returned');
 	}
 
 	@IsTest
@@ -289,12 +288,12 @@ private class SoqlTest {
 		List<SampleWrapper> results = (List<SampleWrapper>) soql?.query(List<SampleWrapper>.class);
 		Test.stopTest();
 
-		List<AggregateResult> raw = [
+		List<AggregateResult> expectedResults = [
 			SELECT Profile.Name, COUNT(Id)
 			FROM User
 			GROUP BY Profile.Name
 		];
-		Assert.areEqual(raw?.size(), results?.size(), 'Wrong # of results returned');
+		Assert.areEqual(expectedResults?.size(), results?.size(), 'Wrong # of results returned');
 	}
 
 	@IsTest
@@ -343,36 +342,52 @@ private class SoqlTest {
 	private static void shouldDeselectAllFields() {
 		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.selectAll()?.toSoql();
 		Integer numSelected = soql?.selectClauses?.size();
-		Soql pending = DatabaseLayer.Soql.newQuery(User.SObjectType)?.selectAll(User.ProfileId)?.toSoql();
 
 		Test.startTest();
 		soql?.deselectAll();
-		pending?.deselectAll();
 		Test.stopTest();
 
 		Assert.isTrue(numSelected > 1, 'Wrong # of SELECT clauses');
 		Assert.isTrue(soql?.selectClauses?.isEmpty(), 'Did not clear SELECT clauses');
-		Assert.isTrue(pending?.selectClauses?.isEmpty(), 'Did not clear pending parent fields');
 	}
 
 	@IsTest
-	private static void shouldDeselectSpecificClauses() {
-		Soql.ParentField profile = new Soql.ParentField(User.ProfileId, Profile.Name);
-		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.addSelect(profile)?.selectAll()?.toSoql();
+	private static void shouldDeselectAllPendingParentFields() {
+		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.selectAll(User.ProfileId)?.toSoql();
+
+		Test.startTest();
+		soql?.deselectAll();
+		Test.stopTest();
+
+		Assert.isTrue(soql?.selectClauses?.isEmpty(), 'Did not clear pending parent fields');
+	}
+
+	@IsTest
+	private static void shouldDeselectField() {
+		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.selectAll()?.toSoql();
 		Integer numSelected = soql?.selectClauses?.size();
 
 		Test.startTest();
 		soql?.deselect(User.Username);
+		Test.stopTest();
+
+		String username = User.Username?.toString();
+		Boolean hasUsername = soql?.selectClauses?.contains(username);
+		Assert.isTrue(numSelected > 1, 'Wrong # of SELECT clauses');
+		Assert.isFalse(hasUsername, 'Did not deselect Username');
+	}
+
+	@IsTest
+	private static void shouldDeselectParentField() {
+		Soql.ParentField profile = new Soql.ParentField(User.ProfileId, Profile.Name);
+		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.addSelect(profile)?.toSoql();
+
+		Test.startTest();
 		soql?.deselect(profile);
 		Test.stopTest();
 
-		Set<String> fields = new Set<String>(soql?.selectClauses);
-		String username = User.Username?.toString();
 		String profileName = profile?.toString();
-		Boolean hasUsername = fields?.contains(username);
-		Boolean hasProfileName = fields?.contains(profileName);
-		Assert.isTrue(numSelected > 1, 'Wrong # of SELECT clauses');
-		Assert.isFalse(hasUsername, 'Did not deselect Username');
+		Boolean hasProfileName = soql?.selectClauses?.contains(profileName);
 		Assert.isFalse(hasProfileName, 'Did not deselect Profile.Name');
 	}
 
@@ -393,9 +408,8 @@ private class SoqlTest {
 	@IsTest
 	private static void shouldOmitInaccessibleFieldsFromSelectAll() {
 		Integer numAllFields = SObjectType.Account?.fields?.getMap()?.size();
-		User restrictedUser = SoqlTest.buildRestrictedUser();
+		User restrictedUser = SoqlTest.insertRestrictedUser();
 		Integer numUserModeFields;
-		Integer numSystemModeFields;
 
 		Test.startTest();
 		System.runAs(restrictedUser) {
@@ -404,6 +418,20 @@ private class SoqlTest {
 				?.toSoql()
 				?.selectClauses
 				?.size();
+		}
+		Test.stopTest();
+
+		Assert.isTrue(numUserModeFields < numAllFields, 'USER_MODE should omit inaccessible fields');
+	}
+
+	@IsTest
+	private static void shouldSelectInaccessibleFieldsInSystemMode() {
+		Integer numAllFields = SObjectType.Account?.fields?.getMap()?.size();
+		User restrictedUser = SoqlTest.insertRestrictedUser();
+		Integer numSystemModeFields;
+
+		Test.startTest();
+		System.runAs(restrictedUser) {
 			numSystemModeFields = DatabaseLayer.Soql.newQuery(Account.SObjectType)
 				?.setAccessLevel(System.AccessLevel.SYSTEM_MODE)
 				?.selectAll()
@@ -414,13 +442,12 @@ private class SoqlTest {
 		Test.stopTest();
 
 		Assert.areEqual(numAllFields, numSystemModeFields, 'SYSTEM_MODE should select every field');
-		Assert.isTrue(numUserModeFields < numAllFields, 'USER_MODE should omit inaccessible fields');
 	}
 
 	@IsTest
 	private static void shouldOmitInaccessibleParentFieldsFromSelectAll() {
 		Integer numAccountFields = SObjectType.Account?.fields?.getMap()?.size();
-		User restrictedUser = SoqlTest.buildRestrictedUser();
+		User restrictedUser = SoqlTest.insertRestrictedUser();
 		Set<String> userModeFields;
 
 		Test.startTest();
@@ -439,25 +466,33 @@ private class SoqlTest {
 	@IsTest
 	private static void shouldOmitParentFieldsBehindAnInaccessibleLookup() {
 		// The user can read Account.Industry, but not Contact.AccountId, the only way USER_MODE reaches it
-		User restrictedUser = SoqlTest.buildUserWithoutAccountLookup();
+		User restrictedUser = SoqlTest.insertUserWithoutAccountLookup();
+		Soql soql = DatabaseLayer.Soql.newQuery(Contact.SObjectType)?.selectAll(Contact.AccountId)?.toSoql();
 		Set<String> userModeFields;
-		Exception caught;
 
 		Test.startTest();
 		System.runAs(restrictedUser) {
-			Soql soql = DatabaseLayer.Soql.newQuery(Contact.SObjectType)?.selectAll(Contact.AccountId)?.toSoql();
 			userModeFields = soql?.selectClauses;
-			try {
-				soql?.query();
-			} catch (System.QueryException error) {
-				caught = error;
-			}
 		}
 		Test.stopTest();
 
 		Integer numAccountFields = SoqlTest.countFieldsUnder(userModeFields, 'Account.');
 		Assert.areEqual(0, numAccountFields, 'Selected unreachable fields');
-		Assert.isNull(caught, 'USER_MODE query failed: ' + caught?.getMessage());
+	}
+
+	@IsTest
+	private static void shouldQueryInUserModeDespiteAnInaccessibleLookup() {
+		User restrictedUser = SoqlTest.insertUserWithoutAccountLookup();
+		Soql soql = DatabaseLayer.Soql.newQuery(Contact.SObjectType)?.selectAll(Contact.AccountId)?.toSoql();
+		List<Contact> contacts;
+
+		Test.startTest();
+		System.runAs(restrictedUser) {
+			contacts = soql?.query();
+		}
+		Test.stopTest();
+
+		Assert.isNotNull(contacts, 'Did not query in USER_MODE');
 	}
 
 	@IsTest
@@ -465,9 +500,9 @@ private class SoqlTest {
 		Integer numContactFields = SObjectType.Contact?.fields?.getMap()?.size();
 		Integer numAccountFields = SObjectType.Account?.fields?.getMap()?.size();
 		Integer numUserFields = SObjectType.User?.fields?.getMap()?.size();
-		List<String> polymorphic = new List<String>{ 'Name' };
+		List<String> polymorphicTypes = new List<String>{ 'Name' };
 		List<DescribeSObjectResult> nameDescribes = Schema.describeSObjects(
-			polymorphic,
+			polymorphicTypes,
 			SObjectDescribeOptions.DEFERRED
 		);
 		Integer numNameFields = nameDescribes?.get(0)?.fields?.getMap()?.size();
@@ -481,9 +516,9 @@ private class SoqlTest {
 			?.selectAll('CreatedBy')
 			?.selectAll(Case.OwnerId)
 			?.toSoql();
-		List<Case> cases = (List<Case>) soql?.query();
 		Test.stopTest();
 
+		List<Case> cases = (List<Case>) soql?.query();
 		Set<String> fields = soql?.selectClauses;
 		Integer numContactClauses = SoqlTest.countFieldsUnder(fields, 'Contact.');
 		Integer numAccountClauses = SoqlTest.countFieldsUnder(fields, 'Contact.Account.');
@@ -553,28 +588,67 @@ private class SoqlTest {
 	}
 
 	@IsTest
-	private static void shouldRejectSelectAllOfFieldsThatAreNotLookups() {
+	private static void shouldRejectSelectAllOfANonLookupField() {
 		Soql.Builder builder = DatabaseLayer.Soql.newQuery(Case.SObjectType);
 
 		Test.startTest();
-		Exception tokenError = SoqlTest.catchSelectAll(builder, Case.Subject, null);
-		Exception pathError = SoqlTest.catchSelectAll(builder, null, 'Contact.Bogus');
-		Exception nullError = SoqlTest.catchSelectAll(builder, null, null);
-		Exception blankError = SoqlTest.catchSelectAll(builder, null, '');
+		try {
+			builder?.selectAll(Case.Subject);
+			Assert.fail('Did not reject a non-lookup field');
+		} catch (System.IllegalArgumentException expected) {
+			// As expected...
+		}
 		Test.stopTest();
+	}
 
-		Assert.isInstanceOfType(tokenError, IllegalArgumentException.class, 'Did not reject a non-lookup field');
-		Assert.isInstanceOfType(pathError, IllegalArgumentException.class, 'Did not reject an unknown path');
-		// A null path would otherwise select every field of the queried object:
-		Assert.isInstanceOfType(nullError, IllegalArgumentException.class, 'Did not reject a null path');
-		Assert.isInstanceOfType(blankError, IllegalArgumentException.class, 'Did not reject a blank path');
+	@IsTest
+	private static void shouldRejectSelectAllOfAnUnknownPath() {
+		Soql.Builder builder = DatabaseLayer.Soql.newQuery(Case.SObjectType);
+
+		Test.startTest();
+		try {
+			builder?.selectAll('Contact.Bogus');
+			Assert.fail('Did not reject an unknown path');
+		} catch (System.IllegalArgumentException expected) {
+			// As expected...
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldRejectSelectAllOfANullPath() {
+		Soql.Builder builder = DatabaseLayer.Soql.newQuery(Case.SObjectType);
+
+		Test.startTest();
+		try {
+			// A null path would otherwise select every field of the queried object:
+			builder?.selectAll((String) null);
+			Assert.fail('Did not reject a null path');
+		} catch (System.IllegalArgumentException expected) {
+			// As expected...
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldRejectSelectAllOfABlankPath() {
+		Soql.Builder builder = DatabaseLayer.Soql.newQuery(Case.SObjectType);
+
+		Test.startTest();
+		try {
+			builder?.selectAll('');
+			Assert.fail('Did not reject a blank path');
+		} catch (System.IllegalArgumentException expected) {
+			// As expected...
+		}
+		Test.stopTest();
 	}
 
 	@IsTest
 	private static void shouldSelectAllFieldsWhenAccessLevelIsSetAfterSelectAll() {
 		// selectAll() resolves its fields lazily, so the access level can be set in either order
 		Integer numAllFields = SObjectType.Account?.fields?.getMap()?.size();
-		User restrictedUser = SoqlTest.buildRestrictedUser();
+		User restrictedUser = SoqlTest.insertRestrictedUser();
 		Integer numFields;
 
 		Test.startTest();
@@ -595,7 +669,7 @@ private class SoqlTest {
 	private static void shouldSelectAllFieldsAtTheLatestAccessLevel() {
 		// Adding or removing fields doesn't fix selectAll() to the access level at that moment
 		Integer numAllFields = SObjectType.Account?.fields?.getMap()?.size();
-		User restrictedUser = SoqlTest.buildRestrictedUser();
+		User restrictedUser = SoqlTest.insertRestrictedUser();
 		Integer numFields;
 
 		Test.startTest();
@@ -626,11 +700,11 @@ private class SoqlTest {
 
 		Test.startTest();
 		soql?.selectAll(Account.OwnerId);
-		Set<String> withOwnerFields = soql?.selectClauses;
 		Test.stopTest();
 
+		Set<String> fieldsAfterRequest = soql?.selectClauses;
 		Boolean hadOwnerField = accountFields?.contains('Owner.Name');
-		Boolean hasOwnerField = withOwnerFields?.contains('Owner.Name');
+		Boolean hasOwnerField = fieldsAfterRequest?.contains('Owner.Name');
 		Assert.isFalse(hadOwnerField, 'Selected Owner fields before requesting them');
 		Assert.isTrue(hasOwnerField, 'Did not select Owner fields requested after a read');
 	}
@@ -696,9 +770,9 @@ private class SoqlTest {
 
 		Test.startTest();
 		soql?.setFrom(Case.SObjectType);
-		Set<String> fields = soql?.selectClauses;
 		Test.stopTest();
 
+		Set<String> fields = soql?.selectClauses;
 		Boolean hasCaseParentField = fields?.contains('Parent.Subject');
 		Boolean hasAccountParentField = fields?.contains('Parent.Industry');
 		Assert.isTrue(hasCaseParentField, 'Did not select the new object\'s parent fields');
@@ -712,9 +786,9 @@ private class SoqlTest {
 
 		Test.startTest();
 		soql?.selectAll();
-		Set<String> fields = soql?.selectClauses;
 		Test.stopTest();
 
+		Set<String> fields = soql?.selectClauses;
 		Boolean hasName = fields?.contains('Name');
 		Assert.isTrue(hasName, 'selectAll() should select a field removed from selectClauses again');
 	}
@@ -906,33 +980,75 @@ private class SoqlTest {
 	}
 
 	@IsTest
-	private static void shouldRenderRelativeDates() {
+	private static void shouldRenderLastRelativeDates() {
 		DatabaseLayerTestUtils.quoteAllStrings();
 
 		Test.startTest();
 		for (Soql.DateUnit unit : Soql.DateUnit.values()) {
-			Soql.RelativeDateLiteral last = Soql.RelativeDate.last(2, unit);
-			Soql.RelativeDateLiteral next = Soql.RelativeDate.next(2, unit);
-			Soql.RelativeDateLiteral ago = Soql.RelativeDate.ago(2, unit);
-			SoqlTest.validateCloseDate(last, 'LAST_N_' + unit + ':2');
-			SoqlTest.validateCloseDate(next, 'NEXT_N_' + unit + ':2');
-			SoqlTest.validateCloseDate(ago, 'N_' + unit + '_AGO:2');
+			Soql.RelativeDateLiteral literal = Soql.RelativeDate.last(2, unit);
+			SoqlTest.validateCloseDate(literal, 'LAST_N_' + unit + ':2');
 		}
 		Test.stopTest();
 	}
 
 	@IsTest
-	private static void shouldRejectInvalidRelativeDates() {
-		Test.startTest();
-		Exception negative = SoqlTest.catchRelativeDate(-1, Soql.DateUnit.DAYS);
-		Exception missingNumber = SoqlTest.catchRelativeDate(null, Soql.DateUnit.DAYS);
-		Exception missingUnit = SoqlTest.catchRelativeDate(1, null);
-		Test.stopTest();
+	private static void shouldRenderNextRelativeDates() {
+		DatabaseLayerTestUtils.quoteAllStrings();
 
-		Type expected = Soql.InvalidParameterValueException.class;
-		Assert.isInstanceOfType(negative, expected, 'Accepted a negative number');
-		Assert.isInstanceOfType(missingNumber, expected, 'Accepted a null number');
-		Assert.isInstanceOfType(missingUnit, expected, 'Accepted a null unit');
+		Test.startTest();
+		for (Soql.DateUnit unit : Soql.DateUnit.values()) {
+			Soql.RelativeDateLiteral literal = Soql.RelativeDate.next(2, unit);
+			SoqlTest.validateCloseDate(literal, 'NEXT_N_' + unit + ':2');
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldRenderAgoRelativeDates() {
+		DatabaseLayerTestUtils.quoteAllStrings();
+
+		Test.startTest();
+		for (Soql.DateUnit unit : Soql.DateUnit.values()) {
+			Soql.RelativeDateLiteral literal = Soql.RelativeDate.ago(2, unit);
+			SoqlTest.validateCloseDate(literal, 'N_' + unit + '_AGO:2');
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldRejectANegativeRelativeDateCount() {
+		Test.startTest();
+		try {
+			Soql.RelativeDate.last(-1, Soql.DateUnit.DAYS);
+			Assert.fail('Accepted a negative number');
+		} catch (Soql.InvalidParameterValueException expected) {
+			// As expected...
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldRejectANullRelativeDateCount() {
+		Test.startTest();
+		try {
+			Soql.RelativeDate.last(null, Soql.DateUnit.DAYS);
+			Assert.fail('Accepted a null number');
+		} catch (Soql.InvalidParameterValueException expected) {
+			// As expected...
+		}
+		Test.stopTest();
+	}
+
+	@IsTest
+	private static void shouldRejectANullRelativeDateUnit() {
+		Test.startTest();
+		try {
+			Soql.RelativeDate.last(1, null);
+			Assert.fail('Accepted a null unit');
+		} catch (Soql.InvalidParameterValueException expected) {
+			// As expected...
+		}
+		Test.stopTest();
 	}
 
 	@IsTest
@@ -1059,7 +1175,10 @@ private class SoqlTest {
 		Soql soql = DatabaseLayer.Soql.newQuery(Opportunity.SObjectType)
 			?.addSelect(accountName, accountOwner, ownerProfile, accountCreated, accountModified)
 			?.toSoql();
-		String expected = 'SELECT Id, Account.Name, Account.OwnerId, Account.Owner.Profile.Name, Account.CreatedDate, Account.LastModifiedDate FROM Opportunity';
+		String expected =
+			'SELECT Id, Account.Name, Account.OwnerId, Account.Owner.Profile.Name, ' +
+			'Account.CreatedDate, Account.LastModifiedDate ' +
+			'FROM Opportunity';
 
 		Test.startTest();
 		SoqlTest.validateQuery(soql, expected);
@@ -1102,7 +1221,10 @@ private class SoqlTest {
 			new Soql.Aggregation(Soql.Function.MAX, ownerCreatedDate)
 		};
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(aggregations)?.toSoql();
-		String expected = 'SELECT COUNT(Id), AVG(NumberOfEmployees), SUM(NumberOfEmployees), MIN(Owner.CreatedDate), MAX(Owner.CreatedDate) FROM Account';
+		String expected =
+			'SELECT COUNT(Id), AVG(NumberOfEmployees), SUM(NumberOfEmployees), ' +
+			'MIN(Owner.CreatedDate), MAX(Owner.CreatedDate) ' +
+			'FROM Account';
 
 		Test.startTest();
 		SoqlTest.validateQuery(soql, expected);
@@ -1119,7 +1241,10 @@ private class SoqlTest {
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)
 			?.addSelect(count, total, minimum, maximum, average)
 			?.toSoql();
-		String expected = 'SELECT COUNT(Id), SUM(NumberOfEmployees), MIN(NumberOfEmployees), MAX(NumberOfEmployees), AVG(NumberOfEmployees) FROM Account';
+		String expected =
+			'SELECT COUNT(Id), SUM(NumberOfEmployees), MIN(NumberOfEmployees), ' +
+			'MAX(NumberOfEmployees), AVG(NumberOfEmployees) ' +
+			'FROM Account';
 
 		Test.startTest();
 		SoqlTest.validateQuery(soql, expected);
@@ -1159,7 +1284,10 @@ private class SoqlTest {
 			new Soql.Subquery(AccountContactRole.AccountId)
 		};
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(subqueries)?.toSoql();
-		String expected = 'SELECT Id, (SELECT Id FROM ChildAccounts), (SELECT Id FROM Cases), (SELECT Id FROM Contacts), (SELECT Id FROM Opportunities), (SELECT Id FROM AccountContactRoles) FROM Account';
+		String expected =
+			'SELECT Id, (SELECT Id FROM ChildAccounts), (SELECT Id FROM Cases), (SELECT Id FROM Contacts), ' +
+			'(SELECT Id FROM Opportunities), (SELECT Id FROM AccountContactRoles) ' +
+			'FROM Account';
 
 		Test.startTest();
 		SoqlTest.validateQuery(soql, expected);
@@ -1176,7 +1304,10 @@ private class SoqlTest {
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)
 			?.addSelect(childAccounts, cases, contacts, opportunities, contactRoles)
 			?.toSoql();
-		String expected = 'SELECT Id, (SELECT Id FROM ChildAccounts), (SELECT Id FROM Cases), (SELECT Id FROM Contacts), (SELECT Id FROM Opportunities), (SELECT Id FROM AccountContactRoles) FROM Account';
+		String expected =
+			'SELECT Id, (SELECT Id FROM ChildAccounts), (SELECT Id FROM Cases), (SELECT Id FROM Contacts), ' +
+			'(SELECT Id FROM Opportunities), (SELECT Id FROM AccountContactRoles) ' +
+			'FROM Account';
 
 		Test.startTest();
 		SoqlTest.validateQuery(soql, expected);
@@ -1245,7 +1376,10 @@ private class SoqlTest {
 			?.addWhere(profileName, Soql.EQUALS, 'System Administrator')
 			?.setRowLimit(1)
 			?.toSoql();
-		String expected = 'SELECT Id FROM User WHERE IsActive = true AND Profile.Name = \'System Administrator\' LIMIT 1';
+		String expected =
+			'SELECT Id FROM User ' +
+			'WHERE IsActive = true AND Profile.Name = \'System Administrator\' ' +
+			'LIMIT 1';
 
 		Test.startTest();
 		SoqlTest.validateQuery(soql, expected);
@@ -1261,7 +1395,10 @@ private class SoqlTest {
 			?.setOuterWhereLogic(Soql.LogicType.ANY_CONDITIONS)
 			?.setRowLimit(1)
 			?.toSoql();
-		String expected = 'SELECT Id FROM User WHERE IsActive = true OR Profile.Name = \'System Administrator\' LIMIT 1';
+		String expected =
+			'SELECT Id FROM User ' +
+			'WHERE IsActive = true OR Profile.Name = \'System Administrator\' ' +
+			'LIMIT 1';
 
 		Test.startTest();
 		SoqlTest.validateQuery(soql, expected);
@@ -1271,16 +1408,19 @@ private class SoqlTest {
 	@IsTest
 	private static void shouldSetNestedWhereClause() {
 		Soql.ParentField profileName = new Soql.ParentField(User.ProfileId, Profile.Name);
-		Soql.ConditionalLogic innerCondition = new Soql.ConditionalLogic()
+		Soql.ConditionalLogic innerLogic = new Soql.ConditionalLogic()
 			?.addCondition(User.FirstName, Soql.EQUALS, 'Jason')
 			?.addCondition(profileName, Soql.EQUALS, 'System Administrator')
 			?.setLogicType(Soql.LogicType.ANY_CONDITIONS);
 		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)
 			?.addWhere(User.IsActive, Soql.EQUALS, true)
-			?.addWhere(innerCondition)
+			?.addWhere(innerLogic)
 			?.setRowLimit(1)
 			?.toSoql();
-		String expected = 'SELECT Id FROM User WHERE IsActive = true AND (FirstName = \'Jason\' OR Profile.Name = \'System Administrator\') LIMIT 1';
+		String expected =
+			'SELECT Id FROM User ' +
+			'WHERE IsActive = true AND (FirstName = \'Jason\' OR Profile.Name = \'System Administrator\') ' +
+			'LIMIT 1';
 
 		Test.startTest();
 		SoqlTest.validateQuery(soql, expected);
@@ -1397,7 +1537,10 @@ private class SoqlTest {
 			?.addOrderBy(User.CreatedDate, Soql.SortDirection.DESCENDING)
 			?.setRowLimit(1)
 			?.toSoql();
-		String expected = 'SELECT Id FROM User ORDER BY Profile.Name ASC NULLS LAST, CreatedDate DESC NULLS LAST LIMIT 1';
+		String expected =
+			'SELECT Id FROM User ' +
+			'ORDER BY Profile.Name ASC NULLS LAST, CreatedDate DESC NULLS LAST ' +
+			'LIMIT 1';
 
 		Test.startTest();
 		SoqlTest.validateQuery(soql, expected);
@@ -1491,15 +1634,16 @@ private class SoqlTest {
 	private static void shouldNotSelectIdFromObjectsThatRejectItAfterReset() {
 		// Lower case, since SOQL object names ignore case:
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.setFrom('userrecordaccess')?.toSoql();
-		Set<String> selectedBeforeReset = soql?.selectClauses?.clone();
+		Set<String> clausesBeforeReset = soql?.selectClauses?.clone();
+		soql?.addSelect(UserRecordAccess.HasReadAccess);
 
 		Test.startTest();
-		soql?.addSelect(UserRecordAccess.HasReadAccess)?.reset();
+		soql?.reset();
 		Test.stopTest();
 
-		Set<String> selectedAfterReset = soql?.selectClauses;
-		Assert.areEqual(new Set<String>{}, selectedBeforeReset, 'Selected Id after changing the object');
-		Assert.areEqual(new Set<String>{}, selectedAfterReset, 'Selected Id after reset');
+		Set<String> clausesAfterReset = soql?.selectClauses;
+		Assert.areEqual(new Set<String>{}, clausesBeforeReset, 'Selected Id after changing the object');
+		Assert.areEqual(new Set<String>{}, clausesAfterReset, 'Selected Id after reset');
 	}
 
 	@IsTest
@@ -1580,11 +1724,14 @@ private class SoqlTest {
 	@IsTest
 	private static void shouldOutputLogicWithMultipleConditions() {
 		Soql.ParentField ownerProfileName = new Soql.ParentField(Account.OwnerId, User.ProfileId, Profile.Name);
-		Soql.Condition condition1 = new Soql.Condition(Account.Id, Soql.EQUALS, null);
-		Soql.Condition condition2 = new Soql.Condition(ownerProfileName, Soql.NOT_EQUALS, 'System Administrator');
+		Soql.Condition idCondition = new Soql.Condition(Account.Id, Soql.EQUALS, null);
+		Soql.Condition profileCondition = new Soql.Condition(ownerProfileName, Soql.NOT_EQUALS, 'System Administrator');
 
 		Test.startTest();
-		String result = new Soql.ConditionalLogic()?.addCondition(condition1)?.addCondition(condition2)?.toString();
+		String result = new Soql.ConditionalLogic()
+			?.addCondition(idCondition)
+			?.addCondition(profileCondition)
+			?.toString();
 		Test.stopTest();
 
 		String expected = 'Id = null AND Owner.Profile.Name != \'System Administrator\'';
@@ -1593,13 +1740,13 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldOutputOrLogicWithMultipleConditions() {
-		Soql.Condition condition1 = new Soql.Condition(Account.Id, Soql.EQUALS, null);
-		Soql.Condition condition2 = new Soql.Condition(Account.OwnerId, Soql.NOT_EQUALS, null);
+		Soql.Condition idCondition = new Soql.Condition(Account.Id, Soql.EQUALS, null);
+		Soql.Condition ownerCondition = new Soql.Condition(Account.OwnerId, Soql.NOT_EQUALS, null);
 
 		Test.startTest();
 		String result = new Soql.ConditionalLogic()
-			?.addCondition(condition1)
-			?.addCondition(condition2)
+			?.addCondition(idCondition)
+			?.addCondition(ownerCondition)
 			?.setLogicType(Soql.LogicType.ANY_CONDITIONS)
 			?.toString();
 		Test.stopTest();
@@ -1612,14 +1759,14 @@ private class SoqlTest {
 	private static void shouldOutputNestedConditionalLogic() {
 		Soql.Condition idCondition = new Soql.Condition(Account.Id, Soql.EQUALS, null);
 		Soql.Condition ownerCondition = new Soql.Condition(Account.OwnerId, Soql.NOT_EQUALS, null);
-		Soql.ConditionalLogic nested = new Soql.ConditionalLogic()
+		Soql.ConditionalLogic nestedLogic = new Soql.ConditionalLogic()
 			?.addCondition(idCondition)
 			?.addCondition(ownerCondition)
 			?.setLogicType(Soql.LogicType.ANY_CONDITIONS);
-		Soql.Condition otherCondition = new Soql.Condition(Account.Name, Soql.STARTS_WITH, 'test');
+		Soql.Condition nameCondition = new Soql.Condition(Account.Name, Soql.STARTS_WITH, 'test');
 
 		Test.startTest();
-		String result = new Soql.ConditionalLogic()?.addCondition(nested)?.addCondition(otherCondition)?.toString();
+		String result = new Soql.ConditionalLogic()?.addCondition(nestedLogic)?.addCondition(nameCondition)?.toString();
 		Test.stopTest();
 
 		String expected = '(Id = null OR OwnerId != null) AND Name LIKE \'test%\'';
@@ -1823,7 +1970,7 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldOutputIdListCondition() {
-		Id mockAccountId = SObjectType.Account.getKeyPrefix() + '0'?.repeat(15);
+		Id mockAccountId = SObjectType.Account?.getKeyPrefix() + '0'?.repeat(15);
 		Object value = new List<Id>{ UserInfo.getUserId(), mockAccountId };
 		Soql.Condition condition = new Soql.Condition(Account.Id, Soql.IN_COLLECTION, value);
 
@@ -1837,7 +1984,7 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldOutputIdSetCondition() {
-		Id mockAccountId = SObjectType.Account.getKeyPrefix() + '0'?.repeat(15);
+		Id mockAccountId = SObjectType.Account?.getKeyPrefix() + '0'?.repeat(15);
 		Object value = new Set<Id>{ UserInfo.getUserId(), mockAccountId };
 		Soql.Condition condition = new Soql.Condition(Account.Id, Soql.IN_COLLECTION, value);
 
@@ -1916,7 +2063,7 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldOutputStringSetCondition() {
-		Object value = new List<String>{ 'foo', 'bar' };
+		Object value = new Set<String>{ 'foo', 'bar' };
 		Soql.Condition condition = new Soql.Condition(Account.Id, Soql.IN_COLLECTION, value);
 
 		Test.startTest();
@@ -2016,19 +2163,37 @@ private class SoqlTest {
 	}
 
 	@IsTest
-	private static void shouldEscapeWildcardsInLikeValues() {
+	private static void shouldEscapeWildcardsInStartsWithValues() {
 		// Escaped, a value's % and _ match only themselves, not any characters
 		String value = '50%_off';
 
 		Test.startTest();
-		String startsWith = Soql.STARTS_WITH?.processStringValue(value);
-		String endsWith = Soql.ENDS_WITH?.processStringValue(value);
-		String contains = Soql.CONTAINS?.processStringValue(value);
+		String result = Soql.STARTS_WITH?.processStringValue(value);
 		Test.stopTest();
 
-		Assert.areEqual('\'50\\%\\_off%\'', startsWith, 'Wrong STARTS_WITH value');
-		Assert.areEqual('\'%50\\%\\_off\'', endsWith, 'Wrong ENDS_WITH value');
-		Assert.areEqual('\'%50\\%\\_off%\'', contains, 'Wrong CONTAINS value');
+		Assert.areEqual('\'50\\%\\_off%\'', result, 'Wrong STARTS_WITH value');
+	}
+
+	@IsTest
+	private static void shouldEscapeWildcardsInEndsWithValues() {
+		String value = '50%_off';
+
+		Test.startTest();
+		String result = Soql.ENDS_WITH?.processStringValue(value);
+		Test.stopTest();
+
+		Assert.areEqual('\'%50\\%\\_off\'', result, 'Wrong ENDS_WITH value');
+	}
+
+	@IsTest
+	private static void shouldEscapeWildcardsInContainsValues() {
+		String value = '50%_off';
+
+		Test.startTest();
+		String result = Soql.CONTAINS?.processStringValue(value);
+		Test.stopTest();
+
+		Assert.areEqual('\'%50\\%\\_off%\'', result, 'Wrong CONTAINS value');
 	}
 
 	@IsTest
@@ -2043,60 +2208,121 @@ private class SoqlTest {
 	}
 
 	@IsTest
-	private static void shouldEscapeControlCharactersInStringValues() {
+	private static void shouldEscapeControlCharactersInExactMatchValues() {
 		String value = 'a\bb\fc\nd\re\tf';
 
 		Test.startTest();
-		String exact = Soql.EQUALS?.processStringValue(value);
-		String contains = Soql.CONTAINS?.processStringValue(value);
+		String result = Soql.EQUALS?.processStringValue(value);
 		Test.stopTest();
 
-		Assert.areEqual('\'a\\bb\\fc\\nd\\re\\tf\'', exact, 'Control characters should render as SOQL escapes');
-		Assert.areEqual('\'%a\\bb\\fc\\nd\\re\\tf%\'', contains, 'Control characters should render as SOQL escapes');
+		Assert.areEqual('\'a\\bb\\fc\\nd\\re\\tf\'', result, 'Control characters should render as SOQL escapes');
 	}
 
 	@IsTest
-	private static void shouldQuoteLikeValuesThatLookLikeOtherLiterals() {
+	private static void shouldEscapeControlCharactersInLikeValues() {
+		String value = 'a\bb\fc\nd\re\tf';
+
+		Test.startTest();
+		String result = Soql.CONTAINS?.processStringValue(value);
+		Test.stopTest();
+
+		Assert.areEqual('\'%a\\bb\\fc\\nd\\re\\tf%\'', result, 'Control characters should render as SOQL escapes');
+	}
+
+	@IsTest
+	private static void shouldQuoteParenthesizedLikeValues() {
 		// LIKE compares text, so only a bind variable skips quoting, not what looks like an inner query or a date
-		Soql.Condition parenthesized = new Soql.Condition(Account.Name, Soql.CONTAINS, '(50% off)');
-		Soql.Condition dateLiteral = new Soql.Condition(Account.Name, Soql.STARTS_WITH, 'TODAY');
-		Soql.Condition bound = new Soql.Condition(Account.Name, Soql.STARTS_WITH, ':pattern');
+		Soql.Condition condition = new Soql.Condition(Account.Name, Soql.CONTAINS, '(50% off)');
 
 		Test.startTest();
-		String parenthesizedOutput = parenthesized?.toString();
-		String dateLiteralOutput = dateLiteral?.toString();
-		String boundOutput = bound?.toString();
+		String result = condition?.toString();
 		Test.stopTest();
 
-		Assert.areEqual('Name LIKE \'%(50\\% off)%\'', parenthesizedOutput, 'Parenthesized text was not quoted');
-		Assert.areEqual('Name LIKE \'TODAY%\'', dateLiteralOutput, 'Date literal text was not quoted');
-		Assert.areEqual('Name LIKE :pattern', boundOutput, 'Bind variable was quoted');
+		Assert.areEqual('Name LIKE \'%(50\\% off)%\'', result, 'Parenthesized text was not quoted');
 	}
 
 	@IsTest
-	private static void shouldOutputReferenceToParentFields() {
-		// SOQL supports querying objects up to 5 relationships away from the FROM object
+	private static void shouldQuoteDateLiteralLikeValues() {
+		Soql.Condition condition = new Soql.Condition(Account.Name, Soql.STARTS_WITH, 'TODAY');
+
 		Test.startTest();
-		Soql.Selectable field1 = new Soql.ParentField(OpportunityContactRole.OpportunityId, Opportunity.AccountId);
-		Soql.Selectable field2 = new Soql.ParentField(
+		String result = condition?.toString();
+		Test.stopTest();
+
+		Assert.areEqual('Name LIKE \'TODAY%\'', result, 'Date literal text was not quoted');
+	}
+
+	@IsTest
+	private static void shouldNotQuoteBoundLikeValues() {
+		Soql.Condition condition = new Soql.Condition(Account.Name, Soql.STARTS_WITH, ':pattern');
+
+		Test.startTest();
+		String result = condition?.toString();
+		Test.stopTest();
+
+		Assert.areEqual('Name LIKE :pattern', result, 'Bind variable was quoted');
+	}
+
+	@IsTest
+	private static void shouldOutputReferenceToParentField() {
+		Test.startTest();
+		Soql.Selectable field = new Soql.ParentField(OpportunityContactRole.OpportunityId, Opportunity.AccountId);
+		Test.stopTest();
+
+		Assert.areEqual('Opportunity.AccountId', field?.toString(), 'Wrong ParentField value');
+	}
+
+	@IsTest
+	private static void shouldOutputReferenceToFieldTwoRelationshipsAway() {
+		Test.startTest();
+		Soql.Selectable field = new Soql.ParentField(
 			OpportunityContactRole.OpportunityId,
 			Opportunity.AccountId,
 			Account.OwnerId
 		);
-		Soql.Selectable field3 = new Soql.ParentField(
+		Test.stopTest();
+
+		Assert.areEqual('Opportunity.Account.OwnerId', field?.toString(), 'Wrong ParentField value');
+	}
+
+	@IsTest
+	private static void shouldOutputReferenceToFieldThreeRelationshipsAway() {
+		Test.startTest();
+		Soql.Selectable field = new Soql.ParentField(
 			OpportunityContactRole.OpportunityId,
 			Opportunity.AccountId,
 			Account.OwnerId,
 			User.ProfileId
 		);
-		Soql.Selectable field4 = new Soql.ParentField(
+		Test.stopTest();
+
+		Assert.areEqual('Opportunity.Account.Owner.ProfileId', field?.toString(), 'Wrong ParentField value');
+	}
+
+	@IsTest
+	private static void shouldOutputReferenceToFieldFourRelationshipsAway() {
+		Test.startTest();
+		Soql.Selectable field = new Soql.ParentField(
 			OpportunityContactRole.OpportunityId,
 			Opportunity.AccountId,
 			Account.OwnerId,
 			User.ProfileId,
 			Profile.UserLicenseId
 		);
-		Soql.Selectable field5 = new Soql.ParentField(
+		Test.stopTest();
+
+		Assert.areEqual(
+			'Opportunity.Account.Owner.Profile.UserLicenseId',
+			field?.toString(),
+			'Wrong ParentField value'
+		);
+	}
+
+	@IsTest
+	private static void shouldOutputReferenceToFieldFiveRelationshipsAway() {
+		// SOQL supports querying objects up to 5 relationships away from the FROM object
+		Test.startTest();
+		Soql.Selectable field = new Soql.ParentField(
 			OpportunityContactRole.OpportunityId,
 			Opportunity.AccountId,
 			Account.OwnerId,
@@ -2106,17 +2332,9 @@ private class SoqlTest {
 		);
 		Test.stopTest();
 
-		Assert.areEqual('Opportunity.AccountId', field1?.toString(), 'Wrong ParentField value');
-		Assert.areEqual('Opportunity.Account.OwnerId', field2?.toString(), 'Wrong ParentField value');
-		Assert.areEqual('Opportunity.Account.Owner.ProfileId', field3?.toString(), 'Wrong ParentField value');
-		Assert.areEqual(
-			'Opportunity.Account.Owner.Profile.UserLicenseId',
-			field4?.toString(),
-			'Wrong ParentField value'
-		);
 		Assert.areEqual(
 			'Opportunity.Account.Owner.Profile.UserLicense.Name',
-			field5?.toString(),
+			field?.toString(),
 			'Wrong ParentField value'
 		);
 	}
@@ -2185,44 +2403,44 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldAddInnerQueryBindsToParent() {
-		Soql.Binder owner = new Soql.Binder('ownerId', UserInfo.getUserId());
+		Soql.Binder ownerId = new Soql.Binder('ownerId', UserInfo.getUserId());
 		Object innerQuery = new Soql.InnerQuery(Case.SObjectType)
 			?.addSelect(Case.AccountId)
-			?.addWhere(Case.OwnerId, Soql.EQUALS, owner)
+			?.addWhere(Case.OwnerId, Soql.EQUALS, ownerId)
 			?.toInnerQuery();
 		// Add the inner query to a Soql object, without explicitly adding the bind to the parent query:
-		Soql testQuery = DatabaseLayer.Soql.newQuery(Account.SObjectType)
+		Soql parentQuery = DatabaseLayer.Soql.newQuery(Account.SObjectType)
 			?.addWhere(Account.Id, Soql.IN_COLLECTION, innerQuery)
 			?.toSoql();
 		String expected = 'SELECT Id FROM Account WHERE Id IN (SELECT AccountId FROM Case WHERE OwnerId = :ownerId)';
 
 		Test.startTest();
-		SoqlTest.validateQuery(testQuery, expected);
+		SoqlTest.validateQuery(parentQuery, expected);
 		Test.stopTest();
 
-		String key = owner?.getKey();
-		Boolean hasBind = testQuery?.binds?.containsKey(key);
+		String key = ownerId?.getKey();
+		Boolean hasBind = parentQuery?.binds?.containsKey(key);
 		Assert.isTrue(hasBind, 'Did not add InnerQuery binds to Soql');
-		Assert.areEqual(owner?.getValue(), testQuery?.binds?.get(key), 'Wrong `owner` bind value');
+		Assert.areEqual(ownerId?.getValue(), parentQuery?.binds?.get(key), 'Wrong `ownerId` bind value');
 	}
 
 	@IsTest
 	private static void shouldAddSubqueryBindsToParent() {
-		Soql.Binder owner = new Soql.Binder('ownerId', UserInfo.getUserId());
+		Soql.Binder ownerId = new Soql.Binder('ownerId', UserInfo.getUserId());
 		Soql.Subquery subquery = new Soql.Subquery(Opportunity.AccountId)
-			?.addWhere(Opportunity.OwnerId, Soql.EQUALS, owner)
+			?.addWhere(Opportunity.OwnerId, Soql.EQUALS, ownerId)
 			?.toSubquery();
-		Soql testQuery = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(subquery)?.toSoql();
+		Soql parentQuery = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(subquery)?.toSoql();
 		String expected = 'SELECT Id, (SELECT Id FROM Opportunities WHERE OwnerId = :ownerId) FROM Account';
 
 		Test.startTest();
-		SoqlTest.validateQuery(testQuery, expected);
+		SoqlTest.validateQuery(parentQuery, expected);
 		Test.stopTest();
 
-		String key = owner?.getKey();
-		Boolean hasBind = testQuery?.binds?.containsKey(key);
+		String key = ownerId?.getKey();
+		Boolean hasBind = parentQuery?.binds?.containsKey(key);
 		Assert.isTrue(hasBind, 'Did not add Subquery binds to Soql');
-		Assert.areEqual(owner?.getValue(), testQuery?.binds?.get(key), 'Wrong `owner` bind value');
+		Assert.areEqual(ownerId?.getValue(), parentQuery?.binds?.get(key), 'Wrong `ownerId` bind value');
 	}
 
 	@IsTest
@@ -2239,7 +2457,8 @@ private class SoqlTest {
 			?.addCondition(innerLogic)
 			?.setLogicType(Soql.LogicType.ANY_CONDITIONS);
 		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.addWhere(outerLogic)?.toSoql();
-		String expected = 'SELECT Id FROM User WHERE (IsActive = true OR (Id = :userId AND Profile.Name = :profileName))';
+		String expected =
+			'SELECT Id FROM User ' + 'WHERE (IsActive = true OR (Id = :userId AND Profile.Name = :profileName))';
 
 		Test.startTest();
 		SoqlTest.validateQuery(soql, expected);
@@ -2255,23 +2474,25 @@ private class SoqlTest {
 	@IsTest
 	private static void shouldAddConditionalLogicInnerQueryBindsToParent() {
 		Id currentUserId = UserInfo.getUserId();
-		Soql.Binder owner = new Soql.Binder('ownerId', currentUserId);
-		Soql.ConditionalLogic innerLogic = new Soql.ConditionalLogic()?.addCondition(Case.OwnerId, Soql.EQUALS, owner);
+		Soql.Binder ownerId = new Soql.Binder('ownerId', currentUserId);
+		Soql.ConditionalLogic innerLogic = new Soql.ConditionalLogic()
+			?.addCondition(Case.OwnerId, Soql.EQUALS, ownerId);
 		Soql.InnerQuery innerQuery = new Soql.InnerQuery(Case.SObjectType)
 			?.addSelect(Case.AccountId)
 			?.addWhere(innerLogic)
 			?.toInnerQuery();
 		Soql.ConditionalLogic outerLogic = new Soql.ConditionalLogic()
 			?.addCondition(Account.Id, Soql.IN_COLLECTION, innerQuery);
-		Soql testQuery = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addWhere(outerLogic)?.toSoql();
-		String expected = 'SELECT Id FROM Account WHERE (Id IN (SELECT AccountId FROM Case WHERE (OwnerId = :ownerId)))';
+		Soql parentQuery = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addWhere(outerLogic)?.toSoql();
+		String expected =
+			'SELECT Id FROM Account ' + 'WHERE (Id IN (SELECT AccountId FROM Case WHERE (OwnerId = :ownerId)))';
 
 		Test.startTest();
-		SoqlTest.validateQuery(testQuery, expected);
+		SoqlTest.validateQuery(parentQuery, expected);
 		Test.stopTest();
 
 		Map<String, Object> expectedBinds = new Map<String, Object>{ 'ownerId' => currentUserId };
-		Assert.areEqual(expectedBinds, testQuery?.binds, 'Did not add InnerQuery binds to Soql');
+		Assert.areEqual(expectedBinds, parentQuery?.binds, 'Did not add InnerQuery binds to Soql');
 	}
 
 	@IsTest
@@ -2295,18 +2516,20 @@ private class SoqlTest {
 
 	@IsTest
 	private static void shouldAddHavingCriteriaBinds() {
-		String count = new Soql.Aggregation(Soql.Function.COUNT, User.Id)?.toString();
+		String countClause = new Soql.Aggregation(Soql.Function.COUNT, User.Id)?.toString();
 		Soql.Binder minCount = new Soql.Binder('minCount', 0);
 		Soql.Binder maxCount = new Soql.Binder('maxCount', 100);
 		Soql.ConditionalLogic havingLogic = new Soql.ConditionalLogic()
-			?.addCondition(count, Soql.GREATER_THAN, minCount)
-			?.addCondition(count, Soql.LESS_OR_EQUAL, maxCount);
+			?.addCondition(countClause, Soql.GREATER_THAN, minCount)
+			?.addCondition(countClause, Soql.LESS_OR_EQUAL, maxCount);
 		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)
 			?.addSelect(User.ProfileId)
 			?.addGroupBy(User.ProfileId)
 			?.setHavingCriteria(havingLogic)
 			?.toSoql();
-		String expected = 'SELECT ProfileId FROM User GROUP BY ProfileId HAVING COUNT(Id) > :minCount AND COUNT(Id) <= :maxCount';
+		String expected =
+			'SELECT ProfileId FROM User GROUP BY ProfileId ' +
+			'HAVING COUNT(Id) > :minCount AND COUNT(Id) <= :maxCount';
 
 		Test.startTest();
 		SoqlTest.validateQuery(soql, expected);
@@ -2402,13 +2625,13 @@ private class SoqlTest {
 	@IsTest
 	private static void shouldSetQueryIdentifier() {
 		String identifier = 'My account query';
-		Soql theQuery = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.toSoql();
+		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.toSoql();
 
 		Test.startTest();
-		theQuery?.setQueryIdentifier(identifier);
+		soql?.setQueryIdentifier(identifier);
 		Test.stopTest();
 
-		Assert.areEqual(identifier, theQuery?.identifier, 'Wrong query identifier');
+		Assert.areEqual(identifier, soql?.identifier, 'Wrong query identifier');
 	}
 
 	@IsTest
@@ -2462,9 +2685,10 @@ private class SoqlTest {
 	@IsTest
 	private static void shouldRunPreAndPostProcessorPluginLogic() {
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
+		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
 
 		Test.startTest();
-		DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql()?.query();
+		soql?.query();
 		Test.stopTest();
 
 		Assert.areEqual(1, DatabaseLayerTestUtils.SoqlPluginSpy?.numPreCalls, 'Wrong number of pre-soql plugin calls');
@@ -2484,9 +2708,9 @@ private class SoqlTest {
 	private static void shouldBlockAQueryPastTheQueryLimit() {
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
 		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.queries = Limits.getLimitQueries();
-		String expected = 'Too many SOQL queries: ' + (fake.queries + 1) + '\nQuery: [' + soql?.toString() + ']';
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
+		fakeLimits.queries = Limits.getLimitQueries();
+		String expected = 'Too many SOQL queries: ' + (fakeLimits.queries + 1) + '\nQuery: [' + soql?.toString() + ']';
 		Exception caught;
 
 		Test.startTest();
@@ -2510,8 +2734,8 @@ private class SoqlTest {
 	private static void shouldQueryCustomMetadataPastTheQueryLimit() {
 		// Custom metadata queries without long text fields spend no query
 		Soql soql = DatabaseLayer.Soql.newQuery(DatabaseLayerParameter__mdt.SObjectType)?.toSoql();
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.queries = Limits.getLimitQueries();
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
+		fakeLimits.queries = Limits.getLimitQueries();
 
 		Test.startTest();
 		List<SObject> parameters = soql?.query();
@@ -2524,9 +2748,9 @@ private class SoqlTest {
 	private static void shouldBlockSubqueriesPastTheAggregateQueryLimit() {
 		Soql.Subquery contacts = new Soql.Subquery(Contact.AccountId);
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(contacts)?.toSoql();
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.aggregateQueries = Limits.getLimitAggregateQueries();
-		String expected = 'Too many aggregate queries: ' + (fake.aggregateQueries + 1);
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
+		fakeLimits.aggregateQueries = Limits.getLimitAggregateQueries();
+		String expected = 'Too many aggregate queries: ' + (fakeLimits.aggregateQueries + 1);
 		Exception caught;
 
 		Test.startTest();
@@ -2548,9 +2772,9 @@ private class SoqlTest {
 		Soql.Subquery cases = new Soql.Subquery(Case.ContactId);
 		Soql.Subquery contacts = new Soql.Subquery(Contact.AccountId)?.addSelect(cases)?.toSubquery();
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(contacts)?.toSoql();
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.aggregateQueries = Limits.getLimitAggregateQueries() - 1;
-		String expected = 'Too many aggregate queries: ' + (fake.aggregateQueries + 2);
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
+		fakeLimits.aggregateQueries = Limits.getLimitAggregateQueries() - 1;
+		String expected = 'Too many aggregate queries: ' + (fakeLimits.aggregateQueries + 2);
 		Exception caught;
 
 		Test.startTest();
@@ -2576,8 +2800,8 @@ private class SoqlTest {
 			?.addWhere(Contact.Id, Soql.IN_COLLECTION, caseContactIds)
 			?.toSubquery();
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(contacts)?.toSoql();
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.aggregateQueries = Limits.getLimitAggregateQueries() - 1;
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
+		fakeLimits.aggregateQueries = Limits.getLimitAggregateQueries() - 1;
 
 		Test.startTest();
 		List<Account> accounts = (List<Account>) soql?.query();
@@ -2591,8 +2815,8 @@ private class SoqlTest {
 		// A COUNT() query drops the SELECT clause's subqueries
 		Soql.Subquery contacts = new Soql.Subquery(Contact.AccountId);
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(contacts)?.toSoql();
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.aggregateQueries = Limits.getLimitAggregateQueries();
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
+		fakeLimits.aggregateQueries = Limits.getLimitAggregateQueries();
 
 		Test.startTest();
 		Integer count = soql?.countQuery();
@@ -2604,8 +2828,8 @@ private class SoqlTest {
 	@IsTest
 	private static void shouldRestoreTheRowLimitWhenQueryFirstFails() {
 		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(200)?.toSoql();
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.queries = Limits.getLimitQueries();
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
+		fakeLimits.queries = Limits.getLimitQueries();
 
 		Test.startTest();
 		try {
@@ -2622,11 +2846,12 @@ private class SoqlTest {
 	@IsTest
 	private static void shouldRunPluginErrorLogic() {
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
+		// Can't query with a null FROM object:
+		Soql soql = DatabaseLayer.Soql.newQuery((SObjectType) null)?.toSoql();
 
 		Test.startTest();
 		try {
-			// Can't query w/a null FROM object:
-			DatabaseLayer.Soql.newQuery((SObjectType) null)?.toSoql()?.query();
+			soql?.query();
 			Assert.fail('Did not throw an Exception');
 		} catch (Exception expected) {
 			// As expected...
@@ -2649,9 +2874,10 @@ private class SoqlTest {
 	@IsTest
 	private static void shouldNotRunProcessorLogicIfInvalidApexClassDefined() {
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins('an obviously invalid apex class name');
+		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
 
 		Test.startTest();
-		DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql()?.query();
+		soql?.query();
 		Test.stopTest();
 
 		Assert.areEqual(0, DatabaseLayerTestUtils.SoqlPluginSpy?.numPreCalls, 'Wrong number of pre-soql plugin calls');
@@ -2670,9 +2896,10 @@ private class SoqlTest {
 	@IsTest
 	private static void shouldNotRunProcessorLogicIfNoValueDefined() {
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(null);
+		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
 
 		Test.startTest();
-		DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql()?.query();
+		soql?.query();
 		Test.stopTest();
 
 		Assert.areEqual(0, DatabaseLayerTestUtils.SoqlPluginSpy?.numPreCalls, 'Wrong number of pre-soql plugin calls');
@@ -2692,9 +2919,10 @@ private class SoqlTest {
 	private static void shouldNotRunProcessorLogicIfNoSettingsDefined() {
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType);
 		DatabaseLayer.Plugins.init();
+		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
 
 		Test.startTest();
-		DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql()?.query();
+		soql?.query();
 		Test.stopTest();
 
 		Assert.areEqual(0, DatabaseLayerTestUtils.SoqlPluginSpy?.numPreCalls, 'Wrong number of pre-soql plugin calls');
@@ -2723,7 +2951,8 @@ private class SoqlTest {
 		String result = typeOfClause?.toString();
 		Test.stopTest();
 
-		String expected = 'TYPEOF What WHEN Account THEN Name, Phone WHEN Opportunity THEN Name, StageName ELSE Name END';
+		String expected =
+			'TYPEOF What WHEN Account THEN Name, Phone ' + 'WHEN Opportunity THEN Name, StageName ELSE Name END';
 		Assert.areEqual(expected, result, 'TypeOf query not formatted correctly');
 	}
 
@@ -2755,7 +2984,7 @@ private class SoqlTest {
 		Test.stopTest();
 
 		String expected = 'TYPEOF What WHEN Account THEN Owner.Name ELSE Name END';
-		Assert.areEqual(expected, result, 'TypeOf query with SObjectField not formatted correctly');
+		Assert.areEqual(expected, result, 'TypeOf query with parent field not formatted correctly');
 	}
 
 	@IsTest
@@ -2831,76 +3060,163 @@ private class SoqlTest {
 	}
 
 	@IsTest
-	private static void shouldTestAllThenSelectOverloads() {
-		Soql.TypeOf typeOfClause = new Soql.TypeOf(Task.WhatId);
+	private static void shouldThenSelectOneField() {
+		Soql.WhenClause whenClause = new Soql.TypeOf(Task.WhatId)?.when(Account.SObjectType);
 
 		Test.startTest();
-		typeOfClause?.when(Account.SObjectType)?.thenSelect(Account.Name);
-		typeOfClause?.when(Contact.SObjectType)?.thenSelect(Contact.FirstName, Contact.LastName);
-		typeOfClause?.when(Lead.SObjectType)?.thenSelect(Lead.FirstName, Lead.LastName, Lead.Company);
-		typeOfClause
-			?.when(Opportunity.SObjectType)
-			?.thenSelect(Opportunity.Name, Opportunity.StageName, Opportunity.Amount, Opportunity.CloseDate);
-		typeOfClause
-			?.when(Case.SObjectType)
-			?.thenSelect(Case.Subject, Case.Status, Case.Priority, Case.Origin, Case.Type);
-		String result = typeOfClause?.toString();
+		String result = whenClause?.thenSelect(Account.Name)?.toString();
 		Test.stopTest();
 
 		Boolean hasAccount = result?.contains('WHEN Account THEN Name');
-		Boolean hasContact = result?.contains('WHEN Contact THEN FirstName, LastName');
-		Boolean hasLead = result?.contains('WHEN Lead THEN FirstName, LastName, Company');
-		Boolean hasOpportunity = result?.contains('WHEN Opportunity THEN Name, StageName, Amount, CloseDate');
-		Boolean hasCase = result?.contains('WHEN Case THEN Subject, Status, Priority, Origin, Type');
 		Assert.isTrue(hasAccount, 'Missing Account WHEN clause');
+	}
+
+	@IsTest
+	private static void shouldThenSelectTwoFields() {
+		Soql.WhenClause whenClause = new Soql.TypeOf(Task.WhatId)?.when(Contact.SObjectType);
+
+		Test.startTest();
+		String result = whenClause?.thenSelect(Contact.FirstName, Contact.LastName)?.toString();
+		Test.stopTest();
+
+		Boolean hasContact = result?.contains('WHEN Contact THEN FirstName, LastName');
 		Assert.isTrue(hasContact, 'Missing Contact WHEN clause');
+	}
+
+	@IsTest
+	private static void shouldThenSelectThreeFields() {
+		Soql.WhenClause whenClause = new Soql.TypeOf(Task.WhatId)?.when(Lead.SObjectType);
+
+		Test.startTest();
+		String result = whenClause?.thenSelect(Lead.FirstName, Lead.LastName, Lead.Company)?.toString();
+		Test.stopTest();
+
+		Boolean hasLead = result?.contains('WHEN Lead THEN FirstName, LastName, Company');
 		Assert.isTrue(hasLead, 'Missing Lead WHEN clause');
+	}
+
+	@IsTest
+	private static void shouldThenSelectFourFields() {
+		Soql.WhenClause whenClause = new Soql.TypeOf(Task.WhatId)?.when(Opportunity.SObjectType);
+
+		Test.startTest();
+		String result = whenClause
+			?.thenSelect(Opportunity.Name, Opportunity.StageName, Opportunity.Amount, Opportunity.CloseDate)
+			?.toString();
+		Test.stopTest();
+
+		Boolean hasOpportunity = result?.contains('WHEN Opportunity THEN Name, StageName, Amount, CloseDate');
 		Assert.isTrue(hasOpportunity, 'Missing Opportunity WHEN clause');
+	}
+
+	@IsTest
+	private static void shouldThenSelectFiveFields() {
+		Soql.WhenClause whenClause = new Soql.TypeOf(Task.WhatId)?.when(Case.SObjectType);
+
+		Test.startTest();
+		String result = whenClause
+			?.thenSelect(Case.Subject, Case.Status, Case.Priority, Case.Origin, Case.Type)
+			?.toString();
+		Test.stopTest();
+
+		Boolean hasCase = result?.contains('WHEN Case THEN Subject, Status, Priority, Origin, Type');
 		Assert.isTrue(hasCase, 'Missing Case WHEN clause');
 	}
 
 	@IsTest
-	private static void shouldTestAllElseSelectOverloads() {
-		List<String> fields = new List<String>{ 'Name', 'Description' };
+	private static void shouldElseSelectOneField() {
+		Soql.TypeOf typeOfClause = new Soql.TypeOf(Task.WhatId);
 
 		Test.startTest();
-		String oneField = new Soql.TypeOf(Task.WhatId)?.elseSelect('Name')?.toString();
-		String twoFields = new Soql.TypeOf(Task.WhatId)?.elseSelect('Name', 'Type')?.toString();
-		String threeFields = new Soql.TypeOf(Task.WhatId)?.elseSelect('Name', 'Type', 'Status')?.toString();
-		String fourFields = new Soql.TypeOf(Task.WhatId)?.elseSelect('Name', 'Type', 'Status', 'Id')?.toString();
-		String fiveFields = new Soql.TypeOf(Task.WhatId)
-			?.elseSelect('Name', 'Type', 'Status', 'Id', 'CreatedDate')
-			?.toString();
-		String listFields = new Soql.TypeOf(Task.WhatId)?.elseSelect(fields)?.toString();
+		String result = typeOfClause?.elseSelect('Name')?.toString();
 		Test.stopTest();
 
-		Boolean hasOneField = oneField?.contains('ELSE Name');
-		Boolean hasTwoFields = twoFields?.contains('ELSE Name, Type');
-		Boolean hasThreeFields = threeFields?.contains('ELSE Name, Type, Status');
-		Boolean hasFourFields = fourFields?.contains('ELSE Name, Type, Status, Id');
-		Boolean hasFiveFields = fiveFields?.contains('ELSE Name, Type, Status, Id, CreatedDate');
-		Boolean hasListFields = listFields?.contains('ELSE Name, Description');
+		Boolean hasOneField = result?.contains('ELSE Name');
 		Assert.isTrue(hasOneField, 'Missing single field ELSE');
+	}
+
+	@IsTest
+	private static void shouldElseSelectTwoFields() {
+		Soql.TypeOf typeOfClause = new Soql.TypeOf(Task.WhatId);
+
+		Test.startTest();
+		String result = typeOfClause?.elseSelect('Name', 'Type')?.toString();
+		Test.stopTest();
+
+		Boolean hasTwoFields = result?.contains('ELSE Name, Type');
 		Assert.isTrue(hasTwoFields, 'Missing 2 field ELSE');
+	}
+
+	@IsTest
+	private static void shouldElseSelectThreeFields() {
+		Soql.TypeOf typeOfClause = new Soql.TypeOf(Task.WhatId);
+
+		Test.startTest();
+		String result = typeOfClause?.elseSelect('Name', 'Type', 'Status')?.toString();
+		Test.stopTest();
+
+		Boolean hasThreeFields = result?.contains('ELSE Name, Type, Status');
 		Assert.isTrue(hasThreeFields, 'Missing 3 field ELSE');
+	}
+
+	@IsTest
+	private static void shouldElseSelectFourFields() {
+		Soql.TypeOf typeOfClause = new Soql.TypeOf(Task.WhatId);
+
+		Test.startTest();
+		String result = typeOfClause?.elseSelect('Name', 'Type', 'Status', 'Id')?.toString();
+		Test.stopTest();
+
+		Boolean hasFourFields = result?.contains('ELSE Name, Type, Status, Id');
 		Assert.isTrue(hasFourFields, 'Missing 4 field ELSE');
+	}
+
+	@IsTest
+	private static void shouldElseSelectFiveFields() {
+		Soql.TypeOf typeOfClause = new Soql.TypeOf(Task.WhatId);
+
+		Test.startTest();
+		String result = typeOfClause?.elseSelect('Name', 'Type', 'Status', 'Id', 'CreatedDate')?.toString();
+		Test.stopTest();
+
+		Boolean hasFiveFields = result?.contains('ELSE Name, Type, Status, Id, CreatedDate');
 		Assert.isTrue(hasFiveFields, 'Missing 5 field ELSE');
+	}
+
+	@IsTest
+	private static void shouldElseSelectListOfFields() {
+		List<String> fields = new List<String>{ 'Name', 'Description' };
+		Soql.TypeOf typeOfClause = new Soql.TypeOf(Task.WhatId);
+
+		Test.startTest();
+		String result = typeOfClause?.elseSelect(fields)?.toString();
+		Test.stopTest();
+
+		Boolean hasListFields = result?.contains('ELSE Name, Description');
 		Assert.isTrue(hasListFields, 'Missing List<String> ELSE');
 	}
 
 	@IsTest
-	private static void shouldHandleNullFieldsInOverloads() {
+	private static void shouldHandleNullFieldsInThenSelect() {
+		Soql.WhenClause whenClause = new Soql.TypeOf(Task.WhatId)?.when(Account.SObjectType);
+
 		Test.startTest();
-		String thenResult = new Soql.TypeOf(Task.WhatId)
-			?.when(Account.SObjectType)
-			?.thenSelect(Account.Name, Account.Type, null, null, null)
-			?.toString();
-		String elseResult = new Soql.TypeOf(Task.WhatId)?.elseSelect('Name', 'Type', null, null, null)?.toString();
+		String result = whenClause?.thenSelect(Account.Name, Account.Type, null, null, null)?.toString();
 		Test.stopTest();
 
-		Boolean hasThenFields = thenResult?.contains('WHEN Account THEN Name, Type');
-		Boolean hasElseFields = elseResult?.contains('ELSE Name, Type');
+		Boolean hasThenFields = result?.contains('WHEN Account THEN Name, Type');
 		Assert.isTrue(hasThenFields, 'Should handle null fields in thenSelect');
+	}
+
+	@IsTest
+	private static void shouldHandleNullFieldsInElseSelect() {
+		Soql.TypeOf typeOfClause = new Soql.TypeOf(Task.WhatId);
+
+		Test.startTest();
+		String result = typeOfClause?.elseSelect('Name', 'Type', null, null, null)?.toString();
+		Test.stopTest();
+
+		Boolean hasElseFields = result?.contains('ELSE Name, Type');
 		Assert.isTrue(hasElseFields, 'Should handle null fields in elseSelect');
 	}
 
@@ -2930,11 +3246,12 @@ private class SoqlTest {
 	 */
 	private static String renderDateTimesCondition(DateTime firstDateTime, DateTime secondDateTime) {
 		String dateTimeFormat = 'yyyy-MM-dd\'T\'HH:mm:ss\'Z\'';
-		List<String> dateTimeStrings = new List<String>{
+		List<String> formattedDateTimes = new List<String>{
 			firstDateTime?.formatGmt(dateTimeFormat),
 			secondDateTime?.formatGmt(dateTimeFormat)
 		};
-		return 'Id IN (' + String.join(dateTimeStrings, ', ') + ')';
+		String values = String.join(formattedDateTimes, ', ');
+		return 'Id IN (' + values + ')';
 	}
 
 	/**
@@ -2971,43 +3288,6 @@ private class SoqlTest {
 	}
 
 	/**
-	 * @description Builds a relative date, and returns what it throws
-	 * @param count The number of units
-	 * @param unit The unit
-	 * @return The exception, or null when none was thrown
-	 */
-	private static Exception catchRelativeDate(Integer count, Soql.DateUnit unit) {
-		Exception caught;
-		try {
-			Soql.RelativeDate.last(count, unit);
-		} catch (Exception error) {
-			caught = error;
-		}
-		return caught;
-	}
-
-	/**
-	 * @description Calls selectAll with a lookup field, or with a relationship path when the field is null
-	 * @param builder The query to call it on
-	 * @param field The lookup field, or null
-	 * @param path The relationship path
-	 * @return The exception, or null when none was thrown
-	 */
-	private static Exception catchSelectAll(Soql.Builder builder, SObjectField field, String path) {
-		Exception caught;
-		try {
-			if (field != null) {
-				builder?.selectAll(field);
-			} else {
-				builder?.selectAll(path);
-			}
-		} catch (Exception error) {
-			caught = error;
-		}
-		return caught;
-	}
-
-	/**
 	 * @description Counts fields directly on a relationship, not on its own parents
 	 * Counts `Contact.Name` but not `Contact.Account.Name` for the prefix `Contact.`
 	 * @param clauses The SELECT clauses
@@ -3017,18 +3297,28 @@ private class SoqlTest {
 	private static Integer countFieldsUnder(Set<String> clauses, String prefix) {
 		Integer count = 0;
 		for (String clause : clauses ?? new Set<String>{}) {
-			String rest = clause?.removeStart(prefix);
-			Boolean isDirect = clause?.startsWith(prefix) == true && rest?.contains('.') == false;
+			Boolean isDirect = SoqlTest.isFieldDirectlyUnder(clause, prefix);
 			count += isDirect ? 1 : 0;
 		}
 		return count;
 	}
 
 	/**
+	 * @description Checks a clause is a field on the relationship itself, not on one of its parents
+	 * @param clause The SELECT clause, ex: `Contact.Name`
+	 * @param prefix The relationship, ex: `Contact.`
+	 * @return True when the clause is directly on the relationship
+	 */
+	private static Boolean isFieldDirectlyUnder(String clause, String prefix) {
+		String fieldPath = clause?.removeStart(prefix);
+		return clause?.startsWith(prefix) == true && fieldPath?.contains('.') == false;
+	}
+
+	/**
 	 * @description Inserts a Chatter Free user, which has no access to Account, so every Account field is inaccessible
 	 * @return The user
 	 */
-	private static User buildRestrictedUser() {
+	private static User insertRestrictedUser() {
 		return DatabaseLayerTestUtils.insertUser('Chatter Free User');
 	}
 
@@ -3037,20 +3327,20 @@ private class SoqlTest {
 	 * Minimum Access grants nothing, so the permission set's access is all the user has
 	 * @return The user
 	 */
-	private static User buildUserWithoutAccountLookup() {
+	private static User insertUserWithoutAccountLookup() {
 		User restrictedUser = DatabaseLayerTestUtils.insertUser('Minimum Access - Salesforce');
-		PermissionSet access = new PermissionSet(Label = 'Accounts and Contacts', Name = 'AccountsAndContacts');
-		insert access;
+		PermissionSet permissionSet = new PermissionSet(Label = 'Accounts and Contacts', Name = 'AccountsAndContacts');
+		insert permissionSet;
 		List<SObject> permissions = new List<SObject>{
-			new ObjectPermissions(ParentId = access?.Id, SobjectType = 'Account', PermissionsRead = true),
-			new ObjectPermissions(ParentId = access?.Id, SobjectType = 'Contact', PermissionsRead = true),
+			new ObjectPermissions(ParentId = permissionSet?.Id, SobjectType = 'Account', PermissionsRead = true),
+			new ObjectPermissions(ParentId = permissionSet?.Id, SobjectType = 'Contact', PermissionsRead = true),
 			new FieldPermissions(
-				ParentId = access?.Id,
+				ParentId = permissionSet?.Id,
 				SobjectType = 'Account',
 				Field = 'Account.Industry',
 				PermissionsRead = true
 			),
-			new PermissionSetAssignment(AssigneeId = restrictedUser?.Id, PermissionSetId = access?.Id)
+			new PermissionSetAssignment(AssigneeId = restrictedUser?.Id, PermissionSetId = permissionSet?.Id)
 		};
 		insert permissions;
 		return restrictedUser;
@@ -3065,7 +3355,7 @@ private class SoqlTest {
 	private static Object validateQuery(Soql soql, String expected) {
 		Assert.areEqual('"' + expected + '"', '"' + soql + '"', 'Unexpected SOQL output');
 		// This test will always run the queries in system mode to prevent FLS/CRUD errors
-		// when the test is run by non-admin users (ex., CICD integrations w/minimal object access)
+		// when the test is run by non-admin users (ex: CI integrations with minimal object access)
 		soql?.setAccessLevel(System.AccessLevel.SYSTEM_MODE);
 		return soql?.query();
 	}

@@ -7,563 +7,563 @@ private class SoqlParserTest {
 	// **** TESTS **** //
 	@IsTest
 	private static void shouldRoundTripSimpleQuery() {
-		String queryStr = 'SELECT Id, AccountId FROM Opportunity WHERE IsClosed = true ORDER BY CloseDate DESC LIMIT 1';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id, AccountId FROM Opportunity WHERE IsClosed = true ORDER BY CloseDate DESC LIMIT 1';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldPreserveStateAfterMutation() {
-		String queryStr = 'SELECT Id, AccountId FROM Opportunity WHERE IsClosed = true ORDER BY CloseDate DESC LIMIT 1';
-		Soql query = DatabaseLayer.newSoql(queryStr);
-		query.addSelect('CloseDate');
-		query.addWhere('Amount', Soql.GREATER_THAN, 100000);
+		String queryString = 'SELECT Id, AccountId FROM Opportunity WHERE IsClosed = true ORDER BY CloseDate DESC LIMIT 1';
+		Soql query = DatabaseLayer.newSoql(queryString);
 
 		Test.startTest();
-		String result = query?.toString();
+		query?.addSelect('CloseDate')?.addWhere('Amount', Soql.GREATER_THAN, 100000);
 		Test.stopTest();
 
+		String result = query?.toString();
 		String expected = 'SELECT Id, AccountId, CloseDate FROM Opportunity WHERE IsClosed = true AND Amount > 100000 ORDER BY CloseDate DESC LIMIT 1';
 		Assert.areEqual(expected, result, 'Expected fields and conditions appended after parse');
 	}
 
 	@IsTest
 	private static void shouldRoundTripOrWhere() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name = \'Foo\' OR Name = \'Bar\'';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name = \'Foo\' OR Name = \'Bar\'';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
+		String result = soql?.toString();
 		String expected = 'SELECT Id FROM Account WHERE (Name = \'Foo\' OR Name = \'Bar\')';
 		Assert.areEqual(expected, result, 'Expected the top-level OR wrapped in parentheses');
 	}
 
 	@IsTest
 	private static void shouldRoundTripNestedAndOr() {
-		String queryStr = 'SELECT Id FROM Contact WHERE (FirstName = \'John\' AND LastName = \'Doe\') OR Email != null';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Contact WHERE (FirstName = \'John\' AND LastName = \'Doe\') OR Email != null';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
+		String result = soql?.toString();
 		String expected = 'SELECT Id FROM Contact WHERE ((FirstName = \'John\' AND LastName = \'Doe\') OR Email != null)';
 		Assert.areEqual(expected, result, 'Expected the top-level OR wrapped in parentheses');
 	}
 
 	@IsTest
 	private static void shouldRoundTripAggregateSelect() {
-		String queryStr = 'SELECT COUNT(Id), SUM(Amount) totalAmount FROM Opportunity';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT COUNT(Id), SUM(Amount) totalAmount FROM Opportunity';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripSubqueryInSelect() {
-		String queryStr = 'SELECT Id, (SELECT Id, LastName FROM Contacts) FROM Account';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id, (SELECT Id, LastName FROM Contacts) FROM Account';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripMultiFieldOrderBy() {
-		String queryStr = 'SELECT Id FROM Account ORDER BY Name ASC, CreatedDate DESC';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account ORDER BY Name ASC, CreatedDate DESC';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripGroupByWithHaving() {
-		String queryStr = 'SELECT AccountId, COUNT(Id) FROM Opportunity GROUP BY AccountId HAVING COUNT(Id) > 5';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT AccountId, COUNT(Id) FROM Opportunity GROUP BY AccountId HAVING COUNT(Id) > 5';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripUsingScope() {
-		String queryStr = 'SELECT Id FROM Account USING SCOPE MINE';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account USING SCOPE MINE';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripWithSecurityEnforced() {
-		String queryStr = 'SELECT Id FROM Account WITH SECURITY_ENFORCED';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WITH SECURITY_ENFORCED';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripLimitAndOffset() {
-		String queryStr = 'SELECT Id FROM Account LIMIT 10 OFFSET 20';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account LIMIT 10 OFFSET 20';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripForUpdate() {
-		String queryStr = 'SELECT Id FROM Account FOR UPDATE';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account FOR UPDATE';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripParentFieldNotation() {
-		String queryStr = 'SELECT Id, Account.Name FROM Contact WHERE Account.Industry = \'Technology\'';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id, Account.Name FROM Contact WHERE Account.Industry = \'Technology\'';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripInList() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name IN (\'Acme\', \'Salesforce\')';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name IN (\'Acme\', \'Salesforce\')';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripInOperatorOnInPrefixedField() {
 		// Regression: word-boundary guard must prevent 'IN' matching at position 0 of 'INDUSTRY'
-		String queryStr = 'SELECT Id FROM Account WHERE Industry IN (\'Technology\', \'Finance\')';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Industry IN (\'Technology\', \'Finance\')';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripNestedAndInsideOr() {
-		String queryStr = 'SELECT Id FROM Opportunity WHERE (Amount > 1000 AND IsClosed = false) OR (Amount > 5000 AND IsClosed = true)';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Opportunity WHERE (Amount > 1000 AND IsClosed = false) OR (Amount > 5000 AND IsClosed = true)';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
+		String result = soql?.toString();
 		String expected = 'SELECT Id FROM Opportunity WHERE ((Amount > 1000 AND IsClosed = false) OR (Amount > 5000 AND IsClosed = true))';
 		Assert.areEqual(expected, result, 'Expected the top-level OR wrapped in parentheses');
 	}
 
 	@IsTest
 	private static void shouldRoundTripAllRows() {
-		String queryStr = 'SELECT Id FROM Account ALL ROWS';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account ALL ROWS';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripDateFilter() {
-		String queryStr = 'SELECT Id FROM Account WHERE CreatedDate > 2020-01-01';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE CreatedDate > 2020-01-01';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripBindVariable() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name = :accountName';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name = :accountName';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripMultiFieldGroupBy() {
-		String queryStr = 'SELECT AccountId, StageName, COUNT(Id) FROM Opportunity GROUP BY AccountId, StageName';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT AccountId, StageName, COUNT(Id) FROM Opportunity GROUP BY AccountId, StageName';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripComplexNestedWhere() {
-		String queryStr = 'SELECT Id FROM Account WHERE (Name = \'test\' AND Industry = \'Tech\') OR (BillingCity = \'SF\' AND BillingState = \'CA\')';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE (Name = \'test\' AND Industry = \'Tech\') OR (BillingCity = \'SF\' AND BillingState = \'CA\')';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
+		String result = soql?.toString();
 		String expected = 'SELECT Id FROM Account WHERE ((Name = \'test\' AND Industry = \'Tech\') OR (BillingCity = \'SF\' AND BillingState = \'CA\'))';
 		Assert.areEqual(expected, result, 'Expected the top-level OR wrapped in parentheses');
 	}
 
 	@IsTest
 	private static void shouldRoundTripNotInOperator() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name NOT IN (\'A\', \'B\')';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name NOT IN (\'A\', \'B\')';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripMultipleAggregations() {
-		String queryStr = 'SELECT COUNT(Id) count, AVG(Amount) avgAmount, MAX(Amount) maxAmount FROM Opportunity';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT COUNT(Id) count, AVG(Amount) avgAmount, MAX(Amount) maxAmount FROM Opportunity';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripDateTimeValue() {
-		String queryStr = 'SELECT Id FROM Account WHERE CreatedDate > 2020-01-01T10:00:00Z';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE CreatedDate > 2020-01-01T10:00:00Z';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripNullComparison() {
-		String queryStr = 'SELECT Id FROM Account WHERE BillingCity = null';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE BillingCity = null';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripBooleanComparison() {
-		String queryStr = 'SELECT Id FROM Opportunity WHERE IsClosed = true';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Opportunity WHERE IsClosed = true';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripGreaterOrEqualFilter() {
-		String queryStr = 'SELECT Id FROM Opportunity WHERE Amount >= 10000';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Opportunity WHERE Amount >= 10000';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripLessOrEqualFilter() {
-		String queryStr = 'SELECT Id FROM Account WHERE NumberOfEmployees <= 100';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE NumberOfEmployees <= 100';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripForReference() {
-		String queryStr = 'SELECT Id FROM Account FOR REFERENCE';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account FOR REFERENCE';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripForView() {
-		String queryStr = 'SELECT Id FROM Account FOR VIEW';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account FOR VIEW';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripHavingWithAndLogic() {
-		String queryStr = 'SELECT AccountId, COUNT(Id) FROM Opportunity GROUP BY AccountId HAVING COUNT(Id) > 5 AND Amount > 10000';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT AccountId, COUNT(Id) FROM Opportunity GROUP BY AccountId HAVING COUNT(Id) > 5 AND Amount > 10000';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripLikeOperator() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name LIKE \'%Test%\'';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name LIKE \'%Test%\'';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripLikeStartsWith() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name LIKE \'Test%\'';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name LIKE \'Test%\'';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected STARTS_WITH round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected STARTS_WITH round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripLikeEndsWith() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name LIKE \'%Test\'';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name LIKE \'%Test\'';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected ENDS_WITH round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected ENDS_WITH round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripLikeRawNoWildcards() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name LIKE \'Test\'';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name LIKE \'Test\'';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected raw LIKE (no wildcards) round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected raw LIKE (no wildcards) round-trip');
 	}
 
 	@IsTest
 	private static void shouldRoundTripLikeWithInnerWildcards() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name LIKE \'%a_b%c%\'';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name LIKE \'%a_b%c%\'';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Inner wildcards should stay wildcards');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Inner wildcards should stay wildcards');
 	}
 
 	@IsTest
 	private static void shouldRoundTripLikeWithEscapedWildcards() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name LIKE \'50\\%%\'';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name LIKE \'50\\%%\'';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Escaped wildcards should stay escaped once');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Escaped wildcards should stay escaped once');
 	}
 
 	@IsTest
 	private static void shouldRoundTripEscapedBackslash() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name = \'a\\\\b\'';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name = \'a\\\\b\'';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Escaped backslash should stay escaped once');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Escaped backslash should stay escaped once');
 	}
 
 	@IsTest
 	private static void shouldRoundTripEscapedControlCharacters() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name = \'x\\ny\\tz\'';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name = \'x\\ny\\tz\'';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Escaped control characters should stay escaped once');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Escaped control characters should stay escaped once');
 	}
 
 	@IsTest
 	private static void shouldRoundTripEscapesInInList() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name IN (\'O\\\'Brien\', \'a\\\\\')';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name IN (\'O\\\'Brien\', \'a\\\\\')';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Escapes in list items should stay escaped once');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Escapes in list items should stay escaped once');
 	}
 
 	@IsTest
 	private static void shouldRoundTripLikeEndingInEscapedBackslash() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name LIKE \'%path\\\\\' LIMIT 1';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name LIKE \'%path\\\\\' LIMIT 1';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'The quote after an escaped backslash should close the string');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'The quote after an escaped backslash should close the string');
 	}
 
 	@IsTest
 	private static void shouldRoundTripEscapedBackslashBeforeAnd() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name = \'a\\\\\' AND Industry = \'Tech\'';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name = \'a\\\\\' AND Industry = \'Tech\'';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'The AND after an escaped backslash should split the conditions');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'The AND after an escaped backslash should split the conditions');
 	}
 
 	@IsTest
 	private static void shouldRoundTripRawLikeThatLooksLikeDateTime() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name LIKE \'2025-01-01 Ticket_%\'';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name LIKE \'2025-01-01 Ticket_%\'';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'A LIKE pattern should stay quoted');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'A LIKE pattern should stay quoted');
 	}
 
 	@IsTest
 	private static void shouldRoundTripNotLikeOperator() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name NOT LIKE \'%Test%\'';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name NOT LIKE \'%Test%\'';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected NOT LIKE round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected NOT LIKE round-trip');
 	}
 
 	@IsTest
 	private static void shouldNarrowParsedOrWhenAddingWhere() {
-		String queryStr = 'SELECT Id FROM Task WHERE Status = \'Completed\' OR Status = \'Deferred\'';
-		Soql query = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Task WHERE Status = \'Completed\' OR Status = \'Deferred\'';
+		Soql query = DatabaseLayer.newSoql(queryString);
 
 		Test.startTest();
-		String result = query?.addWhere(Task.Priority, Soql.EQUALS, 'High')?.toString();
+		query?.addWhere(Task.Priority, Soql.EQUALS, 'High');
 		Test.stopTest();
 
+		String result = query?.toString();
 		String expected = 'SELECT Id FROM Task WHERE (Status = \'Completed\' OR Status = \'Deferred\') AND Priority = \'High\'';
 		Assert.areEqual(expected, result, 'A condition added after parsing should narrow the parsed OR');
 	}
 
 	@IsTest
 	private static void shouldRoundTripTextThatGrowsWhenUpperCased() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name = \'Straße\' LIMIT 1';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name = \'Straße\' LIMIT 1';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected exact query round-trip');
 	}
 
 	@IsTest
@@ -571,69 +571,67 @@ private class SoqlParserTest {
 		Soql query = DatabaseLayer.newSoql('SELECT Id FROM Account');
 
 		Test.startTest();
-		String result = query?.addOrderBy(Account.Name, Soql.SortDirection.ASCENDING)?.toString();
+		query?.addOrderBy(Account.Name, Soql.SortDirection.ASCENDING);
 		Test.stopTest();
 
+		String result = query?.toString();
 		String expected = 'SELECT Id FROM Account ORDER BY Name ASC NULLS LAST';
 		Assert.areEqual(expected, result, 'Expected only the added ORDER BY item');
 	}
 
 	@IsTest
 	private static void shouldRoundTripParenthesisInsideStringLiteral() {
-		String queryStr = 'SELECT Id FROM Account WHERE (Name = \':)\' OR Name = \'x\')';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE (Name = \':)\' OR Name = \'x\')';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'A parenthesis inside a string literal should not close the group');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'A parenthesis inside a string literal should not close the group');
 	}
 
 	@IsTest
 	private static void shouldParseSymbolOperatorWithoutSpaces() {
-		Soql soql = DatabaseLayer.newSoql('SELECT Id FROM Account WHERE Name=\'Acme\'');
-
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql('SELECT Id FROM Account WHERE Name=\'Acme\'');
 		Test.stopTest();
 
+		String result = soql?.toString();
 		String expected = 'SELECT Id FROM Account WHERE Name = \'Acme\'';
 		Assert.areEqual(expected, result, 'Expected the operator found without spaces around it');
 	}
 
 	@IsTest
 	private static void shouldParseKeywordAfterNewline() {
-		Soql soql = DatabaseLayer.newSoql('SELECT Id\nFROM Account');
-
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql('SELECT Id\nFROM Account');
 		Test.stopTest();
 
+		String result = soql?.toString();
 		Assert.areEqual('SELECT Id FROM Account', result, 'Expected FROM found after a newline');
 	}
 
 	@IsTest
 	private static void shouldGracefullyIgnoreMalformedSubquery() {
 		// A subquery without a FROM clause should be silently skipped, leaving other fields intact
-		Soql soql = DatabaseLayer.newSoql('SELECT (SELECT Id, Name), Id FROM Account');
-
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql('SELECT (SELECT Id, Name), Id FROM Account');
 		Test.stopTest();
 
+		String result = soql?.toString();
 		Assert.areEqual('SELECT Id FROM Account', result, 'Expected malformed subquery to be silently ignored');
 	}
 
 	@IsTest
-	private static void shouldReturnStringLengthForUnclosedParen() {
+	private static void shouldReturnStringLengthForUnclosedParenthesis() {
 		SoqlParser parser = new SoqlParser();
 
 		Test.startTest();
-		Integer result = parser.findMatchingParen('(unclosed text here', 0);
+		Integer result = parser?.findMatchingParenthesis('(unclosed text here', 0);
 		Test.stopTest();
 
-		Assert.areEqual(19, result, 'Expected string length when no closing paren found');
+		Assert.areEqual(19, result, 'Expected string length when no closing parenthesis found');
 	}
 
 	@IsTest
@@ -641,7 +639,7 @@ private class SoqlParserTest {
 		SoqlParser parser = new SoqlParser();
 
 		Test.startTest();
-		Soql.Condition condition = parser.parseCondition('Name');
+		Soql.Condition condition = parser?.parseCondition('Name');
 		Test.stopTest();
 
 		Assert.areEqual('Name', condition?.property, 'Expected field name preserved');
@@ -654,7 +652,7 @@ private class SoqlParserTest {
 		SoqlParser parser = new SoqlParser();
 
 		Test.startTest();
-		Object result = parser.parseValue('123.45');
+		Object result = parser?.parseValue('123.45');
 		Test.stopTest();
 
 		Assert.areEqual(123.45, (Decimal) result, 'Expected Decimal 123.45');
@@ -712,7 +710,7 @@ private class SoqlParserTest {
 		SoqlParser parser = new SoqlParser();
 
 		Test.startTest();
-		Soql.Condition condition = parser.parseCondition('Name INVALIDOP value');
+		Soql.Condition condition = parser?.parseCondition('Name INVALIDOP value');
 		Test.stopTest();
 
 		Assert.areEqual('Name INVALIDOP value', condition?.property, 'Expected full string preserved as field');
@@ -722,14 +720,14 @@ private class SoqlParserTest {
 
 	@IsTest
 	private static void shouldRoundTripUnicodeStringLiteral() {
-		String queryStr = 'SELECT Id FROM Account WHERE Name = \'Ünïcödé\'';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE Name = \'Ünïcödé\'';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected unicode string literal to round-trip');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected unicode string literal to round-trip');
 	}
 
 	@IsTest
@@ -743,17 +741,17 @@ private class SoqlParserTest {
 
 	@IsTest
 	private static void shouldHandleDeeplyNestedParentheses() {
-		String queryStr = 'SELECT Id FROM Account WHERE (((Name = \'test\')))';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id FROM Account WHERE (((Name = \'test\')))';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
+		String result = soql?.toString();
 		Assert.areEqual(
 			'SELECT Id FROM Account WHERE Name = \'test\'',
 			result,
-			'Expected redundant parens to simplify'
+			'Expected redundant parentheses to simplify'
 		);
 	}
 
@@ -845,7 +843,7 @@ private class SoqlParserTest {
 
 		Test.startTest();
 		try {
-			parser.parse(soql, null);
+			parser?.parse(soql, null);
 			Assert.fail('Did not throw a System.QueryException');
 		} catch (System.QueryException expected) {
 			// As expected...
@@ -867,14 +865,14 @@ private class SoqlParserTest {
 
 	@IsTest
 	private static void shouldKeepUnknownFunctionAsField() {
-		String queryStr = 'SELECT Id, toLabel(StageName) FROM Opportunity';
-		Soql soql = DatabaseLayer.newSoql(queryStr);
+		String queryString = 'SELECT Id, toLabel(StageName) FROM Opportunity';
 
 		Test.startTest();
-		String result = soql?.toString();
+		Soql soql = DatabaseLayer.newSoql(queryString);
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected the function call kept as a field');
+		String result = soql?.toString();
+		Assert.areEqual(queryString, result, 'Expected the function call kept as a field');
 	}
 
 	// **** HELPER **** //
@@ -927,8 +925,7 @@ private class SoqlParserTest {
 	 * @return The parsed value, rendered
 	 */
 	private static String renderValue(String token) {
-		SoqlParser parser = new SoqlParser();
-		Object value = parser.parseValue(token);
+		Object value = new SoqlParser()?.parseValue(token);
 		return String.valueOf(value);
 	}
 
@@ -939,8 +936,8 @@ private class SoqlParserTest {
 	 */
 	private static List<String> roundTrip(List<String> queries) {
 		List<String> results = new List<String>{};
-		for (String queryStr : queries) {
-			String result = DatabaseLayer.newSoql(queryStr)?.toString();
+		for (String queryString : queries) {
+			String result = DatabaseLayer.newSoql(queryString)?.toString();
 			results?.add(result);
 		}
 		return results;
