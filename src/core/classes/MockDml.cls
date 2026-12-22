@@ -11,10 +11,9 @@ global class MockDml extends Dml {
 	/** @description The error for each operation that needs a record Id, keyed by operation */
 	private static final Map<Dml.Operation, String> MISSING_ID_ERRORS;
 
-	// **** PUBLIC **** //
+	// **** MEMBERS **** //
 	/** @description Every simulated DML operation; eraseAllHistories and rollbacks replace it */
 	global static MockDml.Database MockDatabase { get; private set; }
-
 	/** @description Lead conversions in the current MockDatabase */
 	global static final MockDml.RecordHistory CONVERTED {
 		get {
@@ -78,6 +77,15 @@ global class MockDml extends Dml {
 		MockDatabase = new MockDml.Database();
 	}
 
+	// **** PUBLIC **** //
+	/**
+	 * @description Built by DatabaseLayer.Dml once mocks are enabled
+	 * @param factory The DatabaseLayer factory instance
+	 */
+	public MockDml(DatabaseLayer factory) {
+		super(factory);
+	}
+
 	/** @description Resets all DML operation histories to their original state */
 	global static void eraseAllHistories() {
 		MockDml.MockDatabase = new MockDml.Database();
@@ -101,14 +109,6 @@ global class MockDml extends Dml {
 	/** @description Clears all failure conditions, allowing all DML operations to succeed */
 	global static void shouldSucceed() {
 		MockDml.FAILURES?.clear();
-	}
-
-	/**
-	 * @description Built by DatabaseLayer.Dml once mocks are enabled
-	 * @param factory The DatabaseLayer factory instance
-	 */
-	public MockDml(DatabaseLayer factory) {
-		super(factory);
 	}
 
 	/**
@@ -217,7 +217,6 @@ global class MockDml extends Dml {
 		/** @description Processed records, keyed by SObject API name, then by Id or UUID */
 		protected Map<String, Map<String, SObject>> recordMap;
 
-		// **** PUBLIC **** //
 		/**
 		 * @description Starts an empty history for the operation
 		 * @param operation The DML operation this history records
@@ -230,9 +229,10 @@ global class MockDml extends Dml {
 		/**
 		 * @description Adds a record to the internal record map for tracking
 		 * @param record The record to add
-		 * @param records The map to add the record to
+		 * @param recordsByIdOrUuid The map to add the record to
 		 */
-		global abstract void addRecordToMap(SObject record, Map<String, Object> records);
+		global abstract void addRecordToMap(SObject record, Map<String, Object> recordsByIdOrUuid);
+
 		/**
 		 * @description Sets or generates an ID for the record
 		 * @param record The record to set ID for
@@ -247,9 +247,7 @@ global class MockDml extends Dml {
 		global Map<SObjectType, List<SObject>> getAll() {
 			Map<SObjectType, List<SObject>> allRecords = new Map<SObjectType, List<SObject>>{};
 			for (String objectApiName : this.recordMap?.keySet()) {
-				SObjectType objectType = ((SObject) Type.forName(objectApiName)?.newInstance())?.getSObjectType();
-				List<SObject> recordList = this.getRecordMap(objectType)?.values();
-				allRecords?.put(objectType, recordList);
+				this.addObjectRecords(allRecords, objectApiName);
 			}
 			return allRecords;
 		}
@@ -266,11 +264,11 @@ global class MockDml extends Dml {
 		/**
 		 * @description Takes the SObjectType too, since a platform event's UUID, unlike an Id, doesn't encode it
 		 * @param objectType The SObjectType of the record
-		 * @param idOrUuuid The record ID or UUID (for platform events)
+		 * @param idOrUuid The record ID or UUID (for platform events)
 		 * @return The matching record or null if not found
 		 */
-		global SObject get(SObjectType objectType, String idOrUuuid) {
-			return this.getRecordMap(objectType)?.get(idOrUuuid);
+		global SObject get(SObjectType objectType, String idOrUuid) {
+			return this.getRecordMap(objectType)?.get(idOrUuid);
 		}
 
 		/**
@@ -327,8 +325,8 @@ global class MockDml extends Dml {
 		 */
 		protected void deregisterDml(SObject record) {
 			SObjectType objectType = record?.getSObjectType();
-			Map<String, Object> records = this.getRecordMap(objectType);
-			records?.remove(record?.Id);
+			Map<String, Object> recordsByIdOrUuid = this.getRecordMap(objectType);
+			recordsByIdOrUuid?.remove(record?.Id);
 		}
 
 		/**
@@ -381,15 +379,21 @@ global class MockDml extends Dml {
 		protected MockDml.Result registerDml(SObject record) {
 			Boolean isNew = record?.Id == null;
 			SObject registered = this.setRecordId(record);
-			SObjectType objectType = registered?.getSObjectType();
-			String objectApiName = objectType?.toString();
-			Map<String, SObject> records = this.getRecordMap(objectType);
-			this.addRecordToMap(registered, records);
-			this.recordMap?.put(objectApiName, records);
+			this.storeRecord(registered);
 			return this.initResult(registered, isNew);
 		}
 
-		// **** PRIVATE **** //
+		/**
+		 * @description Adds one object's records to the map that getAll returns
+		 * @param allRecords The records found so far, keyed by SObjectType
+		 * @param objectApiName The API name of the object whose records to add
+		 */
+		private void addObjectRecords(Map<SObjectType, List<SObject>> allRecords, String objectApiName) {
+			SObjectType objectType = ((SObject) Type.forName(objectApiName)?.newInstance())?.getSObjectType();
+			List<SObject> records = this.getRecords(objectType);
+			allRecords?.put(objectType, records);
+		}
+
 		/**
 		 * @description Only Database.UpsertResult reports whether the record was created
 		 * The other result types reject that extra field when deserialized
@@ -401,11 +405,32 @@ global class MockDml extends Dml {
 			Boolean isUpsert = this.operation == Dml.Operation.DO_UPSERT;
 			return isUpsert ? new MockDml.UpsertResult(record, isNew) : new MockDml.RecordResult(record);
 		}
+
+		/**
+		 * @description Stores the record by object API name, then by Id or UUID, where get and getRecords find it
+		 * @param record The record to store, with its Id or UUID set
+		 */
+		private void storeRecord(SObject record) {
+			SObjectType objectType = record?.getSObjectType();
+			String objectApiName = objectType?.toString();
+			Map<String, SObject> recordsByIdOrUuid = this.getRecordMap(objectType);
+			this.addRecordToMap(record, recordsByIdOrUuid);
+			this.recordMap?.put(objectApiName, recordsByIdOrUuid);
+		}
 	}
 
 	/** @description Simulates each DML operation against the mock database, with the platform's checks and results */
 	public class Request extends Dml.Request {
-		// **** PUBLIC **** //
+		/**
+		 * @description Private, since only MockDml.initRequest builds one
+		 * @param operation The DML operation to simulate
+		 * @param records The records to operate on
+		 */
+		private Request(Dml.Operation operation, List<Object> records) {
+			super(operation, records);
+			this.isMockDml = true;
+		}
+
 		/**
 		 * @description Simulates converting each lead
 		 * Like the platform, an allOrNone failure also undoes the leads converted before the failing one
@@ -415,10 +440,7 @@ global class MockDml extends Dml {
 		protected override List<Database.LeadConvertResult> doConvert() {
 			List<MockDml.Result> mockResults = new List<MockDml.Result>{};
 			try {
-				for (Database.LeadConvert leadToConvert : this.leadsToConvert) {
-					MockDml.Result result = this.generateMockResult(leadToConvert, this.options?.OptAllOrNone);
-					mockResults?.add(result);
-				}
+				this.addConversionResults(mockResults);
 			} catch (System.DmlException error) {
 				// The failing lead already undid its own records; every earlier result is a success
 				this.undoConversions(mockResults);
@@ -502,15 +524,16 @@ global class MockDml extends Dml {
 			return this.toEmptyRecycleBinResults(mockResults);
 		}
 
-		// **** PRIVATE **** //
 		/**
-		 * @description Private, since only MockDml.initRequest builds one
-		 * @param operation The DML operation to simulate
-		 * @param records The records to operate on
+		 * @description Adds each result as it goes, so after a failure the caller still has the results before it
+		 * @param mockResults The list to add each lead's result to, in the same order as the leads
+		 * @throws System.DmlException If allOrNone is true and any lead fails
 		 */
-		private Request(Dml.Operation operation, List<Object> records) {
-			super(operation, records);
-			this.isMockDml = true;
+		private void addConversionResults(List<MockDml.Result> mockResults) {
+			for (Database.LeadConvert leadToConvert : this.leadsToConvert) {
+				MockDml.Result result = this.generateMockResult(leadToConvert, this.options?.OptAllOrNone);
+				mockResults?.add(result);
+			}
 		}
 
 		/**
@@ -522,10 +545,25 @@ global class MockDml extends Dml {
 		private void checkFailures(Dml.Operation operation, SObject record) {
 			this.validateRecordId(operation, record);
 			for (MockDml.ConditionalFailure failure : MockDml.FAILURES) {
-				Exception error = failure?.checkFailure(operation, record);
-				if (error != null) {
-					throw error;
-				}
+				this.throwConditionalFailure(failure, operation, record);
+			}
+		}
+
+		/**
+		 * @description Throws the error the failure returns for the record, if any
+		 * @param failure The ConditionalFailure to run
+		 * @param operation The DML operation being performed
+		 * @param record The record being processed
+		 * @throws Exception The failure's error, if it returns one
+		 */
+		private void throwConditionalFailure(
+			MockDml.ConditionalFailure failure,
+			Dml.Operation operation,
+			SObject record
+		) {
+			Exception error = failure?.checkFailure(operation, record);
+			if (error != null) {
+				throw error;
 			}
 		}
 
@@ -558,6 +596,16 @@ global class MockDml extends Dml {
 		private List<MockDml.Result> generateMockResults(MockDml.History history, Boolean allOrNone) {
 			List<System.DmlException> failures = this.findFailures(history?.getOperation());
 			this.throwFirstFailureIfAllOrNone(failures, allOrNone);
+			return this.buildMockResults(history, failures);
+		}
+
+		/**
+		 * @description Registers each record that passed its checks, and builds a failed result for each that didn't
+		 * @param history The MockDml.History that registers the simulated operation
+		 * @param failures Each record's DmlException, or null where it passed, in the same order as the records
+		 * @return A MockDml.Result for each record, in the same order as the records
+		 */
+		private List<MockDml.Result> buildMockResults(MockDml.History history, List<System.DmlException> failures) {
 			List<MockDml.Result> mockResults = new List<MockDml.Result>{};
 			for (Integer index = 0; index < this.records?.size(); index++) {
 				MockDml.Result result = this.buildMockResult(history, this.records?.get(index), failures?.get(index));
@@ -634,9 +682,9 @@ global class MockDml extends Dml {
 		private List<SObject> initRelatedRecords(Database.LeadConvert leadToConvert) {
 			Account accountRecord = new Account(Id = leadToConvert?.getAccountId());
 			Contact contactRecord = new Contact(Id = leadToConvert?.getContactId());
-			Opportunity opportunityRecord = leadToConvert?.isDoNotCreateOpportunity() == false
-				? new Opportunity(Id = leadToConvert?.getOpportunityId())
-				: null;
+			Id opportunityId = leadToConvert?.getOpportunityId();
+			Boolean createsOpportunity = leadToConvert?.isDoNotCreateOpportunity() == false;
+			Opportunity opportunityRecord = createsOpportunity ? new Opportunity(Id = opportunityId) : null;
 			return new List<SObject>{ accountRecord, contactRecord, opportunityRecord };
 		}
 
@@ -697,9 +745,17 @@ global class MockDml extends Dml {
 		 */
 		private void runDeleteCallbackIfAsync(List<Database.DeleteResult> results) {
 			if (this.isOperationAsync == true) {
-				for (Database.DeleteResult result : results) {
-					this.asyncDeleteCallback?.processDelete(result);
-				}
+				this.runDeleteCallback(results);
+			}
+		}
+
+		/**
+		 * @description Passes each result to the caller's async delete callback
+		 * @param results The delete's results
+		 */
+		private void runDeleteCallback(List<Database.DeleteResult> results) {
+			for (Database.DeleteResult result : results) {
+				this.asyncDeleteCallback?.processDelete(result);
 			}
 		}
 
@@ -709,9 +765,17 @@ global class MockDml extends Dml {
 		 */
 		private void runSaveCallbackIfAsync(List<Database.SaveResult> results) {
 			if (this.isOperationAsync == true) {
-				for (Database.SaveResult result : results) {
-					this.asyncSaveCallback?.processSave(result);
-				}
+				this.runSaveCallback(results);
+			}
+		}
+
+		/**
+		 * @description Passes each result to the caller's async save callback
+		 * @param results The insert's or update's results
+		 */
+		private void runSaveCallback(List<Database.SaveResult> results) {
+			for (Database.SaveResult result : results) {
+				this.asyncSaveCallback?.processSave(result);
 			}
 		}
 
@@ -920,11 +984,11 @@ global class MockDml extends Dml {
 		/**
 		 * @description Keys the event by its EventUuid
 		 * @param record The published event
-		 * @param records The map to add the event to
+		 * @param eventsByUuid The map to add the event to
 		 */
-		global override void addRecordToMap(SObject record, Map<String, Object> records) {
+		global override void addRecordToMap(SObject record, Map<String, Object> eventsByUuid) {
 			String uuid = this.getUuid(record);
-			records?.put(uuid, record);
+			eventsByUuid?.put(uuid, record);
 		}
 
 		/**
@@ -934,7 +998,7 @@ global class MockDml extends Dml {
 		 */
 		global override SObject setRecordId(SObject record) {
 			Uuid eventUuid = Uuid.randomUuid();
-			return new MockRecord(record)?.setField(EVENT_UUID_FIELD, eventUuid)?.toSObject();
+			return new MockRecord(record)?.setField(MockDml.EVENT_UUID_FIELD, eventUuid)?.toSObject();
 		}
 
 		/**
@@ -943,7 +1007,7 @@ global class MockDml extends Dml {
 		 * @return The event's EventUuid
 		 */
 		private String getUuid(SObject record) {
-			return (String) record?.get(EVENT_UUID_FIELD);
+			return (String) record?.get(MockDml.EVENT_UUID_FIELD);
 		}
 	}
 
@@ -960,10 +1024,10 @@ global class MockDml extends Dml {
 		/**
 		 * @description Keys the record by its Id
 		 * @param record The processed record
-		 * @param records The map to add the record to
+		 * @param recordsById The map to add the record to
 		 */
-		global override void addRecordToMap(SObject record, Map<String, Object> records) {
-			records?.put(record?.Id, record);
+		global override void addRecordToMap(SObject record, Map<String, Object> recordsById) {
+			recordsById?.put(record?.Id, record);
 		}
 
 		/**
@@ -972,10 +1036,8 @@ global class MockDml extends Dml {
 		 * @return The same record, with its Id set
 		 */
 		global override SObject setRecordId(SObject record) {
-			if (record?.Id == null) {
-				SObjectType objectType = record?.getSObjectType();
-				record.Id = MockRecord.initRecordId(objectType);
-			}
+			SObjectType objectType = record?.getSObjectType();
+			record.Id = record?.Id ?? MockRecord.initRecordId(objectType);
 			return record;
 		}
 	}
@@ -983,11 +1045,11 @@ global class MockDml extends Dml {
 	/** @description Tracks each savepoint by its index in the transaction, so tests can find a particular one */
 	global class SavepointHistory {
 		/** @description Each savepoint, keyed by its index in the transaction */
-		private Map<Integer, MockDml.Savepoint> savepointMap;
+		private Map<Integer, MockDml.Savepoint> savepointsByIndex;
 
 		/** @description Private, since callers read the one in MockDml.SAVEPOINTS */
 		private SavepointHistory() {
-			this.savepointMap = new Map<Integer, MockDml.Savepoint>{};
+			this.savepointsByIndex = new Map<Integer, MockDml.Savepoint>{};
 		}
 
 		/**
@@ -995,7 +1057,7 @@ global class MockDml extends Dml {
 		 * @return List of all MockDml.Savepoint objects
 		 */
 		global List<MockDml.Savepoint> getAll() {
-			return this.savepointMap?.values();
+			return this.savepointsByIndex?.values();
 		}
 
 		/**
@@ -1004,7 +1066,7 @@ global class MockDml extends Dml {
 		 * @return The MockDml.Savepoint at the specified index
 		 */
 		global MockDml.Savepoint get(Integer index) {
-			return this.savepointMap?.get(index);
+			return this.savepointsByIndex?.get(index);
 		}
 
 		/**
@@ -1024,7 +1086,7 @@ global class MockDml extends Dml {
 		private void add(System.Savepoint savepoint) {
 			Integer index = this.getIndexFrom(savepoint);
 			MockDml.Savepoint savepointInfo = new MockDml.Savepoint(savepoint, index);
-			this.savepointMap?.put(index, savepointInfo);
+			this.savepointsByIndex?.put(index, savepointInfo);
 		}
 
 		/**
@@ -1064,16 +1126,6 @@ global class MockDml extends Dml {
 			this.captureCurrentState();
 		}
 
-		/**
-		 * @description Copies the mock database, unless resetOnRollback is false
-		 * Without a copy, a rollback to this savepoint leaves the mock database as it is
-		 */
-		private void captureCurrentState() {
-			if (MockDml.MockDatabase?.resetOnRollback == true) {
-				this.savepointState = MockDml.MockDatabase?.snapshot();
-			}
-		}
-
 		/** @description Drops the copy, so a later rollback to this savepoint leaves the mock database as it is */
 		private void release() {
 			this.wasReleased = true;
@@ -1087,6 +1139,16 @@ global class MockDml extends Dml {
 		private void rollback() {
 			MockDml.MockDatabase = this.savepointState?.snapshot() ?? MockDml.MockDatabase;
 			this.wasRolledBack = true;
+		}
+
+		/**
+		 * @description Copies the mock database, unless resetOnRollback is false
+		 * Without a copy, a rollback to this savepoint leaves the mock database as it is
+		 */
+		private void captureCurrentState() {
+			if (MockDml.MockDatabase?.resetOnRollback == true) {
+				this.savepointState = MockDml.MockDatabase?.snapshot();
+			}
 		}
 	}
 
@@ -1124,18 +1186,6 @@ global class MockDml extends Dml {
 		}
 
 		/**
-		 * @description Sets the Id of each record the conversion links to
-		 * @param records The account, contact and opportunity; null entries are skipped
-		 * @return This LeadConvertResult instance for method chaining
-		 */
-		private LeadConvertResult setIds(List<SObject> records) {
-			for (SObject record : records) {
-				this.setId(record);
-			}
-			return this;
-		}
-
-		/**
 		 * @description Sets the Id that matches the record's type
 		 * @param record A lead, account, contact or opportunity; other types and null are ignored
 		 * @return This LeadConvertResult instance for method chaining
@@ -1150,6 +1200,18 @@ global class MockDml extends Dml {
 				this.leadid = record?.Id;
 			} else if (objectType == Opportunity.SObjectType) {
 				this.opportunityid = record?.Id;
+			}
+			return this;
+		}
+
+		/**
+		 * @description Sets the Id of each record the conversion links to
+		 * @param records The account, contact and opportunity; null entries are skipped
+		 * @return This LeadConvertResult instance for method chaining
+		 */
+		private LeadConvertResult setIds(List<SObject> records) {
+			for (SObject record : records) {
+				this.setId(record);
 			}
 			return this;
 		}
@@ -1169,15 +1231,6 @@ global class MockDml extends Dml {
 		}
 
 		/**
-		 * @description Removes the Id, since a failed insert's result has none
-		 * @return This RecordResult instance for method chaining
-		 */
-		private Result clearId() {
-			this.id = null;
-			return this;
-		}
-
-		/**
 		 * @description Uses the record's Id, or generates one for a successful platform event, which has none
 		 * @param record The record the result is for
 		 * @return This RecordResult instance for method chaining
@@ -1188,6 +1241,15 @@ global class MockDml extends Dml {
 			} else if (this.success == true) {
 				this.id = MockRecord.initRecordId(record?.getSObjectType());
 			}
+			return this;
+		}
+
+		/**
+		 * @description Removes the Id, since a failed insert's result has none
+		 * @return This RecordResult instance for method chaining
+		 */
+		private Result clearId() {
+			this.id = null;
 			return this;
 		}
 	}
@@ -1223,13 +1285,6 @@ global class MockDml extends Dml {
 		}
 
 		/**
-		 * @description Sets the result's Id fields from the record, in the shape its Database result type uses
-		 * @param record The record the result is for
-		 * @return This Result instance for method chaining
-		 */
-		protected abstract Result setId(SObject record);
-
-		/**
 		 * @description Builds a successful result for the record
 		 * @param record The record the result is for
 		 */
@@ -1238,6 +1293,13 @@ global class MockDml extends Dml {
 			this.errors = new List<MockError>{};
 			this.setId(record);
 		}
+
+		/**
+		 * @description Sets the result's Id fields from the record, in the shape its Database result type uses
+		 * @param record The record the result is for
+		 * @return This Result instance for method chaining
+		 */
+		protected abstract Result setId(SObject record);
 
 		/**
 		 * @description Adds an error, which makes the result a failure

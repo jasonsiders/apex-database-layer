@@ -17,7 +17,6 @@ global inherited sharing virtual class Dml {
 	 * @param factory The DatabaseLayer factory instance
 	 */
 	public Dml(DatabaseLayer factory) {
-		// Access this class's methods via the `DatabaseLayer.Dml` static property
 	}
 
 	/**
@@ -70,14 +69,14 @@ global inherited sharing virtual class Dml {
 	/**
 	 * @description Converts leads using the specified access level and default all-or-none setting
 	 * @param leadsToConvert List of Database.LeadConvert objects to process
-	 * @param level System access level for the operation
+	 * @param accessLevel System access level for the operation
 	 * @return List of Database.LeadConvertResult objects
 	 */
 	global List<Database.LeadConvertResult> doConvert(
 		List<Database.LeadConvert> leadsToConvert,
-		System.AccessLevel level
+		System.AccessLevel accessLevel
 	) {
-		return this.doConvert(leadsToConvert, true, level);
+		return this.doConvert(leadsToConvert, true, accessLevel);
 	}
 
 	/**
@@ -153,11 +152,11 @@ global inherited sharing virtual class Dml {
 	/**
 	 * @description Converts a single lead using the specified access level and default all-or-none setting
 	 * @param leadToConvert Database.LeadConvert object to process
-	 * @param level System access level for the operation
+	 * @param accessLevel System access level for the operation
 	 * @return Database.LeadConvertResult object
 	 */
-	global Database.LeadConvertResult doConvert(Database.LeadConvert leadToConvert, System.AccessLevel level) {
-		return this.doConvert(new List<Database.LeadConvert>{ leadToConvert }, level)?.get(0);
+	global Database.LeadConvertResult doConvert(Database.LeadConvert leadToConvert, System.AccessLevel accessLevel) {
+		return this.doConvert(new List<Database.LeadConvert>{ leadToConvert }, accessLevel)?.get(0);
 	}
 
 	/**
@@ -1567,7 +1566,7 @@ global inherited sharing virtual class Dml {
 		/** @description The number of records being operated on, for plugins and logs */
 		global Integer numRecords {
 			get {
-				return this.getNumRecords();
+				return this.countRecords();
 			}
 		}
 		/** @description The name of the SObjectType being operated on, if known, for plugins and logs */
@@ -1607,7 +1606,6 @@ global inherited sharing virtual class Dml {
 				DatabaseLayer.Plugins.Dml?.processPostDml(this, results);
 				return results;
 			} catch (Exception error) {
-				// Lets the plugin act on the failure, ex: to log it, before the caller sees it
 				DatabaseLayer.Plugins.Dml?.processDmlError(this, error);
 				throw error;
 			}
@@ -1742,8 +1740,8 @@ global inherited sharing virtual class Dml {
 		// **** PRIVATE **** //
 		/** @description The access level's name, since System.AccessLevel doesn't serialize to JSON */
 		private String accessLevelName {
-			// Unlike other enums, it has no name(), and toString() doesn't output its name either
 			get {
+				// Unlike other enums, it has no name(), and toString() doesn't output its name either
 				return DatabaseLayer.Utils.AccessLevels.getName(this.accessLevel);
 			}
 		}
@@ -1790,11 +1788,12 @@ global inherited sharing virtual class Dml {
 		 * @description Counts the records or leads the operation acts on
 		 * @return The count, or 0 if there are none
 		 */
-		private Integer getNumRecords() {
-			Integer recordCount = (this.operation == Dml.Operation.DO_CONVERT)
-				? this.leadsToConvert?.size()
-				: this.records?.size();
-			return recordCount ?? 0;
+		private Integer countRecords() {
+			if (this.operation == Dml.Operation.DO_CONVERT) {
+				return this.leadsToConvert?.size() ?? 0;
+			} else {
+				return this.records?.size() ?? 0;
+			}
 		}
 
 		/**
@@ -1806,7 +1805,7 @@ global inherited sharing virtual class Dml {
 				return Database.LeadConvert.class.getName();
 			} else if (this.records?.size() == 1) {
 				// Single records are always passed to a generic List<SObject>
-				// Multiple records shouldn't use this method, since they could contain multiple SObjectTypes
+				// Multiple records could mix SObjectTypes, so they use the list's declared type instead
 				return this.records?.get(0)?.getSObjectType()?.toString();
 			} else {
 				return this.records?.getSObjectType()?.toString() ?? SObject.class.getName();

@@ -67,7 +67,8 @@ private class DmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(true, result?.isSuccess(), 'DML failed: ' + result?.getErrors());
-		Account saved = [SELECT Name FROM Account WHERE Id = :result.getId()];
+		Id accountId = result?.getId();
+		Account saved = [SELECT Name FROM Account WHERE Id = :accountId];
 		Assert.areEqual(255, saved?.Name?.length(), 'Name was not truncated');
 	}
 
@@ -183,7 +184,7 @@ private class DmlTest {
 	}
 
 	@IsTest
-	private static void shouldInsertImmediateWithAccessLevel() {
+	private static void shouldDoInsertImmediateWithAccessLevel() {
 		Account account = DmlTest.initAccount();
 		System.TypeException caught;
 
@@ -432,10 +433,10 @@ private class DmlTest {
 	@IsTest
 	private static void shouldDoUpsertWithExternalIdField() {
 		Account toUpsert = DmlTest.initAccount();
-		SObjectField field = Account.Id;
+		SObjectField externalIdField = Account.Id;
 
 		Test.startTest();
-		Database.UpsertResult result = DatabaseLayer.Dml?.doUpsert(toUpsert, field);
+		Database.UpsertResult result = DatabaseLayer.Dml?.doUpsert(toUpsert, externalIdField);
 		Test.stopTest();
 
 		Assert.areEqual(true, result?.isSuccess(), 'DML failed: ' + result?.getErrors());
@@ -846,7 +847,8 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldDoPublishWithAccessLevel() {
-		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
+		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
+		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(pluginName);
 		BatchApexErrorEvent event = new BatchApexErrorEvent();
 
 		Test.startTest();
@@ -1007,14 +1009,15 @@ private class DmlTest {
 		DatabaseLayer.Dml.releaseSavepoint(savepoint);
 		Test.stopTest();
 
+		Integer numAccounts = [SELECT COUNT() FROM Account];
 		Assert.isNotNull(savepoint, 'Did not set a savepoint');
-		Assert.areEqual(0, [SELECT COUNT() FROM Account], 'DML operation was not rolled back');
+		Assert.areEqual(0, numAccounts, 'DML operation was not rolled back');
 	}
 
 	@IsTest
 	private static void shouldBlockSetSavepointPastTheStatementLimit() {
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.dmlStatements = Limits.getLimitDmlStatements();
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
+		fakeLimits.dmlStatements = Limits.getLimitDmlStatements();
 
 		Test.startTest();
 		try {
@@ -1030,13 +1033,14 @@ private class DmlTest {
 	private static void shouldRollbackPastTheStatementLimit() {
 		// At the limit, the platform's uncatchable error aborts the transaction, and with it the work to undo
 		Account account = DmlTest.initAccount();
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
 
 		Test.startTest();
 		// A savepoint set before Test.startTest() doesn't exist after it
 		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
 		DatabaseLayer.Dml.doInsert(account);
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.dmlStatements = Limits.getLimitDmlStatements();
+		// Reports the limit spent only now, since setSavepoint and doInsert check it
+		fakeLimits.dmlStatements = Limits.getLimitDmlStatements();
 		DatabaseLayer.Dml.rollback(savepoint);
 		Test.stopTest();
 
@@ -1046,11 +1050,13 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldBlockReleaseSavepointPastTheStatementLimit() {
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
+
 		Test.startTest();
 		// A savepoint set before Test.startTest() doesn't exist after it
 		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.dmlStatements = Limits.getLimitDmlStatements();
+		// Reports the limit spent only now, since setSavepoint checks it
+		fakeLimits.dmlStatements = Limits.getLimitDmlStatements();
 		try {
 			DatabaseLayer.Dml.releaseSavepoint(savepoint);
 			Assert.fail('Did not throw a DatabaseLayer.LimitException');
@@ -1062,11 +1068,12 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldBlockDmlPastTheStatementLimit() {
-		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
+		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
+		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(pluginName);
 		Account account = DmlTest.initAccount();
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.dmlStatements = Limits.getLimitDmlStatements();
-		String expected = 'Too many DML statements: ' + (fake.dmlStatements + 1);
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
+		fakeLimits.dmlStatements = Limits.getLimitDmlStatements();
+		String expectedMessage = 'Too many DML statements: ' + (fakeLimits.dmlStatements + 1);
 		Exception caught;
 
 		Test.startTest();
@@ -1078,7 +1085,7 @@ private class DmlTest {
 		}
 		Test.stopTest();
 
-		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
+		Assert.areEqual(expectedMessage, caught?.getMessage(), 'Wrong message');
 		Assert.isNull(account?.Id, 'Inserted the record');
 		Assert.areEqual(
 			1,
@@ -1092,9 +1099,9 @@ private class DmlTest {
 		Account firstAccount = DmlTest.initAccount();
 		Account secondAccount = DmlTest.initAccount();
 		List<Account> accounts = new List<Account>{ firstAccount, secondAccount };
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.dmlRows = Limits.getLimitDmlRows() - 1;
-		String expected = 'Too many DML rows: ' + (fake.dmlRows + accounts?.size());
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
+		fakeLimits.dmlRows = Limits.getLimitDmlRows() - 1;
+		String expectedMessage = 'Too many DML rows: ' + (fakeLimits.dmlRows + accounts?.size());
 		Exception caught;
 
 		Test.startTest();
@@ -1106,15 +1113,15 @@ private class DmlTest {
 		}
 		Test.stopTest();
 
-		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
+		Assert.areEqual(expectedMessage, caught?.getMessage(), 'Wrong message');
 		Assert.isNull(accounts?.get(0)?.Id, 'Inserted the records');
 	}
 
 	@IsTest
 	private static void shouldAllowEmptyDmlPastTheStatementLimit() {
 		// DML on an empty list spends no statement
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.dmlStatements = Limits.getLimitDmlStatements();
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
+		fakeLimits.dmlStatements = Limits.getLimitDmlStatements();
 
 		Test.startTest();
 		List<Database.SaveResult> results = DatabaseLayer.Dml.doInsert(new List<Account>{});
@@ -1127,8 +1134,8 @@ private class DmlTest {
 	private static void shouldPublishPastTheStatementLimit() {
 		// Publish-immediately events spend a separate budget, which Apex can't tell apart, so publish isn't checked
 		BatchApexErrorEvent event = new BatchApexErrorEvent();
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.dmlStatements = Limits.getLimitDmlStatements();
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
+		fakeLimits.dmlStatements = Limits.getLimitDmlStatements();
 
 		Test.startTest();
 		Database.SaveResult result = DatabaseLayer.Dml.doPublish(event);
@@ -1141,8 +1148,8 @@ private class DmlTest {
 	private static void shouldNotCheckAsyncDmlAgainstTheStatementLimit() {
 		// DML on external objects spends no DML statements or rows
 		Account account = DmlTest.initAccount();
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.dmlStatements = Limits.getLimitDmlStatements();
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
+		fakeLimits.dmlStatements = Limits.getLimitDmlStatements();
 		System.TypeException caught;
 
 		Test.startTest();
@@ -1161,8 +1168,8 @@ private class DmlTest {
 	private static void shouldNotCheckImmediateDmlAgainstTheStatementLimit() {
 		// DML on external objects spends no DML statements or rows
 		Account account = DmlTest.initAccount();
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.dmlStatements = Limits.getLimitDmlStatements();
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
+		fakeLimits.dmlStatements = Limits.getLimitDmlStatements();
 		System.TypeException caught;
 
 		Test.startTest();
@@ -1179,7 +1186,8 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldRunPreAndPostProcessorPluginLogic() {
-		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
+		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
+		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(pluginName);
 		Account account = DmlTest.initAccount();
 
 		Test.startTest();
@@ -1192,7 +1200,8 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldRunPluginErrorLogic() {
-		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
+		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
+		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(pluginName);
 		Account account = DmlTest.initAccount();
 
 		Test.startTest();
@@ -1250,9 +1259,7 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldSerializeDmlRequestForRecords() {
-		// The Dml.Request may be used in plugins for a variety of purposes, including logging
-		// For this reason, we should make sure the request is JSON-serializable,
-		// despite containing several fields that are not typically allowed in JSON
+		// Plugins may log the request as JSON, though several of its fields don't serialize on their own
 		Lead lead = DatabaseLayerTestUtils.initLead();
 		List<Lead> leads = new List<Lead>{ lead };
 		Dml.Request request = DatabaseLayer.Dml.initRequest(Dml.Operation.DO_INSERT, leads);
@@ -1266,9 +1273,7 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldSerializeDmlRequestForLeadConverts() {
-		// The Dml.Request may be used in plugins for a variety of purposes, including logging
-		// For this reason, we should make sure the request is JSON-serializable,
-		// despite containing several fields that are not typically allowed in JSON
+		// Plugins may log the request as JSON, though several of its fields don't serialize on their own
 		Lead lead = (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
 		Database.LeadConvert leadToConvert = DmlTest.initLeadConvert(lead);
 		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>{ leadToConvert };
