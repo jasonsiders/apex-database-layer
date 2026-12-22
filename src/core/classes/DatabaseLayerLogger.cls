@@ -12,7 +12,8 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	/**
 	 * @description Reads the log levels from the LoggerPreAndPostLevel and LoggerErrorLevel parameters
 	 */
-	protected DatabaseLayerLogger() {
+	// Private, so only the inner loggers can extend this class
+	private DatabaseLayerLogger() {
 		this.preAndPostLevel = this.readLevel('LoggerPreAndPostLevel', System.LoggingLevel.FINEST);
 		this.errorLevel = this.readLevel('LoggerErrorLevel', System.LoggingLevel.ERROR);
 	}
