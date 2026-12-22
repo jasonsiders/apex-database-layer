@@ -1,22 +1,12 @@
 /**
- * @description The built-in loggers' shared logic: each logs every DML and SOQL operation before and after it runs, and
- * when it fails. Register DatabaseLayerLogger.DebugOnly or DatabaseLayerLogger.Nebula as the DmlPreAndPostProcessor
- * and/or SoqlPreAndPostProcessor parameter. The LoggerPreAndPostLevel and LoggerErrorLevel parameters set their levels.
+ * @description Shared logic of the built-in loggers, which log each DML and SOQL operation before, after, and on error
+ * Register DebugOnly or Nebula as a *PreAndPostProcessor parameter; the Logger*Level parameters set the levels
  */
 public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, Soql.PreAndPostProcessor {
-	/** @description The level of entries logged before and after each operation **/
+	/** @description The level of entries logged before and after each operation */
 	private final System.LoggingLevel preAndPostLevel;
-	/** @description The level of entries logged when an operation fails **/
+	/** @description The level of entries logged when an operation fails */
 	private final System.LoggingLevel errorLevel;
-
-	/**
-	 * @description Reads the log levels from the LoggerPreAndPostLevel and LoggerErrorLevel parameters
-	 */
-	// Private, so only the inner loggers can extend this class
-	private DatabaseLayerLogger() {
-		this.preAndPostLevel = this.readLevel('LoggerPreAndPostLevel', System.LoggingLevel.FINEST);
-		this.errorLevel = this.readLevel('LoggerErrorLevel', System.LoggingLevel.ERROR);
-	}
 
 	// **** PUBLIC **** //
 	/**
@@ -72,7 +62,8 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	}
 
 	/**
-	 * @description Logs a SOQL operation after it runs. Results other than records, ex: a count, go in the message.
+	 * @description Logs a SOQL operation after it runs
+	 * Results other than records, ex: a count, go in the message
 	 * @param request The SOQL request that ran
 	 * @param results The operation's results
 	 */
@@ -99,7 +90,6 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		}
 	}
 
-	// **** PROTECTED **** //
 	/**
 	 * @description Writes one entry wherever the logger logs
 	 * @param entry The entry to write
@@ -107,8 +97,7 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	protected abstract void writeEntry(DatabaseLayerLogger.LogEntry entry);
 
 	/**
-	 * @description Checks whether a level writes entries. Checked before building an entry, so NONE skips
-	 * serializing its request and records.
+	 * @description Checked before building an entry, so NONE skips serializing its request and records
 	 * @param level The level
 	 * @return True unless the level is NONE
 	 */
@@ -116,7 +105,191 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		return level != System.LoggingLevel.NONE;
 	}
 
+	/** @description Logs each DML and SOQL operation with System.debug */
+	// Writing to System.debug is this class's job
+	@SuppressWarnings('PMD.AvoidDebugStatements')
+	public class DebugOnly extends DatabaseLayerLogger {
+		/**
+		 * @description Writes one entry with System.debug, with any records and results in its message
+		 * @param entry The entry to write
+		 */
+		protected override void writeEntry(DatabaseLayerLogger.LogEntry entry) {
+			// Written into the message, since System.debug can't attach them
+			entry?.addSerialized('Records', entry?.records);
+			entry?.addSerialized('Results', entry?.databaseResults);
+			String message = entry?.toMessage();
+			System.debug(entry?.level, message);
+		}
+	}
+
+	/**
+	 * @description Logs to Nebula Logger v4.14.10+ through its CallableLogger, so this package doesn't depend on Nebula
+	 * Without Nebula, it warns once and does nothing; it never saves the log, which the caller's Logger.saveLog does
+	 */
+	public class Nebula extends DatabaseLayerLogger {
+		/** @description Nebula Logger's CallableLogger, or null when Nebula isn't installed */
+		private System.Callable nebulaCallable;
+		/** @description Whether Nebula takes databaseResultList, which came with the ignoreOrigin action */
+		private Boolean canAttachDatabaseResults;
+
+		/** @description Uses Nebula's CallableLogger, when Nebula is installed */
+		// Public, since Type.newInstance can't call a protected or private constructor
+		public Nebula() {
+			System.Callable nebulaCallable = this.findNebulaLogger();
+			this.connect(nebulaCallable);
+		}
+
+		/**
+		 * @description Uses the given CallableLogger
+		 * Tests pass a fake, since CI orgs don't have Nebula installed
+		 * @param nebulaCallable Nebula's CallableLogger, or null
+		 */
+		@TestVisible
+		private Nebula(System.Callable nebulaCallable) {
+			this.connect(nebulaCallable);
+		}
+
+		/**
+		 * @description Adds one entry to Nebula's log, tagged apex-database-layer
+		 * @param entry The entry to write
+		 */
+		protected override void writeEntry(DatabaseLayerLogger.LogEntry entry) {
+			Map<String, Object> arguments = this.buildArguments(entry);
+			this.nebulaCallable?.call('newEntry', arguments);
+		}
+
+		/**
+		 * @description Turns off every entry without Nebula, so the logger does nothing
+		 * @param level The entry's level
+		 * @return True when Nebula is installed and the level isn't NONE
+		 */
+		protected override Boolean isEnabled(System.LoggingLevel level) {
+			return this.nebulaCallable != null && super.isEnabled(level);
+		}
+
+		/**
+		 * @description Builds the arguments of CallableLogger's newEntry action
+		 * @param entry The entry to write
+		 * @return The arguments
+		 */
+		private Map<String, Object> buildArguments(DatabaseLayerLogger.LogEntry entry) {
+			List<Object> attachedResults = this.canAttachDatabaseResults ? entry?.databaseResults : null;
+			List<Object> writtenResults = this.canAttachDatabaseResults ? null : entry?.databaseResults;
+			entry?.addSerialized('Results', writtenResults);
+			Map<String, Object> arguments = this.buildRequiredArguments(entry);
+			// Nebula throws on a null value for these arguments, so leave each out instead
+			this.putIfPresent(arguments, 'recordList', entry?.records);
+			this.putIfPresent(arguments, 'exception', entry?.error);
+			this.putIfPresent(arguments, 'databaseResultList', attachedResults);
+			return arguments;
+		}
+
+		/**
+		 * @description Builds the newEntry arguments every entry has: its level, message, and tags
+		 * @param entry The entry to write, with everything its message needs already added
+		 * @return The arguments
+		 */
+		private Map<String, Object> buildRequiredArguments(DatabaseLayerLogger.LogEntry entry) {
+			String message = entry?.toMessage();
+			// Nebula v4.14.10 through v4.15.x read tags as a List<String>
+			List<String> tags = new List<String>{ 'apex-database-layer' };
+			return new Map<String, Object>{
+				'loggingLevel' => entry?.level?.name(),
+				'message' => message,
+				'tags' => tags
+			};
+		}
+
+		/**
+		 * @description Tells a CallableLogger to ignore the framework's classes in each entry's origin
+		 * Without one, warns that the logger won't log
+		 * @param nebulaCallable Nebula's CallableLogger, or null
+		 */
+		private void connect(System.Callable nebulaCallable) {
+			this.nebulaCallable = nebulaCallable;
+			this.canAttachDatabaseResults = this.ignoreOrigins();
+			this.warnAboutMissingNebula();
+		}
+
+		/**
+		 * @description Finds Nebula's CallableLogger: managed installs use the Nebula namespace, unlocked ones none
+		 * @return A new CallableLogger, or null when Nebula isn't installed
+		 */
+		private System.Callable findNebulaLogger() {
+			// An empty namespace, since the managed package's Type.forName('CallableLogger') can't see local classes
+			Type callableType = Type.forName('Nebula', 'CallableLogger') ?? Type.forName('', 'CallableLogger');
+			Object logger = callableType?.newInstance();
+			return (logger instanceof System.Callable) ? (System.Callable) logger : null;
+		}
+
+		/**
+		 * @description Tells Nebula to ignore each framework class in entry origins
+		 * Versions without ignoreOrigin return isSuccess false for it, and also lack databaseResultList
+		 * @return Whether Nebula is installed and has the ignoreOrigin action
+		 */
+		private Boolean ignoreOrigins() {
+			List<System.Type> origins = new List<System.Type>{
+				DatabaseLayer.class,
+				DatabaseLayerLogger.class,
+				Dml.class,
+				MockDml.class,
+				MockRecord.class,
+				MockSoql.class,
+				Soql.class
+			};
+			Iterator<System.Type> remainingOrigins = origins?.iterator();
+			Boolean isSupported = true;
+			// Stops at the first failure, since each one costs a caught exception inside Nebula
+			while (isSupported && remainingOrigins?.hasNext() == true) {
+				System.Type origin = remainingOrigins?.next();
+				isSupported = this.ignoreOrigin(origin);
+			}
+			return isSupported;
+		}
+
+		/**
+		 * @description Tells Nebula to ignore one class in entry origins
+		 * @param origin The class to ignore
+		 * @return Whether Nebula ignored it
+		 */
+		private Boolean ignoreOrigin(System.Type origin) {
+			Map<String, Object> arguments = new Map<String, Object>{ 'apexType' => origin };
+			Object output = this.nebulaCallable?.call('ignoreOrigin', arguments);
+			Map<String, Object> outputsByName = (Map<String, Object>) output;
+			return outputsByName?.get('isSuccess') == true;
+		}
+
+		/** @description Warns with System.debug that Nebula isn't installed */
+		// Written with System.debug, since there's no Nebula to write it to
+		@SuppressWarnings('PMD.AvoidDebugStatements')
+		private void warnAboutMissingNebula() {
+			if (this.nebulaCallable == null) {
+				String source = DatabaseLayerLogger.Nebula.class.getName();
+				String message = source + ': Nebula Logger isn\'t installed, so this plugin won\'t log anything';
+				System.debug(System.LoggingLevel.WARN, message);
+			}
+		}
+
+		/**
+		 * @description Adds an argument when it has a value
+		 * @param arguments The newEntry arguments
+		 * @param key The argument's name
+		 * @param value The argument's value, or null
+		 */
+		private void putIfPresent(Map<String, Object> arguments, String key, Object value) {
+			if (value != null) {
+				arguments?.put(key, value);
+			}
+		}
+	}
 	// **** PRIVATE **** //
+	/** @description Reads the log levels from the LoggerPreAndPostLevel and LoggerErrorLevel parameters */
+	// Private, so only the inner loggers can extend this class
+	private DatabaseLayerLogger() {
+		this.preAndPostLevel = this.readLevel('LoggerPreAndPostLevel', System.LoggingLevel.FINEST);
+		this.errorLevel = this.readLevel('LoggerErrorLevel', System.LoggingLevel.ERROR);
+	}
+
 	/**
 	 * @description Starts an entry for a DML operation, ex: "DML: Processed UPDATE", with its request and records
 	 * @param level The entry's level
@@ -167,40 +340,17 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		return result;
 	}
 
-	// **** INNER **** //
-	/**
-	 * @description Logs each DML and SOQL operation with System.debug
-	 */
-	// Writing to System.debug is this class's job
-	@SuppressWarnings('PMD.AvoidDebugStatements')
-	public class DebugOnly extends DatabaseLayerLogger {
-		/**
-		 * @description Writes one entry with System.debug, with any records and results in its message
-		 * @param entry The entry to write
-		 */
-		protected override void writeEntry(DatabaseLayerLogger.LogEntry entry) {
-			// Written into the message, since System.debug can't attach them
-			entry?.addSerialized('Records', entry?.records);
-			entry?.addSerialized('Results', entry?.databaseResults);
-			String message = entry?.toMessage();
-			System.debug(entry?.level, message);
-		}
-	}
-
-	/**
-	 * @description One entry from a built-in logger: its level, the parts of its message, and what a logger may
-	 * attach to it
-	 */
+	/** @description One entry from a built-in logger: its level, its message's parts, and what a logger may attach */
 	private class LogEntry {
-		/** @description The entry's level **/
+		/** @description The entry's level */
 		public final System.LoggingLevel level;
-		/** @description The parts of the entry's message **/
+		/** @description The parts of the entry's message */
 		public final List<String> lines;
-		/** @description The records the operation read or changed, or null **/
+		/** @description The records the operation read or changed, or null */
 		public List<SObject> records;
-		/** @description The Database.*Results a DML operation returned, or null **/
+		/** @description The Database.*Results a DML operation returned, or null */
 		public List<Object> databaseResults;
-		/** @description The exception a failed operation threw, or null **/
+		/** @description The exception a failed operation threw, or null */
 		public Exception error;
 
 		/**
@@ -224,8 +374,7 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		}
 
 		/**
-		 * @description Adds a SOQL operation's results to the entry: records as its records, anything else, ex: a
-		 * count, to its message
+		 * @description Adds a SOQL operation's results: records as its records, anything else, ex: a count, to its message
 		 * @param results The operation's results
 		 */
 		private void addQueryResults(Object results) {
@@ -256,162 +405,6 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		 */
 		private String toMessage() {
 			return String.join(this.lines, '\n---\n');
-		}
-	}
-
-	/**
-	 * @description Logs each DML and SOQL operation to Nebula Logger through its CallableLogger class, so this
-	 * package doesn't depend on Nebula. Needs Nebula v4.14.10 or later; without Nebula, it warns once and does nothing.
-	 * It never saves the log; the caller's own Logger.saveLog call saves its entries.
-	 */
-	public class Nebula extends DatabaseLayerLogger {
-		/** @description Nebula Logger's CallableLogger, or null when Nebula isn't installed **/
-		private System.Callable nebulaCallable;
-		/** @description Whether Nebula takes the databaseResultList argument, which came with the ignoreOrigin action **/
-		private Boolean canAttachDatabaseResults;
-
-		/**
-		 * @description Uses Nebula's CallableLogger, when Nebula is installed
-		 */
-		// Public, since Type.newInstance can't call a protected or private constructor
-		public Nebula() {
-			System.Callable nebulaCallable = this.findNebulaLogger();
-			this.connect(nebulaCallable);
-		}
-
-		/**
-		 * @description Uses the given CallableLogger. Tests pass a fake, since CI orgs don't have Nebula installed.
-		 * @param nebulaCallable Nebula's CallableLogger, or null
-		 */
-		@TestVisible
-		private Nebula(System.Callable nebulaCallable) {
-			this.connect(nebulaCallable);
-		}
-
-		/**
-		 * @description Adds one entry to Nebula's log, tagged apex-database-layer
-		 * @param entry The entry to write
-		 */
-		protected override void writeEntry(DatabaseLayerLogger.LogEntry entry) {
-			Map<String, Object> arguments = this.buildArguments(entry);
-			this.nebulaCallable?.call('newEntry', arguments);
-		}
-
-		/**
-		 * @description Turns off every entry without Nebula, so the logger does nothing
-		 * @param level The entry's level
-		 * @return True when Nebula is installed and the level isn't NONE
-		 */
-		protected override Boolean isEnabled(System.LoggingLevel level) {
-			return this.nebulaCallable != null && super.isEnabled(level);
-		}
-
-		/**
-		 * @description Builds the arguments of CallableLogger's newEntry action
-		 * @param entry The entry to write
-		 * @return The arguments
-		 */
-		private Map<String, Object> buildArguments(DatabaseLayerLogger.LogEntry entry) {
-			List<Object> attachedResults = this.canAttachDatabaseResults ? entry?.databaseResults : null;
-			List<Object> writtenResults = this.canAttachDatabaseResults ? null : entry?.databaseResults;
-			entry?.addSerialized('Results', writtenResults);
-			String message = entry?.toMessage();
-			// Nebula v4.14.10 through v4.15.x read tags as a List<String>
-			List<String> tags = new List<String>{ 'apex-database-layer' };
-			Map<String, Object> arguments = new Map<String, Object>{
-				'loggingLevel' => entry?.level?.name(),
-				'message' => message,
-				'tags' => tags
-			};
-			// Nebula throws on a null value for these arguments, so leave each out instead
-			this.putIfPresent(arguments, 'recordList', entry?.records);
-			this.putIfPresent(arguments, 'exception', entry?.error);
-			this.putIfPresent(arguments, 'databaseResultList', attachedResults);
-			return arguments;
-		}
-
-		/**
-		 * @description Tells a CallableLogger to ignore the framework's classes in each entry's origin. Without one,
-		 * warns that the logger won't log.
-		 * @param nebulaCallable Nebula's CallableLogger, or null
-		 */
-		private void connect(System.Callable nebulaCallable) {
-			this.nebulaCallable = nebulaCallable;
-			this.canAttachDatabaseResults = this.ignoreOrigins();
-			this.warnAboutMissingNebula();
-		}
-
-		/**
-		 * @description Finds Nebula's CallableLogger: managed installs use the Nebula namespace, unlocked ones none
-		 * @return A new CallableLogger, or null when Nebula isn't installed
-		 */
-		private System.Callable findNebulaLogger() {
-			// An empty namespace, since the managed package's Type.forName('CallableLogger') can't see local classes
-			Type callableType = Type.forName('Nebula', 'CallableLogger') ?? Type.forName('', 'CallableLogger');
-			Object logger = callableType?.newInstance();
-			return (logger instanceof System.Callable) ? (System.Callable) logger : null;
-		}
-
-		/**
-		 * @description Tells Nebula to ignore each framework class in entry origins
-		 * @return Whether Nebula is installed and has the ignoreOrigin action. Older versions return isSuccess false
-		 * for it, and also lack the databaseResultList argument
-		 */
-		private Boolean ignoreOrigins() {
-			List<System.Type> origins = new List<System.Type>{
-				DatabaseLayer.class,
-				DatabaseLayerLogger.class,
-				Dml.class,
-				MockDml.class,
-				MockRecord.class,
-				MockSoql.class,
-				Soql.class
-			};
-			Iterator<System.Type> remainingOrigins = origins?.iterator();
-			Boolean isSupported = true;
-			// Stops at the first failure, since each one costs a caught exception inside Nebula
-			while (isSupported && remainingOrigins?.hasNext() == true) {
-				System.Type origin = remainingOrigins?.next();
-				isSupported = this.ignoreOrigin(origin);
-			}
-			return isSupported;
-		}
-
-		/**
-		 * @description Tells Nebula to ignore one class in entry origins
-		 * @param origin The class to ignore
-		 * @return Whether Nebula ignored it
-		 */
-		private Boolean ignoreOrigin(System.Type origin) {
-			Map<String, Object> arguments = new Map<String, Object>{ 'apexType' => origin };
-			Object output = this.nebulaCallable?.call('ignoreOrigin', arguments);
-			Map<String, Object> outputParams = (Map<String, Object>) output;
-			return outputParams?.get('isSuccess') == true;
-		}
-
-		/**
-		 * @description Warns with System.debug that Nebula isn't installed
-		 */
-		// Written with System.debug, since there's no Nebula to write it to
-		@SuppressWarnings('PMD.AvoidDebugStatements')
-		private void warnAboutMissingNebula() {
-			if (this.nebulaCallable == null) {
-				String source = DatabaseLayerLogger.Nebula.class.getName();
-				String message = source + ': Nebula Logger isn\'t installed, so this plugin won\'t log anything';
-				System.debug(System.LoggingLevel.WARN, message);
-			}
-		}
-
-		/**
-		 * @description Adds an argument when it has a value
-		 * @param arguments The newEntry arguments
-		 * @param key The argument's name
-		 * @param value The argument's value, or null
-		 */
-		private void putIfPresent(Map<String, Object> arguments, String key, Object value) {
-			if (value != null) {
-				arguments?.put(key, value);
-			}
 		}
 	}
 }

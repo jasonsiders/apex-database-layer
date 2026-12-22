@@ -1,16 +1,12 @@
 /**
- * @description Mock implementation of the Duplicates class for testing duplicate detection logic.
- * Provides a fluent API for simulating duplicate record detection results without hitting the database.
- * Allows tests to configure expected duplicate matches, errors, and field differences.
+ * @description Simulates duplicate detection, so tests don't depend on the org's duplicate rules
+ * Tests build each object type's results, matches, errors, and field differences with a fluent API
  */
 @SuppressWarnings('PMD.AvoidGlobalModifier,PMD.CognitiveComplexity')
 @IsTest
 global class MockDuplicates extends Duplicates {
-	// **** STATIC **** //
-	/**
-	 * @description The current simulator instance controlling duplicate detection behavior.
-	 * Access this property to verify which simulator is configured in tests.
-	 */
+	// **** PUBLIC **** //
+	/** @description The simulator that decides each record's result; a BaseSimulator unless a test sets its own */
 	global static MockDuplicates.Simulator simulator { get; private set; }
 
 	static {
@@ -33,7 +29,7 @@ global class MockDuplicates extends Duplicates {
 	 */
 	global static MockDuplicates.BaseSimulator setMock() {
 		if (MockDuplicates.simulator instanceof MockDuplicates.BaseSimulator) {
-			// Don't overwrite the base simulator if already configured!
+			// Keeps the results a test already configured on it
 			return (MockDuplicates.BaseSimulator) MockDuplicates.simulator;
 		} else {
 			MockDuplicates.Simulator baseSimulator = new MockDuplicates.BaseSimulator();
@@ -41,27 +37,34 @@ global class MockDuplicates extends Duplicates {
 		}
 	}
 
-	// **** MEMBER **** //
 	/**
-	 * @description Constructor for MockDuplicates. Access this via DatabaseLayer.Duplicates after enabling mocks.
+	 * @description Reach it through DatabaseLayer.Duplicates after DatabaseLayer.useMocks()
 	 * @param factory The DatabaseLayer factory instance
 	 */
 	public MockDuplicates(DatabaseLayer factory) {
 		super(factory);
 	}
 
+	/**
+	 * @description Builds a request that asks the simulator instead of Datacloud
+	 * @param records The records to check for duplicates
+	 * @return The simulated request
+	 */
 	public override Duplicates.Request initRequest(List<SObject> records) {
 		return new MockDuplicates.Request(records);
 	}
 
-	// **** INNER **** //
-	/**
-	 * @description Represents additional information associated with a duplicate match record.
-	 * Provides a fluent API for building match metadata with navigation back to parent objects.
-	 */
+	/** @description A mock name-value pair on a match record, with up() and toTop() back to its parents */
 	global class AdditionalInformationMap extends Duplicates.AdditionalInformationMap {
+		/** @description The match record this belongs to, for up() */
 		private transient MockDuplicates.MatchRecord parent;
 
+		/**
+		 * @description Built through MatchRecord.addAdditionalInfo, which links it to its parent
+		 * @param parent The match record this belongs to
+		 * @param name The entry's name
+		 * @param value The entry's value
+		 */
 		private AdditionalInformationMap(MockDuplicates.MatchRecord parent, String name, String value) {
 			super(null);
 			this.setName(name);
@@ -107,8 +110,8 @@ global class MockDuplicates extends Duplicates {
 	}
 
 	/**
-	 * @description Represents the possible FieldDiff.difference values.
-	 * @see https://developer.salesforce.com/docs/atlas.en-us.apexref.meta/apexref/apex_class_Datacloud_FieldDiff.htm#apex_Datacloud_FieldDiff_getDifference
+	 * @description The values Datacloud.FieldDiff.getDifference() returns, without their IS_ prefix
+	 * See https://developer.salesforce.com/docs/atlas.en-us.apexref.meta/apexref/apex_class_Datacloud_FieldDiff.htm
 	 */
 	global enum DiffType {
 		IS_DIFFERENT,
@@ -116,14 +119,18 @@ global class MockDuplicates extends Duplicates {
 		IS_SAME
 	}
 
-	/**
-	 * @description Represents a duplicate rule result with match results and save behavior.
-	 * Provides a fluent API for building duplicate detection results for a specific rule.
-	 */
+	/** @description A mock duplicate rule's result, with its matches and save behavior */
 	global class DuplicateResult extends Duplicates.DuplicateResult {
+		/** @description The result this rule belongs to, for up() */
 		private transient MockDuplicates.FindDuplicatesResult parent;
+		/** @description The object the rule checks, which addMatch() uses by default */
 		private transient SObjectType objectType;
 
+		/**
+		 * @description Built through FindDuplicatesResult.addRule, with a mock rule name that allows saving
+		 * @param parent The result this rule belongs to
+		 * @param objectType The object the rule checks
+		 */
 		private DuplicateResult(MockDuplicates.FindDuplicatesResult parent, SObjectType objectType) {
 			super(null);
 			this.duplicateRuleEntityType = objectType?.toString();
@@ -137,7 +144,7 @@ global class MockDuplicates extends Duplicates {
 
 		/**
 		 * @description Adds a match result for a specific SObjectType
-		 * @param objectType the SObjectType associated with the match result
+		 * @param objectType The SObjectType associated with the match result
 		 * @return The created MatchResult instance for method chaining
 		 */
 		global MockDuplicates.MatchResult addMatch(SObjectType objectType) {
@@ -210,13 +217,17 @@ global class MockDuplicates extends Duplicates {
 		}
 	}
 
-	/**
-	 * @description Represents a field-level difference between records.
-	 * Provides a fluent API for specifying how fields differ in duplicate matches.
-	 */
+	/** @description A mock field difference on a match record */
 	global class FieldDiff extends Duplicates.FieldDiff {
+		/** @description The match record this belongs to, for up() */
 		private transient MockDuplicates.MatchRecord parent;
 
+		/**
+		 * @description Built through MatchRecord.addFieldDiff, which links it to its parent
+		 * @param parent The match record this belongs to
+		 * @param name The field's API name
+		 * @param difference How the field differs
+		 */
 		private FieldDiff(MockDuplicates.MatchRecord parent, String name, MockDuplicates.DiffType difference) {
 			super(null);
 			this.parent = parent;
@@ -261,15 +272,13 @@ global class MockDuplicates extends Duplicates {
 		}
 	}
 
-	/**
-	 * @description Represents the top-level result of a duplicate detection operation.
-	 * Contains duplicate rule results and any errors encountered.
-	 */
+	/** @description A mock top-level result for one record, with its duplicate rule results and errors */
 	global virtual class FindDuplicatesResult extends Duplicates.FindDuplicatesResult {
+		/** @description The object this result applies to, which addRule() uses by default */
 		private transient SObjectType objectType;
 
 		/**
-		 * @description Constructor for FindDuplicatesResult
+		 * @description Starts with no rule results or errors
 		 * @param objectType The SObjectType this result applies to
 		 */
 		global FindDuplicatesResult(SObjectType objectType) {
@@ -337,13 +346,16 @@ global class MockDuplicates extends Duplicates {
 		}
 	}
 
-	/**
-	 * @description Represents a specific matched record in a duplicate detection result.
-	 * Contains the record, confidence score, field differences, and additional information.
-	 */
+	/** @description A mock matching record, with its confidence, field differences, and additional information */
 	global class MatchRecord extends Duplicates.MatchRecord {
+		/** @description The match result this belongs to, for up() */
 		private transient MockDuplicates.MatchResult parent;
 
+		/**
+		 * @description Built through MatchResult.addRecord, with 100% confidence
+		 * @param parent The match result this belongs to
+		 * @param record The matching record
+		 */
 		private MatchRecord(MockDuplicates.MatchResult parent, SObject record) {
 			super(null);
 			this.additionalInformation = new List<MockDuplicates.AdditionalInformationMap>{};
@@ -360,13 +372,13 @@ global class MockDuplicates extends Duplicates {
 		 * @return The created AdditionalInformationMap instance for method chaining
 		 */
 		global MockDuplicates.AdditionalInformationMap addAdditionalInfo(String name, String value) {
-			MockDuplicates.AdditionalInformationMap info = new MockDuplicates.AdditionalInformationMap(
+			MockDuplicates.AdditionalInformationMap informationMap = new MockDuplicates.AdditionalInformationMap(
 				this,
 				name,
 				value
 			);
-			this.additionalInformation?.add(info);
-			return info;
+			this.additionalInformation?.add(informationMap);
+			return informationMap;
 		}
 
 		/**
@@ -383,7 +395,7 @@ global class MockDuplicates extends Duplicates {
 
 		/**
 		 * @description Adds a field difference to this match record
-		 * @param field The SObjectField to add tot he match record
+		 * @param field The SObjectField to add to the match record
 		 * @param difference The type of difference (IS_DIFFERENT, IS_NULL, or IS_SAME)
 		 * @return The created FieldDiff instance for method chaining
 		 */
@@ -436,16 +448,15 @@ global class MockDuplicates extends Duplicates {
 		}
 	}
 
-	/**
-	 * @description Represents the results from a specific matching rule.
-	 * Contains matched records and any errors encountered during matching.
-	 */
+	/** @description A mock matching rule's result, with its matching records and errors */
 	global class MatchResult extends Duplicates.MatchResult {
+		/** @description The object the rule matches, which addRecord() uses by default */
 		private transient SObjectType objectType;
+		/** @description The duplicate rule result this belongs to, for up() */
 		private transient MockDuplicates.DuplicateResult parent;
 
 		/**
-		 * @description Constructor for MatchResult
+		 * @description Starts with a mock engine and rule name, and no records or errors
 		 * @param parent The parent DuplicateResult instance
 		 * @param objectType The SObjectType for the match result
 		 */
@@ -555,28 +566,25 @@ global class MockDuplicates extends Duplicates {
 		}
 	}
 
-	/**
-	 * @description Default simulator implementation that allows callers to inject simple simulation logic.
-	 * Provides methods to configure expected FindDuplicatesResults for each SObjectType.
-	 */
+	/** @description The default simulator: returns the result a test configured for each record's object type */
 	global class BaseSimulator implements MockDuplicates.Simulator {
-		// Allows callers to inject simple simulation logic for each SObjectType
+		/** @description The exception every call throws, or null */
 		private transient Exception exceptionToThrow;
+		/** @description The result each object type returns, by object API name */
 		private transient Map<String, MockDuplicates.FindDuplicatesResult> resultsByType;
 
+		/** @description Private, so callers get one through MockDuplicates.setMock() */
 		private BaseSimulator() {
-			// Can only be constructed from within this file, or by calling MockDuplicates.setMock()
 			this.resultsByType = new Map<String, MockDuplicates.FindDuplicatesResult>{};
 		}
 
 		/**
 		 * @description Retrieves the configured FindDuplicatesResult for an object type
+		 * Every record of the type gets this same result
 		 * @param objectApiName The API name of the SObject type
 		 * @return The configured FindDuplicatesResult, or null if not configured
 		 */
 		global MockDuplicates.FindDuplicatesResult get(String objectApiName) {
-			// Retrieve the FindDuplicateResult configured for the given SObjectType
-			// An instance of this result object will be returned for each record of this type
 			return this.resultsByType?.get(objectApiName);
 		}
 
@@ -612,10 +620,9 @@ global class MockDuplicates extends Duplicates {
 		/**
 		 * @description Configures and returns a FindDuplicatesResult for an object type
 		 * @param objectType The SObjectType to configure results for
-		 * @return This instance for method chaining
+		 * @return The type's result, reused if the type already has one
 		 */
 		global MockDuplicates.FindDuplicatesResult withResults(SObjectType objectType) {
-			// Define the FindDuplicateResults that will be returned for the current SObjectType
 			String objectApiName = objectType?.toString();
 			MockDuplicates.FindDuplicatesResult result = this.get(objectApiName) ??
 				new MockDuplicates.FindDuplicatesResult(objectType);
@@ -630,7 +637,8 @@ global class MockDuplicates extends Duplicates {
 		 */
 		public MockDuplicates.FindDuplicatesResult simulate(SObject record) {
 			if (this.exceptionToThrow != null) {
-				throw this.exceptionToThrow;
+				Exception error = this.exceptionToThrow;
+				throw error;
 			} else {
 				SObjectType objectType = record?.getSObjectType();
 				return this.get(objectType) ?? new MockDuplicates.FindDuplicatesResult(objectType);
@@ -639,18 +647,15 @@ global class MockDuplicates extends Duplicates {
 	}
 
 	/**
-	 * @description Represents the DuplicateResult's allowSave Boolean in an explicit way.
-	 * ALLOW means records can be saved despite duplicates, BLOCK prevents saving.
+	 * @description Names the DuplicateResult's allowSave Boolean
+	 * ALLOW means records can be saved despite duplicates, BLOCK prevents saving
 	 */
 	global enum SaveBehavior {
 		ALLOW,
 		BLOCK
 	}
 
-	/**
-	 * @description Interface for custom simulator implementations.
-	 * Implement this interface to provide custom duplicate detection logic in tests.
-	 */
+	/** @description Implement it to give tests custom duplicate detection logic, then pass it to setMock */
 	global interface Simulator {
 		/**
 		 * @description Simulates duplicate detection for a given record
@@ -660,17 +665,38 @@ global class MockDuplicates extends Duplicates {
 		MockDuplicates.FindDuplicatesResult simulate(SObject record);
 	}
 
+	// **** PRIVATE **** //
+	/** @description A findDuplicates call that asks the simulator, after the checks Datacloud makes */
 	private class Request extends Duplicates.Request {
+		/** @description The object types seen so far, since Datacloud rejects a call that mixes them */
 		private transient Set<String> uniqueSObjectTypes;
 
+		/**
+		 * @description Holds the records until process runs
+		 * @param records The records to check for duplicates
+		 */
 		private Request(List<SObject> records) {
 			super(records);
 			this.uniqueSObjectTypes = new Set<String>{};
 		}
 
+		/**
+		 * @description Checks the records the way Datacloud does, then simulates each one's result
+		 * @return One result per record
+		 * @throws System.HandledException When Datacloud would reject the records
+		 */
 		public override List<Duplicates.FindDuplicatesResult> process() {
+			this.validateInputSize(this.records);
+			return this.simulateResults();
+		}
+
+		/**
+		 * @description Asks the simulator for each record's result
+		 * @return One result per record
+		 * @throws System.HandledException When the records mix object types
+		 */
+		private List<Duplicates.FindDuplicatesResult> simulateResults() {
 			List<Duplicates.FindDuplicatesResult> results = new List<Duplicates.FindDuplicatesResult>{};
-			this.validateInputSize(records);
 			for (SObject record : this.records) {
 				this.validateSObjectTypes(record);
 				Duplicates.FindDuplicatesResult result = MockDuplicates.simulator?.simulate(record);
@@ -679,28 +705,39 @@ global class MockDuplicates extends Duplicates {
 			return results;
 		}
 
+		/**
+		 * @description Mimics Datacloud, which accepts 1 to 50 records
+		 * See https://developer.salesforce.com/docs/atlas.en-us.apexref.meta/apexref/apex_class_Datacloud_FindDuplicatesResult.htm
+		 * @param records The records to check
+		 * @throws System.HandledException When there are no records, or more than 50
+		 */
 		private void validateInputSize(List<SObject> records) {
-			// Mimic standard behavior, which limits the number of inputs between 1-50
-			// https://developer.salesforce.com/docs/atlas.en-us.apexref.meta/apexref/apex_class_Datacloud_FindDuplicatesResult.htm
 			Integer size = records?.size() ?? 0;
 			if (size == 0) {
-				String msg = 'The list of records to check is null or empty.';
-				throw new System.HandledException(msg);
+				String message = 'The list of records to check is null or empty.';
+				System.HandledException error = new System.HandledException(message);
+				throw error;
 			} else if (size > 50) {
-				String msg = 'The number of records to check is greater than the permitted batch size.';
-				throw new System.HandledException(msg);
+				String message = 'The number of records to check is greater than the permitted batch size.';
+				System.HandledException error = new System.HandledException(message);
+				throw error;
 			}
 		}
 
+		/**
+		 * @description Mimics Datacloud, which rejects a call that mixes object types
+		 * See https://developer.salesforce.com/docs/atlas.en-us.apexref.meta/apexref/apex_class_Datacloud_FindDuplicatesResult.htm
+		 * @param record The next record
+		 * @throws System.HandledException When the record's type differs from an earlier record's
+		 */
 		private void validateSObjectTypes(SObject record) {
-			// Mimic standard behavior which restricts mixed SObjectTypes in the same call
-			// https://developer.salesforce.com/docs/atlas.en-us.apexref.meta/apexref/apex_class_Datacloud_FindDuplicatesResult.htm
 			String objectApiName = record?.getSObjectType()?.toString();
 			this.uniqueSObjectTypes?.add(objectApiName);
 			Integer size = this.uniqueSObjectTypes?.size() ?? 0;
 			if (size > 1) {
-				String msg = 'The list of records to check contains more than one type of record.';
-				throw new System.HandledException(msg);
+				String message = 'The list of records to check contains more than one type of record.';
+				System.HandledException error = new System.HandledException(message);
+				throw error;
 			}
 		}
 	}

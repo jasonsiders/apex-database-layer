@@ -1,6 +1,7 @@
 @SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class DatabaseLayerTest {
+	// **** TESTS **** //
 	@IsTest
 	private static void shouldInitCmdtObject() {
 		// There's only one CMDT object, and it can provision real or mock data in tests split by SObjectType
@@ -38,7 +39,6 @@ private class DatabaseLayerTest {
 		DatabaseLayer.useMocks();
 
 		Test.startTest();
-		// Now switch back to using real database objects
 		DatabaseLayer.useRealData();
 		Dml result = DatabaseLayer.Dml;
 		Test.stopTest();
@@ -74,7 +74,6 @@ private class DatabaseLayerTest {
 		DatabaseLayer.useMocks();
 
 		Test.startTest();
-		// Now switch back to using real database objects
 		DatabaseLayer.useRealData();
 		Duplicates result = DatabaseLayer.Duplicates;
 		Test.stopTest();
@@ -110,7 +109,6 @@ private class DatabaseLayerTest {
 		DatabaseLayer.useMocks();
 
 		Test.startTest();
-		// Now switch back to using real database objects
 		DatabaseLayer.useRealData();
 		Permissions result = DatabaseLayer.Permissions;
 		Test.stopTest();
@@ -146,7 +144,6 @@ private class DatabaseLayerTest {
 		DatabaseLayer.useMocks();
 
 		Test.startTest();
-		// Now switch back to using real database objects
 		DatabaseLayer.useRealData();
 		Soql result = DatabaseLayer.Soql?.newQuery(Account.SObjectType);
 		Test.stopTest();

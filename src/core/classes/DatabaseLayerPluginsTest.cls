@@ -102,13 +102,11 @@ private class DatabaseLayerPluginsTest {
 
 	// **** HELPER **** //
 	/**
-	 * @description A plugin that queries while it loads. Reading the real parameters does the same, and both queries
-	 * go through the plugins that are still loading.
+	 * @description A plugin that queries while it loads, as reading the real parameters does
+	 * Both queries go through the plugins that are still loading
 	 */
 	public class QueryingPlugin extends DatabaseLayerTestUtils.SamplePlugin {
-		/**
-		 * @description Runs a query through DatabaseLayer.Soql
-		 */
+		/** @description Runs a query through DatabaseLayer.Soql */
 		public QueryingPlugin() {
 			DatabaseLayer.Soql.newQuery(User.SObjectType)?.query();
 		}

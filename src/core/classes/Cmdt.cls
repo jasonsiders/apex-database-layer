@@ -1,19 +1,25 @@
 /**
- * @description Provides access to Custom Metadata Type records with caching and namespace support.
- * Supports both DeveloperName and qualified namespace__DeveloperName lookups.
+ * @description Provides access to Custom Metadata Type records with caching and namespace support
+ * Supports both DeveloperName and qualified namespace__DeveloperName lookups
  */
 @SuppressWarnings('PMD.AvoidGlobalModifier')
 global inherited sharing class Cmdt {
+	// **** CONSTANTS **** //
+	/** @description The field that holds a record's DeveloperName */
 	@TestVisible
 	private static final String DEVELOPER_NAME = 'DeveloperName';
+	/** @description The field that holds a record's namespace, which qualifies its DeveloperName */
 	private static final String NAMESPACE_PREFIX = 'NamespacePrefix';
+	/** @description Each type's repository, by object API name, so ofType reuses it */
 	@TestVisible
 	private static Map<String, Cmdt.Repository> repos = new Map<String, Cmdt.Repository>{};
+	/** @description Builds the repositories' queries; tests replace it to mock CMDT queries */
 	@TestVisible
 	private static DatabaseLayer.SoqlProvider soqlProvider;
 
+	// **** PUBLIC **** //
 	/**
-	 * @description Creates a new Cmdt instance with the specified DatabaseLayer factory.
+	 * @description Queries with a real SoqlProvider, unless a test set soqlProvider first
 	 * @param factory The DatabaseLayer factory to use for SOQL operations
 	 */
 	public Cmdt(DatabaseLayer factory) {
@@ -21,27 +27,28 @@ global inherited sharing class Cmdt {
 	}
 
 	/**
-	 * @description Gets or creates a Repository for the specified Custom Metadata Type.
+	 * @description Gets or creates a Repository for the specified Custom Metadata Type
 	 * @param objectType The SObjectType of the Custom Metadata Type
 	 * @return A Repository instance for accessing records of the specified type
 	 */
 	global Cmdt.Repository ofType(SObjectType objectType) {
 		String objectApiName = objectType?.toString();
-		Cmdt.Repository repo = Cmdt.repos?.get(objectApiName) ?? new Cmdt.Repository(objectType);
-		return repo;
+		Cmdt.Repository repository = Cmdt.repos?.get(objectApiName) ?? new Cmdt.Repository(objectType);
+		return repository;
 	}
 
-	// **** INNER **** //
 	/**
-	 * @description Virtual class used to accessing Custom Metadata Type records.
-	 * Provides methods for retrieving all records or specific instances by developer name.
+	 * @description Reads one Custom Metadata Type's records, by DeveloperName or namespace__DeveloperName
+	 * Virtual, so tests and callers can swap in their own with withRepository
 	 */
 	global virtual class Repository {
+		/** @description The type's records by qualified API name, or null until the first read */
 		protected Map<String, SObject> records;
+		/** @description The Custom Metadata Type this repository reads */
 		protected transient SObjectType objectType;
 
 		/**
-		 * @description Constructor for Repository class
+		 * @description Registers itself, so later ofType calls for the type return it
 		 * @param objectType The SObjectType of the Custom Metadata Type
 		 */
 		protected Repository(SObjectType objectType) {
@@ -50,20 +57,17 @@ global inherited sharing class Cmdt {
 		}
 
 		/**
-		 * @description Retrieves all Custom Metadata Type records as a map keyed by DeveloperName. Queries only on the
-		 * first call, and caches the records for later calls.
+		 * @description Retrieves all Custom Metadata Type records as a map keyed by DeveloperName
+		 * Queries only on the first call, and caches the records for later calls
 		 * @return Map of DeveloperName to SObject record
 		 */
 		global virtual Map<String, SObject> getAll() {
-			if (this.records == null) {
-				List<SObject> results = this.queryAll();
-				this.records = this.mapByQualifiedApiName(results);
-			}
+			this.records = this.records ?? this.queryRecordsByName();
 			return this.records;
 		}
 
 		/**
-		 * @description Retrieves a specific Custom Metadata Type record by its DeveloperName.
+		 * @description Retrieves a specific Custom Metadata Type record by its DeveloperName
 		 * @param qualifiedApiName The DeveloperName of the record to retrieve, including Namespace (if applicable)
 		 * @return The SObject record, or null if not found
 		 */
@@ -73,8 +77,8 @@ global inherited sharing class Cmdt {
 
 		/**
 		 * @description Inject a custom repository object to handle CMDT retrieval instead of the current instance
-		 * @param repository the repository object to use to retrieve objects of the current type going forward
-		 * @return the same repository object passed as an input
+		 * @param repository The repository object to use to retrieve objects of the current type going forward
+		 * @return The same repository object passed as an input
 		 */
 		global Cmdt.Repository withRepository(Cmdt.Repository repository) {
 			repository?.register();
@@ -86,7 +90,8 @@ global inherited sharing class Cmdt {
 		 * @return A Soql query builder instance
 		 */
 		protected virtual Soql buildQuery() {
-			Soql query = Cmdt.soqlProvider.newQuery(this.objectType)
+			Soql query = Cmdt.soqlProvider
+				?.newQuery(this.objectType)
 				?.setAccessLevel(System.AccessLevel.SYSTEM_MODE)
 				?.toSoql();
 			this.selectAllFieldsExceptLongText(query);
@@ -101,11 +106,7 @@ global inherited sharing class Cmdt {
 		protected Map<String, SObject> mapByQualifiedApiName(List<SObject> records) {
 			Map<String, SObject> results = new Map<String, SObject>{};
 			for (SObject record : records) {
-				String namespace = (String) record?.get(NAMESPACE_PREFIX);
-				String developerName = (String) record?.get(DEVELOPER_NAME);
-				Set<String> components = new Set<String>{ namespace, developerName };
-				components?.remove(null);
-				String key = String.join(components, '__');
+				String key = this.getQualifiedApiName(record);
 				results?.put(key, record);
 			}
 			return results;
@@ -119,9 +120,7 @@ global inherited sharing class Cmdt {
 			return this.buildQuery()?.query();
 		}
 
-		/**
-		 * @description Registers this repository instance for the associated SObjectType
-		 */
+		/** @description Registers this repository instance for the associated SObjectType */
 		protected void register() {
 			String objectApiName = this.objectType?.toString();
 			Cmdt.repos?.put(objectApiName, this);
@@ -135,21 +134,44 @@ global inherited sharing class Cmdt {
 			List<SObjectField> allFields = this.objectType?.getDescribe()?.fields?.getMap()?.values();
 			for (SObjectField field : allFields) {
 				DescribeFieldResult describe = field?.getDescribe();
-				Integer len = describe?.getLength() ?? 0;
-				if (len <= 255) {
+				Integer length = describe?.getLength() ?? 0;
+				if (length <= 255) {
 					query?.addSelect(field);
 				}
 			}
 		}
+
+		/**
+		 * @description Queries the type's records and maps them by qualified API name
+		 * @return The records, by qualified API name
+		 */
+		private Map<String, SObject> queryRecordsByName() {
+			List<SObject> results = this.queryAll();
+			return this.mapByQualifiedApiName(results);
+		}
+
+		/**
+		 * @description Joins a record's namespace, if any, and DeveloperName, the way Apex's getInstance keys them
+		 * @param record A custom metadata record
+		 * @return The record's qualified API name, ex: ns__Name, or Name without a namespace
+		 */
+		private String getQualifiedApiName(SObject record) {
+			String namespace = (String) record?.get(Cmdt.NAMESPACE_PREFIX);
+			String developerName = (String) record?.get(Cmdt.DEVELOPER_NAME);
+			Set<String> components = new Set<String>{ namespace, developerName };
+			components?.remove(null);
+			return String.join(components, '__');
+		}
 	}
 
+	// **** PRIVATE **** //
 	/**
-	 * @description Custom SoqlProvider that will always return a real (not mock) Soql object
-	 * This enables CMDT operations to use real Soql, even when MockSoql is used elsewhere
+	 * @description A SoqlProvider that always builds real Soql queries
+	 * CMDT reads stay real, even when tests mock every other query with MockSoql
 	 */
 	private class RealSoqlProvider extends DatabaseLayer.SoqlProvider {
 		/**
-		 * @description Constructor for RealSoqlProvider; the parent constructor already disables mocks
+		 * @description The parent constructor already turns mocks off
 		 * @param factory The DatabaseLayer factory to use for SOQL operations
 		 */
 		private RealSoqlProvider(DatabaseLayer factory) {

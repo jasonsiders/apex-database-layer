@@ -1,6 +1,7 @@
 @SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class DatabaseLayerUtilsTest {
+	// **** TESTS **** //
 	@IsTest
 	private static void shouldGetChildRelationshipFromLookupField() {
 		SObjectField field = Contact.AccountId;
@@ -33,14 +34,14 @@ private class DatabaseLayerUtilsTest {
 		// Asserts on the cache itself, since CPU time is too coarse (1ms) to compare reliably.
 		SObjectField field = Contact.AccountId;
 		DatabaseLayerUtils.ChildRelationships relationships = DatabaseLayer.Utils.ChildRelationships;
-		relationships.getChildRelationshipFrom(field);
-		Object cached = relationships.describes.get(Account.SObjectType);
+		relationships?.getChildRelationshipFrom(field);
+		Object cached = relationships?.describes?.get(Account.SObjectType);
 
 		Test.startTest();
-		relationships.getChildRelationshipFrom(field);
+		relationships?.getChildRelationshipFrom(field);
 		Test.stopTest();
 
-		Object current = relationships.describes.get(Account.SObjectType);
+		Object current = relationships?.describes?.get(Account.SObjectType);
 		Assert.isNotNull(cached, 'Did not cache the Account describe');
 		Assert.isTrue(cached === current, 'Rebuilt the cached Account describe');
 	}
@@ -149,44 +150,45 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldReturnWhateverMetadataIsDefinedInOrg() {
-		// Verify that getParameter() retrieves real org data without using SOQL:
 		String parameterName = 'DmlPreAndPostProcessor';
 		String expected = DatabaseLayerParameter__mdt.getInstance(parameterName)?.Value__c;
 		DatabaseLayerUtils utils = DatabaseLayer.Utils;
 
 		Test.startTest();
 		String result = utils?.getParameter(parameterName);
-		Assert.areEqual(0, Limits.getQueries(), 'Should not retrieve CMDT via SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Should not retrieve CMDT via SOQL');
 		Assert.areEqual(expected, result, 'Wrong DatabaseLayerParameter__mdt value');
 	}
 
 	@IsTest
 	private static void shouldReturnMockedMetadata() {
-		// To force your test to use a specific DatabaseLayerParameter__mdt record, add it to the mock:
 		String parameterName = 'Test_123';
 		String parameterValue = 'TestValue';
 		DatabaseLayerTestUtils.mockParameter(parameterName, parameterValue);
 
 		Test.startTest();
 		String result = DatabaseLayer.Utils.getParameter(parameterName);
-		Assert.areEqual(0, Limits.getQueries(), 'Should not retrieve CMDT via SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Should not retrieve CMDT via SOQL');
 		Assert.areEqual(parameterValue, result, 'Wrong parameter value');
 	}
 
 	@IsTest
-	private static void shouldReturnNullIfMockedEmtpyList() {
+	private static void shouldReturnNullIfMockedEmptyList() {
 		// Define an empty mock to ignore any defined DatabaseLayerParameter__mdt records in an org:
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType);
 
 		Test.startTest();
 		String result = DatabaseLayer.Utils.getParameter('DmlPreAndPostProcessor');
-		Assert.areEqual(0, Limits.getQueries(), 'Should not retrieve CMDT via SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Should not retrieve CMDT via SOQL');
 		Assert.isNull(result, 'Should not have returned a parameter value');
 	}
 
@@ -199,7 +201,7 @@ private class DatabaseLayerUtilsTest {
 		Test.stopTest();
 
 		Assert.isInstanceOfType(record, User.class, 'Did not create a User');
-		Assert.areEqual(record?.Id, recordId, 'Wrong Id');
+		Assert.areEqual(recordId, record?.Id, 'Wrong Id');
 	}
 
 	@IsTest
@@ -336,17 +338,15 @@ private class DatabaseLayerUtilsTest {
 	@IsTest
 	private static void shouldRejectAnUnknownRelationshipInAPath() {
 		DescribeSObjectResult caseDescribe = Case.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED);
-		Exception caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Utils.Schema.findLookups(caseDescribe, 'Contact.Bogus');
-		} catch (IllegalArgumentException error) {
-			caught = error;
+			Assert.fail('Did not reject an unknown relationship');
+		} catch (IllegalArgumentException expected) {
+			// As expected...
 		}
 		Test.stopTest();
-
-		Assert.isNotNull(caught, 'Did not reject an unknown relationship');
 	}
 
 	@IsTest
@@ -380,17 +380,19 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldRejectSystemModeWithoutTheOptIn() {
+		Exception caught;
+
 		Test.startTest();
-		Exception caughtError;
 		try {
 			DatabaseLayer.Utils.AccessLevels.parseOptedIn('SYSTEM_MODE', 'InvocableSoqlSystemMode');
+			Assert.fail('Allowed SYSTEM_MODE without the opt-in');
 		} catch (System.IllegalArgumentException error) {
-			caughtError = error;
+			caught = error;
 		}
 		Test.stopTest();
 
-		Assert.isNotNull(caughtError, 'Allowed SYSTEM_MODE without the opt-in');
-		Assert.isTrue(caughtError?.getMessage()?.contains('InvocableSoqlSystemMode'), 'Did not name the parameter');
+		Boolean namesParameter = caught?.getMessage()?.contains('InvocableSoqlSystemMode');
+		Assert.isTrue(namesParameter, 'Did not name the parameter');
 	}
 
 	@IsTest

@@ -12,6 +12,7 @@ private class MockDuplicatesTest {
 		DUPE_CONTACT = (Contact) new MockRecord(Schema.Contact.SObjectType)?.withId()?.toSObject();
 	}
 
+	// **** TESTS **** //
 	@IsTest
 	private static void shouldUseBaseSimulatorByDefault() {
 		Test.startTest();
@@ -66,26 +67,23 @@ private class MockDuplicatesTest {
 
 		Assert.areEqual(0, result?.getErrors()?.size(), 'Wrong # of errors');
 		Assert.areEqual(true, result?.isSuccess(), 'Wrong isSuccess value');
-		List<Duplicates.DuplicateResult> dupeResults = result?.getDuplicateResults();
-		Assert.areEqual(1, dupeResults?.size(), 'Wrong # of DuplicateResults');
-		Duplicates.DuplicateResult dupeResult = dupeResults?.get(0);
-		Assert.isTrue(dupeResult?.allowSave, 'Wrong allowSave value');
-		Assert.isTrue(
-			dupeResult?.duplicateRule?.startsWith('Mock_'),
-			'Wrong duplicateRule: ' + dupeResult?.duplicateRule
-		);
-		Assert.areEqual('Lead', dupeResult?.duplicateRuleEntityType, 'Wrong duplicateRuleEntityType value');
-		Assert.areEqual('Duplicate Alert', dupeResult?.errorMessage, 'Wrong errorMessage value');
-		List<Duplicates.MatchResult> matchResults = dupeResult?.getMatchResults();
-		Assert.areEqual(1, matchResults?.size(), 'Wrong duplicateRuleEntityType value');
+		List<Duplicates.DuplicateResult> duplicateResults = result?.getDuplicateResults();
+		Assert.areEqual(1, duplicateResults?.size(), 'Wrong # of DuplicateResults');
+		Duplicates.DuplicateResult duplicateResult = duplicateResults?.get(0);
+		Assert.isTrue(duplicateResult?.allowSave, 'Wrong allowSave value');
+		Boolean isMockDuplicateRule = duplicateResult?.duplicateRule?.startsWith('Mock_');
+		Assert.isTrue(isMockDuplicateRule, 'Wrong duplicateRule: ' + duplicateResult?.duplicateRule);
+		Assert.areEqual('Lead', duplicateResult?.duplicateRuleEntityType, 'Wrong duplicateRuleEntityType value');
+		Assert.areEqual('Duplicate Alert', duplicateResult?.errorMessage, 'Wrong errorMessage value');
+		List<Duplicates.MatchResult> matchResults = duplicateResult?.getMatchResults();
+		Assert.areEqual(1, matchResults?.size(), 'Wrong # of MatchResults');
 		Duplicates.MatchResult matchResult = matchResults?.get(0);
 		Assert.areEqual('Lead', matchResult?.entityType, 'Wrong entityType value');
 		Assert.areEqual(0, matchResult?.errors?.size(), 'Wrong # of MatchResult.errors');
 		Assert.areEqual('MockMatchEngine', matchResult?.matchEngine, 'Wrong matchEngine value');
-		Assert.isTrue(
-			matchResult?.rule?.startsWith('Mock_') == true,
-			'Wrong rule value: ' + matchResult?.rule + '\n' + JSON.serialize(matchResult)
-		);
+		Boolean isMockMatchRule = matchResult?.rule?.startsWith('Mock_') == true;
+		String serializedMatch = JSON.serialize(matchResult);
+		Assert.isTrue(isMockMatchRule, 'Wrong rule value: ' + matchResult?.rule + '\n' + serializedMatch);
 		List<Duplicates.MatchRecord> matchRecords = matchResult?.getMatchRecords();
 		Duplicates.MatchRecord matchRecord = matchRecords?.get(0);
 		Assert.areEqual(100.0, matchRecord?.matchConfidence, 'Wrong matchConfidence');
@@ -156,15 +154,14 @@ private class MockDuplicatesTest {
 			?.getMatchResults()
 			?.get(0)
 			?.getMatchRecords();
-		Assert.areEqual(2, matchRecords?.size(), 'Wrong # of match records');
 		Set<SObjectType> matchEntities = new Set<SObjectType>{};
 		for (Duplicates.MatchRecord matchRecord : matchRecords) {
 			SObjectType matchEntity = matchRecord?.getRecord()?.getSObjectType();
-			Assert.isFalse(matchEntities?.contains(matchEntity), matchEntity + ' is already matched');
 			matchEntities?.add(matchEntity);
 		}
-		Assert.isTrue(matchEntities?.contains(Contact.SObjectType), 'Does not contain Contact matches');
-		Assert.isTrue(matchEntities?.contains(Lead.SObjectType), 'Does not contain Lead matches');
+		Set<SObjectType> expectedEntities = new Set<SObjectType>{ Contact.SObjectType, Lead.SObjectType };
+		Assert.areEqual(2, matchRecords?.size(), 'Wrong # of match records');
+		Assert.areEqual(expectedEntities, matchEntities, 'Did not match one Contact and one Lead');
 	}
 
 	@IsTest
@@ -182,10 +179,10 @@ private class MockDuplicatesTest {
 		Duplicates.FindDuplicatesResult result = DatabaseLayer.Duplicates.findDuplicates(TEST_LEAD);
 		Test.stopTest();
 
-		Duplicates.DuplicateResult dupeResult = result?.getDuplicateResults()?.get(0);
-		Assert.areEqual(customRule, dupeResult?.getDuplicateRule(), 'Wrong duplicate rule');
-		Assert.areEqual(customError, dupeResult?.getErrorMessage(), 'Wrong error message');
-		Assert.areEqual(false, dupeResult?.isAllowSave(), 'Wrong allowSave');
+		Duplicates.DuplicateResult duplicateResult = result?.getDuplicateResults()?.get(0);
+		Assert.areEqual(customRule, duplicateResult?.getDuplicateRule(), 'Wrong duplicate rule');
+		Assert.areEqual(customError, duplicateResult?.getErrorMessage(), 'Wrong error message');
+		Assert.areEqual(false, duplicateResult?.isAllowSave(), 'Wrong allowSave');
 	}
 
 	@IsTest
@@ -213,29 +210,32 @@ private class MockDuplicatesTest {
 		Assert.areEqual(customRule, matchResult?.getRule(), 'Wrong match rule');
 		Assert.areEqual(1, matchResult?.getMatchRecords()?.size(), 'Wrong # of match records');
 		Duplicates.MatchRecord matchRecord = matchResult?.getMatchRecords()?.get(0);
-		List<Duplicates.AdditionalInformationMap> addInfos = matchRecord?.getAdditionalInformation();
-		Assert.areEqual(1, addInfos?.size(), 'Wrong # of additional informations');
-		Duplicates.AdditionalInformationMap addInfo = addInfos?.get(0);
-		Assert.areEqual('foo', addInfo?.getName(), 'Wrong AdditionalInformationMap.name');
-		Assert.areEqual('bar', addInfo?.getValue(), 'Wrong AdditionalInformationMap.value');
+		List<Duplicates.AdditionalInformationMap> additionalInformation = matchRecord?.getAdditionalInformation();
+		Assert.areEqual(1, additionalInformation?.size(), 'Wrong # of additional informations');
+		Duplicates.AdditionalInformationMap informationMap = additionalInformation?.get(0);
+		Assert.areEqual('foo', informationMap?.getName(), 'Wrong AdditionalInformationMap.name');
+		Assert.areEqual('bar', informationMap?.getValue(), 'Wrong AdditionalInformationMap.value');
 		List<Duplicates.FieldDiff> fieldDiffs = matchRecord?.getFieldDiffs();
 		Assert.areEqual(1, fieldDiffs?.size(), 'Wrong # of field diffs');
 		Duplicates.FieldDiff fieldDiff = fieldDiffs?.get(0);
+		String expectedDifference = diffType.name()?.removeStart('IS_');
 		Assert.areEqual(Lead.Email.toString(), fieldDiff?.getName(), 'Wrong FieldDiff.name');
-		Assert.areEqual(diffType.name()?.removeStart('IS_'), fieldDiff?.getDifference(), 'Wrong FieldDiff.difference');
+		Assert.areEqual(expectedDifference, fieldDiff?.getDifference(), 'Wrong FieldDiff.difference');
 	}
 
 	@IsTest
 	private static void shouldClearMatches() {
-		MockDuplicates.DuplicateResult dupeRule = MockDuplicates.setMock()?.withResults(Lead.SObjectType)?.addRule();
-		dupeRule?.addMatch();
-		dupeRule?.addMatch();
+		MockDuplicates.DuplicateResult duplicateRule = MockDuplicates.setMock()
+			?.withResults(Lead.SObjectType)
+			?.addRule();
+		duplicateRule?.addMatch();
+		duplicateRule?.addMatch();
 
 		Test.startTest();
-		dupeRule?.clearMatches();
+		duplicateRule?.clearMatches();
 		Test.stopTest();
 
-		Assert.areEqual(0, dupeRule?.getMatchResults()?.size(), 'Did not clear match results');
+		Assert.areEqual(0, duplicateRule?.getMatchResults()?.size(), 'Did not clear match results');
 	}
 
 	@IsTest
@@ -430,6 +430,22 @@ private class MockDuplicatesTest {
 	}
 
 	@IsTest
+	private static void shouldHaveNoDatacloudTypeForAMockAdditionalInformationMap() {
+		MockDuplicates.AdditionalInformationMap informationMap = MockDuplicates.setMock()
+			?.withResults(Lead.SObjectType)
+			?.addRule()
+			?.addMatch()
+			?.addRecord()
+			?.addAdditionalInfo('foo', 'bar');
+
+		Test.startTest();
+		Datacloud.AdditionalInformationMap nativeMap = informationMap?.toDatacloudType();
+		Test.stopTest();
+
+		Assert.isNull(nativeMap, 'A mock has no native Datacloud result');
+	}
+
+	@IsTest
 	private static void shouldThrowExceptionIfEmptyRecords() {
 		// The standard Datacloud.FindDuplicates.findDuplicates method requires at least 1 record
 		List<SObject> records = new List<SObject>{};
@@ -438,7 +454,7 @@ private class MockDuplicatesTest {
 		try {
 			DatabaseLayer.Duplicates.findDuplicates(records);
 			Assert.fail('Did not throw a System.HandledException');
-		} catch (System.HandledException error) {
+		} catch (System.HandledException expected) {
 			// As expected...
 		}
 		Test.stopTest();
@@ -453,7 +469,7 @@ private class MockDuplicatesTest {
 		try {
 			DatabaseLayer.Duplicates.findDuplicates(records);
 			Assert.fail('Did not throw a System.HandledException');
-		} catch (System.HandledException error) {
+		} catch (System.HandledException expected) {
 			// As expected...
 		}
 		Test.stopTest();
@@ -463,15 +479,16 @@ private class MockDuplicatesTest {
 	private static void shouldThrowExceptionIfMoreThan50Records() {
 		// The standard Datacloud.FindDuplicates.findDuplicates method does not allow more than 50 records at a time
 		List<SObject> records = new List<SObject>{};
-		for (Integer i = 0; i < 51; i++) {
-			records?.add(new Account());
+		for (Integer index = 0; index < 51; index++) {
+			Account record = new Account();
+			records?.add(record);
 		}
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Duplicates.findDuplicates(records);
 			Assert.fail('Did not throw a System.HandledException');
-		} catch (System.HandledException error) {
+		} catch (System.HandledException expected) {
 			// As expected...
 		}
 		Test.stopTest();
@@ -479,15 +496,13 @@ private class MockDuplicatesTest {
 
 	@IsTest
 	private static void shouldThrowExceptionIfMixedSObjectTypes() {
-		List<SObject> records = new List<SObject>{};
-		records?.add(new Account());
-		records?.add(new Contact());
+		List<SObject> records = new List<SObject>{ new Account(), new Contact() };
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Duplicates.findDuplicates(records);
 			Assert.fail('Did not throw a System.HandledException');
-		} catch (System.HandledException error) {
+		} catch (System.HandledException expected) {
 			// As expected...
 		}
 		Test.stopTest();
@@ -501,21 +516,21 @@ private class MockDuplicatesTest {
 		try {
 			DatabaseLayer.Duplicates.findDuplicates(TEST_LEAD);
 			Assert.fail('Did not throw a System.HandledException');
-		} catch (System.HandledException error) {
+		} catch (System.HandledException expected) {
 			// As expected...
 		}
 		Test.stopTest();
 	}
 
-	// **** INNER **** //
+	// **** HELPER **** //
+	/** @description A simulator that returns nothing, to test that setMock swaps in a custom simulator */
 	private class DummySimulator implements MockDuplicates.Simulator {
 		/**
-		 * @description A mock/empty simulator used to test the simulator mechanism
+		 * @description Returns null, since only the simulator's type matters to the test
 		 * @param record Each record in the findDuplicates call
 		 * @return A null MockDuplicates.FindDuplicatesResult object
 		 */
 		public MockDuplicates.FindDuplicatesResult simulate(SObject record) {
-			// The implementation here doesn't matter
 			return null;
 		}
 	}

@@ -343,8 +343,8 @@ public abstract inherited sharing class InvocableDml {
 		}
 
 		/**
-		 * @description Through JSON, since SObject.put rejects read-only, compound, and relationship fields, ex:
-		 * CreatedDate. Neither input record changes
+		 * @description Through JSON, since SObject.put rejects read-only, compound, and relationship fields
+		 * Neither input record changes
 		 * @param earlier The listed record
 		 * @param later A record with the same Id, whose populated fields win
 		 * @return A new record with both records' populated fields

@@ -1,6 +1,7 @@
 @SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class PermissionsTest {
+	// **** TESTS **** //
 	@IsTest
 	private static void shouldReturnFalseForUnknownPermission() {
 		Test.startTest();

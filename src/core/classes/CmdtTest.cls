@@ -3,15 +3,17 @@
 private class CmdtTest {
 	private static final SObjectType REAL_CMDT_OBJECT = DatabaseLayerParameter__mdt.SObjectType;
 
+	// **** TESTS **** //
 	@IsTest
 	private static void shouldQueryWhatIsInOrg() {
 		Cmdt.Repository repository = DatabaseLayer.Cmdt?.ofType(REAL_CMDT_OBJECT);
 
 		Test.startTest();
 		List<DatabaseLayerParameter__mdt> results = (List<DatabaseLayerParameter__mdt>) repository?.getAll()?.values();
-		Assert.areEqual(0, Limits.getQueries(), 'Should not count towards query limits');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Should not count towards query limits');
 		Integer numSettings = DatabaseLayerParameter__mdt.getAll()?.size();
 		Assert.areEqual(numSettings, results?.size(), 'Did not query what is in org');
 	}
@@ -19,7 +21,8 @@ private class CmdtTest {
 	@IsTest
 	private static void shouldGetAllInstances() {
 		List<DatabaseLayerParameter__mdt> settings = new List<DatabaseLayerParameter__mdt>{};
-		Integer numRecords = Integer.valueOf(Math.random() * 10) + 1;
+		Double randomCount = Math.random() * 10;
+		Integer numRecords = Integer.valueOf(randomCount) + 1;
 		for (Integer i = 0; i < numRecords; i++) {
 			DatabaseLayerParameter__mdt setting = CmdtTest.initMockSetting();
 			setting.DeveloperName = 'Test_Record_' + i;
@@ -46,9 +49,10 @@ private class CmdtTest {
 		Test.startTest();
 		Map<String, SObject> records = repo?.getAll();
 		DatabaseLayerParameter__mdt matching = (DatabaseLayerParameter__mdt) repo?.getInstance(settings?.DeveloperName);
-		Assert.areEqual(0, Limits.getQueries(), 'Should not have used SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Should not have used SOQL');
 		Assert.areEqual(1, records?.size(), 'Wrong # of records');
 		Assert.isNotNull(matching, 'Mock Record was not mapped');
 		Assert.areEqual(settings?.DeveloperName, matching?.DeveloperName, 'Wrong DeveloperName');
@@ -61,9 +65,10 @@ private class CmdtTest {
 
 		Test.startTest();
 		Map<String, SObject> records = DatabaseLayer.Cmdt.ofType(REAL_CMDT_OBJECT)?.getAll();
-		Assert.areEqual(0, Limits.getQueries(), 'Should not have used SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Should not have used SOQL');
 		Assert.areEqual(0, records?.size(), 'Wrong # of records');
 	}
 
@@ -134,7 +139,6 @@ private class CmdtTest {
 		String key = setting?.DeveloperName;
 		SObject before = DatabaseLayer.Cmdt.ofType(REAL_CMDT_OBJECT)?.getInstance(key);
 		Assert.isNotNull(before, 'Before: Did not find record');
-		// Now instantiate the mocks:
 		MockCmdt.mock(REAL_CMDT_OBJECT);
 
 		Test.startTest();
@@ -161,16 +165,17 @@ private class CmdtTest {
 	@IsTest
 	private static void shouldHandleSuccessiveMockCallsToSameObject() {
 		// Multiple mock() calls should *not* reset the mocked records:
+		Set<String> names = new Set<String>{ 'Test_Record_1', 'Test_Record_2', 'Test_Record_3' };
+
 		Test.startTest();
-		for (Integer i = 1; i < 4; i++) {
-			String name = 'Test_Record_' + i;
+		for (String name : names) {
 			DatabaseLayerParameter__mdt settings = new DatabaseLayerParameter__mdt(DeveloperName = name);
 			MockCmdt.mock(REAL_CMDT_OBJECT)?.add(settings);
-			Set<String> mocked = DatabaseLayer.Cmdt.ofType(REAL_CMDT_OBJECT)?.getAll()?.keySet();
-			Assert.areEqual(i, mocked?.size(), 'Wrong # of mocked records');
-			Assert.isTrue(mocked?.contains(name), 'Did not mock ' + i);
 		}
 		Test.stopTest();
+
+		Set<String> mocked = DatabaseLayer.Cmdt.ofType(REAL_CMDT_OBJECT)?.getAll()?.keySet();
+		Assert.areEqual(names, mocked, 'Did not keep every mocked record');
 	}
 
 	@IsTest
@@ -178,11 +183,10 @@ private class CmdtTest {
 		DatabaseLayerParameter__mdt mockSetting1 = new DatabaseLayerParameter__mdt(DeveloperName = 'Test_Record_1');
 		DatabaseLayerParameter__mdt mockSetting2 = new DatabaseLayerParameter__mdt(DeveloperName = 'Test_Record_2');
 		MockCmdt.mock(REAL_CMDT_OBJECT)?.add(mockSetting1)?.add(mockSetting2);
+		DatabaseLayerParameter__mdt mockSetting3 = new DatabaseLayerParameter__mdt(DeveloperName = 'Test_Record_3');
 
 		Test.startTest();
 		MockCmdt.reset(REAL_CMDT_OBJECT);
-		// After the reset, mock again, but with a new 3rd setting object:
-		DatabaseLayerParameter__mdt mockSetting3 = new DatabaseLayerParameter__mdt(DeveloperName = 'Test_Record_3');
 		MockCmdt.mock(REAL_CMDT_OBJECT)?.add(mockSetting3);
 		Test.stopTest();
 
@@ -198,8 +202,8 @@ private class CmdtTest {
 	@IsTest
 	private static void shouldUseCustomRepository() {
 		DatabaseLayerParameter__mdt setting = CmdtTest.initMockSetting();
-		CmdtTest.CustomRepository customRepo = (CmdtTest.CustomRepository) MockCmdt.mock(REAL_CMDT_OBJECT)
-			?.withRepository(new CmdtTest.CustomRepository(REAL_CMDT_OBJECT));
+		CmdtTest.CustomRepository customRepo = new CmdtTest.CustomRepository(REAL_CMDT_OBJECT);
+		MockCmdt.mock(REAL_CMDT_OBJECT)?.withRepository(customRepo);
 		customRepo?.add(setting);
 
 		Test.startTest();
@@ -225,32 +229,34 @@ private class CmdtTest {
 	}
 
 	// **** HELPER **** //
+	/**
+	 * @description Mocks the CMDT query itself, which callers don't do; tests of the real query path need it
+	 * @return The record the mocked query returns
+	 */
 	private static DatabaseLayerParameter__mdt initMockSetting() {
-		// Override the guardrails that discourage query mocking
-		// Callers won't normally mock CMDT queries in this way, this is just for framework testing only
+		// Overrides the guardrail that keeps CMDT queries real when other queries are mocked
 		Cmdt.soqlProvider = DatabaseLayer.Soql;
 		DatabaseLayer.useMocks();
 		DatabaseLayerParameter__mdt setting = new DatabaseLayerParameter__mdt(DeveloperName = 'Test_Record');
-		MockSoql.setGlobalMock().withResults(new List<DatabaseLayerParameter__mdt>{ setting });
+		List<DatabaseLayerParameter__mdt> results = new List<DatabaseLayerParameter__mdt>{ setting };
+		MockSoql.setGlobalMock()?.withResults(results);
 		// DatabaseLayer already cached the real records while loading its parameters
 		MockCmdt.reset(REAL_CMDT_OBJECT);
 		return setting;
 	}
 
-	// **** INNER **** //
-	/**
-	 * @description Counts each query, to show which calls hit the database
-	 */
+	/** @description Counts each query, to show which calls hit the database */
 	private class CountingRepository extends Cmdt.Repository {
-		/** @description The number of times this repository queried **/
-		private Integer numQueries = 0;
+		/** @description The number of times this repository queried */
+		private Integer numQueries;
 
 		/**
-		 * @description Constructor for CountingRepository
+		 * @description Starts with no queries counted
 		 * @param objectType The SObjectType of the Custom Metadata Type
 		 */
 		private CountingRepository(SObjectType objectType) {
 			super(objectType);
+			this.numQueries = 0;
 		}
 
 		/**
@@ -263,25 +269,36 @@ private class CmdtTest {
 		}
 	}
 
+	/** @description A repository that queries on every call, and extends the Cmdt API with getLastModified */
 	private class CustomRepository extends MockCmdt.Repository {
-		// This custom repository queries *every time*,
-		// and it includes additional methods that expand the Cmdt API
+		/**
+		 * @description Registers the repository for the type
+		 * @param objectType The SObjectType of the Custom Metadata Type
+		 */
 		private CustomRepository(SObjectType objectType) {
 			super(objectType);
 		}
 
+		/**
+		 * @description Queries every call, in place of the cached records
+		 * @return The records, by qualified API name
+		 */
 		public override Map<String, SObject> getAll() {
-			// This implementation queries
 			List<SObject> records = this.queryAll();
 			return this.mapByQualifiedApiName(records);
 		}
 
+		/**
+		 * @description Reads one record through getAll, so it queries too
+		 * @param qualifiedApiName The record's qualified API name
+		 * @return The record, or null
+		 */
 		public override SObject getInstance(String qualifiedApiName) {
 			return this.getAll()?.get(qualifiedApiName);
 		}
 
 		/**
-		 * @description This is an example of a method that can extend the API to meet more specialized use cases:
+		 * @description Shows a method that extends the Cmdt API for a specialized use case
 		 * @return The Last Modified CMDT record
 		 */
 		public SObject getLastModified() {

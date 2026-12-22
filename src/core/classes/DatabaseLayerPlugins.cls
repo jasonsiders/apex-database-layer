@@ -1,34 +1,22 @@
-/**
- * @description Loads the DML and SOQL plugins that DatabaseLayerParameter__mdt records register
- */
+/** @description Loads the DML and SOQL plugins that DatabaseLayerParameter__mdt records register */
 public class DatabaseLayerPlugins {
 	// **** CONSTANTS **** //
-	/**
-	 * @description The DatabaseLayerParameter__mdt API name that the framework uses to identify a configured DML Plugin
-	 */
+	/** @description The DatabaseLayerParameter__mdt that names the DML plugin's class */
 	private static final String DML_PLUGIN_PARAM = 'DmlPreAndPostProcessor';
-	/**
-	 * @description The DatabaseLayerParameter__mdt API name that the framework uses to identify a configured SOQL Plugin
-	 */
+	/** @description The DatabaseLayerParameter__mdt that names the SOQL plugin's class */
 	private static final String SOQL_PLUGIN_PARAM = 'SoqlPreAndPostProcessor';
 
 	// **** PUBLIC **** //
-	/**
-	 * @description The DML pre and post processor registered by the DmlPreAndPostProcessor parameter, or null
-	 */
+	/** @description The DML pre and post processor registered by the DmlPreAndPostProcessor parameter, or null */
 	@SuppressWarnings('PMD.PropertyNamingConventions')
 	@TestVisible
 	public Dml.PreAndPostProcessor Dml { get; private set; }
-	/**
-	 * @description The SOQL pre and post processor registered by the SoqlPreAndPostProcessor parameter, or null
-	 */
+	/** @description The SOQL pre and post processor registered by the SoqlPreAndPostProcessor parameter, or null */
 	@SuppressWarnings('PMD.PropertyNamingConventions')
 	@TestVisible
 	public Soql.PreAndPostProcessor Soql { get; private set; }
 
-	/**
-	 * @description Initialize the Dml/Soql plugins based on current DatabaseLayerParameter__mdt values
-	 */
+	/** @description Loads the plugins the parameters name; tests call it again after mocking a parameter */
 	public void init() {
 		DatabaseLayer.Utils?.resetParameters();
 		String dmlClassName = DatabaseLayer.Utils?.getParameter(DML_PLUGIN_PARAM);
@@ -42,7 +30,7 @@ public class DatabaseLayerPlugins {
 	}
 
 	/**
-	 * @description Initializes a plugin instance based on a named DatabaseLayerParameter__mdt record.
+	 * @description Initializes a plugin instance based on a named DatabaseLayerParameter__mdt record
 	 * @param parameterName The DeveloperName of the parameter containing the plugin class name
 	 * @return The instantiated plugin object, or null if initialization fails
 	 */

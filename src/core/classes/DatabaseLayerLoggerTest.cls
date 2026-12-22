@@ -1,7 +1,7 @@
 @SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class DatabaseLayerLoggerTest {
-	/** @description Counts reads of CountingRequest.readCount, which JSON.serialize makes **/
+	/** @description Counts reads of CountingRequest.readCount, which JSON.serialize makes */
 	private static Integer numRequestReads = 0;
 
 	static {
@@ -239,9 +239,7 @@ private class DatabaseLayerLoggerTest {
 	}
 
 	// **** HELPER **** //
-	/**
-	 * @description Runs an update that MockDml fails, and catches its DmlException
-	 */
+	/** @description Runs an update that MockDml fails, and catches its DmlException */
 	private static void failUpdate() {
 		Lead record = DatabaseLayerLoggerTest.mockLead();
 		MockDml.shouldFail();
@@ -285,11 +283,9 @@ private class DatabaseLayerLoggerTest {
 		return nebula;
 	}
 
-	/**
-	 * @description A DML request that counts each time JSON.serialize reads it
-	 */
+	/** @description A DML request that counts each time JSON.serialize reads it */
 	private class CountingRequest extends Dml.Request {
-		/** @description Counts each read in DatabaseLayerLoggerTest.numRequestReads **/
+		/** @description Counts each read in DatabaseLayerLoggerTest.numRequestReads */
 		public Integer readCount {
 			get {
 				DatabaseLayerLoggerTest.numRequestReads++;
@@ -297,23 +293,19 @@ private class DatabaseLayerLoggerTest {
 			}
 		}
 
-		/**
-		 * @description Creates an update request with no records
-		 */
+		/** @description Creates an update request with no records */
 		private CountingRequest() {
 			super(Dml.Operation.DO_UPDATE, new List<SObject>{});
 		}
 	}
 
-	/**
-	 * @description Stands in for Nebula Logger's CallableLogger, which CI orgs don't have installed
-	 */
+	/** @description Stands in for Nebula Logger's CallableLogger, which CI orgs don't have installed */
 	private class FakeCallableLogger implements System.Callable {
-		/** @description Arguments of each newEntry call **/
+		/** @description Arguments of each newEntry call */
 		public final List<Map<String, Object>> entries;
-		/** @description Types passed to each ignoreOrigin call **/
+		/** @description Types passed to each ignoreOrigin call */
 		public final List<System.Type> ignoredOrigins;
-		/** @description Whether this Nebula version has the ignoreOrigin action and databaseResultList argument **/
+		/** @description Whether this Nebula version has the ignoreOrigin action and databaseResultList argument */
 		private final Boolean hasIgnoreOrigin;
 
 		/**
@@ -327,7 +319,8 @@ private class DatabaseLayerLoggerTest {
 		}
 
 		/**
-		 * @description Records each call. Like CallableLogger, reports an unknown action as a failure instead of throwing
+		 * @description Records each call
+		 * Like CallableLogger, reports an unknown action as a failure instead of throwing
 		 * @param action The CallableLogger action, ex: newEntry
 		 * @param arguments The action's named arguments
 		 * @return The output map, with isSuccess

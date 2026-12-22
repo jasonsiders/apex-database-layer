@@ -1,20 +1,20 @@
 /**
- * @description Handles Datacloud duplicate detection operations with mockable API abstraction.
- * Provides wrapper classes that abstract Datacloud duplicate detection APIs for testability.
+ * @description Runs Datacloud duplicate detection, and wraps its results in classes tests can build
+ * Datacloud's own result classes have no public constructors, so tests can't fake them
  */
 @SuppressWarnings('PMD.AvoidGlobalModifier')
 global inherited sharing virtual class Duplicates {
+	// **** PUBLIC **** //
 	/**
-	 * @description Constructor for Duplicates instance with DatabaseLayer factory.
+	 * @description Takes the factory, which only DatabaseLayer has, so callers go through DatabaseLayer.Duplicates
 	 * @param factory The DatabaseLayer factory instance
 	 */
 	@SuppressWarnings('PMD.EmptyStatementBlock')
 	public Duplicates(DatabaseLayer factory) {
-		// Note: Only accessible via DatabaseLayer.Duplicates
 	}
 
 	/**
-	 * @description Executes duplicate detection on a list of SObject records.
+	 * @description Executes duplicate detection on a list of SObject records
 	 * @param records The records to check for duplicates
 	 * @return List of FindDuplicatesResult wrapping Datacloud results
 	 */
@@ -23,7 +23,7 @@ global inherited sharing virtual class Duplicates {
 	}
 
 	/**
-	 * @description Executes duplicate detection on a list of record IDs.
+	 * @description Executes duplicate detection on a list of record IDs
 	 * @param recordIds The record IDs to check for duplicates
 	 * @return List of FindDuplicatesResult wrapping Datacloud results
 	 */
@@ -33,25 +33,27 @@ global inherited sharing virtual class Duplicates {
 	}
 
 	/**
-	 * @description Executes duplicate detection on a single SObject record.
+	 * @description Executes duplicate detection on a single SObject record
 	 * @param record The record to check for duplicates
 	 * @return FindDuplicatesResult wrapping Datacloud result
 	 */
 	global Duplicates.FindDuplicatesResult findDuplicates(SObject record) {
-		return this.findDuplicates(new List<SObject>{ record })?.get(0);
+		List<SObject> records = new List<SObject>{ record };
+		return this.findDuplicates(records)?.get(0);
 	}
 
 	/**
-	 * @description Executes duplicate detection on a single record ID.
+	 * @description Executes duplicate detection on a single record ID
 	 * @param recordId The record ID to check for duplicates
 	 * @return FindDuplicatesResult wrapping Datacloud result
 	 */
 	global Duplicates.FindDuplicatesResult findDuplicates(Id recordId) {
-		return this.findDuplicates(new List<Id>{ recordId })?.get(0);
+		List<Id> recordIds = new List<Id>{ recordId };
+		return this.findDuplicates(recordIds)?.get(0);
 	}
 
 	/**
-	 * @description Virtual hook for MockDuplicates to override request creation.
+	 * @description Virtual hook for MockDuplicates to override request creation
 	 * @param records The list of SObject records to check for duplicates
 	 * @return A configured Request instance
 	 */
@@ -59,16 +61,11 @@ global inherited sharing virtual class Duplicates {
 		return new Duplicates.Request(records);
 	}
 
-	// **** INNER **** //
-	/**
-	 * @description Wrapper for additional information maps returned during duplicate detection.
-	 * Provides name-value pairs with supplemental matching data.
-	 */
+	/** @description Wraps Datacloud.AdditionalInformationMap, a name-value pair of supplemental match data */
 	global virtual class AdditionalInformationMap {
+		/** @description The wrapped Datacloud result, or null for a mock */
 		private transient Datacloud.AdditionalInformationMap nativeResult;
-		/**
-		 * @description The name of the additional information field.
-		 */
+		/** @description The name of the additional information field */
 		global String name {
 			get {
 				this.name = this.name ?? this.nativeResult?.name;
@@ -76,9 +73,7 @@ global inherited sharing virtual class Duplicates {
 			}
 			protected set;
 		}
-		/**
-		 * @description The value of the additional information field.
-		 */
+		/** @description The value of the additional information field */
 		global String value {
 			get {
 				this.value = this.value ?? this.nativeResult?.value;
@@ -88,7 +83,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Constructor wrapping a native additional information map.
+		 * @description Wraps a native result; mocks pass null and set the properties themselves
 		 * @param nativeResult The native Datacloud additional information map
 		 */
 		protected AdditionalInformationMap(Datacloud.AdditionalInformationMap nativeResult) {
@@ -96,7 +91,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the name of the additional information field.
+		 * @description Mirrors Datacloud.AdditionalInformationMap.getName()
 		 * @return The field name
 		 */
 		global String getName() {
@@ -104,7 +99,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the value of the additional information field.
+		 * @description Mirrors Datacloud.AdditionalInformationMap.getValue()
 		 * @return The field value
 		 */
 		global String getValue() {
@@ -112,7 +107,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the underlying native Datacloud additional information map.
+		 * @description Unwraps the native result, for code that needs the Datacloud type; null for a mock
 		 * @return The wrapped Datacloud.AdditionalInformationMap instance
 		 */
 		global Datacloud.AdditionalInformationMap toDatacloudType() {
@@ -120,14 +115,11 @@ global inherited sharing virtual class Duplicates {
 		}
 	}
 
-	/**
-	 * @description Wrapper for duplicate detection result for a specific record.
-	 */
+	/** @description Wraps Datacloud.DuplicateResult, one duplicate rule's result for a record */
 	global virtual class DuplicateResult {
+		/** @description The wrapped Datacloud result, or null for a mock */
 		private transient Datacloud.DuplicateResult nativeResult;
-		/**
-		 * @description Indicates whether saving the record is allowed despite duplicates.
-		 */
+		/** @description Indicates whether saving the record is allowed despite duplicates */
 		global Boolean allowSave {
 			get {
 				this.allowSave = this.allowSave ?? this.nativeResult?.allowSave;
@@ -135,9 +127,7 @@ global inherited sharing virtual class Duplicates {
 			}
 			protected set;
 		}
-		/**
-		 * @description The name of the duplicate rule that was evaluated.
-		 */
+		/** @description The name of the duplicate rule that was evaluated */
 		global String duplicateRule {
 			get {
 				this.duplicateRule = this.duplicateRule ?? this.nativeResult?.duplicateRule;
@@ -145,9 +135,7 @@ global inherited sharing virtual class Duplicates {
 			}
 			protected set;
 		}
-		/**
-		 * @description The entity type of the duplicate rule.
-		 */
+		/** @description The entity type of the duplicate rule */
 		global String duplicateRuleEntityType {
 			get {
 				this.duplicateRuleEntityType = this.duplicateRuleEntityType ??
@@ -156,9 +144,7 @@ global inherited sharing virtual class Duplicates {
 			}
 			protected set;
 		}
-		/**
-		 * @description Any error message from the duplicate detection operation.
-		 */
+		/** @description Any error message from the duplicate detection operation */
 		global String errorMessage {
 			get {
 				this.errorMessage = this.errorMessage ?? this.nativeResult?.errorMessage;
@@ -166,9 +152,7 @@ global inherited sharing virtual class Duplicates {
 			}
 			protected set;
 		}
-		/**
-		 * @description List of match results containing matching records and their details.
-		 */
+		/** @description List of match results containing matching records and their details */
 		global List<Duplicates.MatchResult> matchResults {
 			get {
 				this.matchResults = this.matchResults ?? this.wrapMatchResults();
@@ -178,7 +162,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the underlying native Datacloud duplicate result.
+		 * @description Unwraps the native result, for code that needs the Datacloud type; null for a mock
 		 * @return The wrapped Datacloud.DuplicateResult instance
 		 */
 		global Datacloud.DuplicateResult toDatacloudType() {
@@ -186,7 +170,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Constructor wrapping a native duplicate result.
+		 * @description Wraps a native result; mocks pass null and set the properties themselves
 		 * @param nativeResult The native Datacloud duplicate result
 		 */
 		protected DuplicateResult(Datacloud.DuplicateResult nativeResult) {
@@ -194,7 +178,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the name of the duplicate rule that was evaluated.
+		 * @description Mirrors Datacloud.DuplicateResult.getDuplicateRule()
 		 * @return Duplicate rule name
 		 */
 		global String getDuplicateRule() {
@@ -202,7 +186,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the entity type of the duplicate rule.
+		 * @description Mirrors Datacloud.DuplicateResult.getDuplicateRuleEntityType()
 		 * @return Duplicate rule entity type
 		 */
 		global String getDuplicateRuleEntityType() {
@@ -210,7 +194,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns any error message from the duplicate detection.
+		 * @description Mirrors Datacloud.DuplicateResult.getErrorMessage()
 		 * @return Error message string
 		 */
 		global String getErrorMessage() {
@@ -218,7 +202,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the match results for this record.
+		 * @description Mirrors Datacloud.DuplicateResult.getMatchResults()
 		 * @return List of MatchResult wrappers
 		 */
 		global List<Duplicates.MatchResult> getMatchResults() {
@@ -226,7 +210,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns whether the duplicate detection allows saving the record.
+		 * @description Mirrors Datacloud.DuplicateResult.isAllowSave()
 		 * @return Boolean indicating if save is allowed
 		 */
 		global Boolean isAllowSave() {
@@ -234,7 +218,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Retrieves native match results from the wrapped Datacloud result.
+		 * @description Retrieves native match results from the wrapped Datacloud result
 		 * @return List of native Datacloud match results or empty list if null
 		 */
 		private List<Datacloud.MatchResult> getNativeMatchResults() {
@@ -242,26 +226,24 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Wraps native match result objects.
+		 * @description Wraps native match result objects
 		 * @return List of wrapped MatchResult objects
 		 */
 		private List<Duplicates.MatchResult> wrapMatchResults() {
 			List<Duplicates.MatchResult> results = new List<Duplicates.MatchResult>{};
 			for (Datacloud.MatchResult result : this.getNativeMatchResults()) {
-				results?.add(new Duplicates.MatchResult(result));
+				Duplicates.MatchResult wrapped = new Duplicates.MatchResult(result);
+				results?.add(wrapped);
 			}
 			return results;
 		}
 	}
 
-	/**
-	 * @description Wrapper for field difference information.
-	 */
+	/** @description Wraps Datacloud.FieldDiff, how one field differs between a record and its match */
 	global virtual class FieldDiff {
+		/** @description The wrapped Datacloud result, or null for a mock */
 		private transient Datacloud.FieldDiff nativeResult;
-		/**
-		 * @description The comparison value showing the difference for this field.
-		 */
+		/** @description The comparison value showing the difference for this field */
 		global Object difference {
 			get {
 				this.difference = this.difference ?? this.nativeResult?.difference;
@@ -269,9 +251,7 @@ global inherited sharing virtual class Duplicates {
 			}
 			protected set;
 		}
-		/**
-		 * @description The name of the field that differs.
-		 */
+		/** @description The name of the field that differs */
 		global String name {
 			get {
 				this.name = this.name ?? this.nativeResult?.name;
@@ -281,7 +261,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Constructor wrapping a native field difference.
+		 * @description Wraps a native result; mocks pass null and set the properties themselves
 		 * @param nativeResult The native Datacloud field diff
 		 */
 		protected FieldDiff(Datacloud.FieldDiff nativeResult) {
@@ -289,7 +269,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the comparison value for this field.
+		 * @description Mirrors Datacloud.FieldDiff.getDifference()
 		 * @return Field value object
 		 */
 		global Object getDifference() {
@@ -297,7 +277,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the field name that differs.
+		 * @description Mirrors Datacloud.FieldDiff.getName()
 		 * @return Field name string
 		 */
 		global String getName() {
@@ -305,7 +285,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the underlying native Datacloud field diff.
+		 * @description Unwraps the native result, for code that needs the Datacloud type; null for a mock
 		 * @return The wrapped Datacloud.FieldDiff instance
 		 */
 		global Datacloud.FieldDiff toDatacloudType() {
@@ -313,14 +293,11 @@ global inherited sharing virtual class Duplicates {
 		}
 	}
 
-	/**
-	 * @description Mockable wrapper for duplicate detection results.
-	 */
+	/** @description Wraps Datacloud.FindDuplicatesResult, the duplicate detection result for one record */
 	global virtual class FindDuplicatesResult {
+		/** @description The wrapped Datacloud result, or null for a mock */
 		private transient Datacloud.FindDuplicatesResult nativeResult;
-		/**
-		 * @description List of duplicate results for each record that was checked.
-		 */
+		/** @description List of duplicate results for each record that was checked */
 		global List<Duplicates.DuplicateResult> duplicateResults {
 			get {
 				this.duplicateResults = this.duplicateResults ?? this.wrapDuplicateResults();
@@ -328,9 +305,7 @@ global inherited sharing virtual class Duplicates {
 			}
 			protected set;
 		}
-		/**
-		 * @description List of errors that occurred during the duplicate detection operation.
-		 */
+		/** @description List of errors that occurred during the duplicate detection operation */
 		global List<Database.Error> errors {
 			get {
 				this.errors = this.errors ?? this.nativeResult?.errors;
@@ -338,9 +313,7 @@ global inherited sharing virtual class Duplicates {
 			}
 			protected set;
 		}
-		/**
-		 * @description Indicates whether the duplicate detection operation was successful.
-		 */
+		/** @description Indicates whether the duplicate detection operation was successful */
 		global Boolean success {
 			get {
 				return this.nativeResult?.success ?? this.errors?.isEmpty() != false;
@@ -348,7 +321,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Constructor wrapping a native duplicate detection result.
+		 * @description Wraps a native result; mocks pass null and set the properties themselves
 		 * @param nativeResult The native Datacloud find duplicates result
 		 */
 		protected FindDuplicatesResult(Datacloud.FindDuplicatesResult nativeResult) {
@@ -356,7 +329,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the duplicate detection results.
+		 * @description Mirrors Datacloud.FindDuplicatesResult.getDuplicateResults()
 		 * @return List of DuplicateResult wrappers
 		 */
 		global List<Duplicates.DuplicateResult> getDuplicateResults() {
@@ -364,7 +337,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns any errors that occurred during the operation.
+		 * @description Mirrors Datacloud.FindDuplicatesResult.getErrors()
 		 * @return List of Error wrappers
 		 */
 		global List<Database.Error> getErrors() {
@@ -372,7 +345,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns whether the operation was successful.
+		 * @description Mirrors Datacloud.FindDuplicatesResult.isSuccess()
 		 * @return Boolean indicating success
 		 */
 		global Boolean isSuccess() {
@@ -380,7 +353,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the underlying native Datacloud find duplicates result.
+		 * @description Unwraps the native result, for code that needs the Datacloud type; null for a mock
 		 * @return The wrapped Datacloud.FindDuplicatesResult instance
 		 */
 		global Datacloud.FindDuplicatesResult toDatacloudType() {
@@ -388,7 +361,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Retrieves native duplicate results from the wrapped Datacloud result.
+		 * @description Retrieves native duplicate results from the wrapped Datacloud result
 		 * @return List of native Datacloud duplicate results or empty list if null
 		 */
 		private List<Datacloud.DuplicateResult> getNativeDuplicateResults() {
@@ -396,26 +369,24 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Wraps native duplicate result objects.
+		 * @description Wraps native duplicate result objects
 		 * @return List of wrapped DuplicateResult objects
 		 */
 		private List<Duplicates.DuplicateResult> wrapDuplicateResults() {
 			List<Duplicates.DuplicateResult> results = new List<Duplicates.DuplicateResult>{};
 			for (Datacloud.DuplicateResult result : this.getNativeDuplicateResults()) {
-				results?.add(new Duplicates.DuplicateResult(result));
+				Duplicates.DuplicateResult wrapped = new Duplicates.DuplicateResult(result);
+				results?.add(wrapped);
 			}
 			return results;
 		}
 	}
 
-	/**
-	 * @description Wrapper for a specific matched record and its field differences.
-	 */
+	/** @description Wraps Datacloud.MatchRecord, one matching record and its field differences */
 	global virtual class MatchRecord {
+		/** @description The wrapped Datacloud result, or null for a mock */
 		private transient Datacloud.MatchRecord nativeResult;
-		/**
-		 * @description Additional information about the match as name-value pairs.
-		 */
+		/** @description Additional information about the match as name-value pairs */
 		global List<Duplicates.AdditionalInformationMap> additionalInformation {
 			get {
 				this.additionalInformation = this.additionalInformation ?? this.wrapAdditionalInformation();
@@ -423,9 +394,7 @@ global inherited sharing virtual class Duplicates {
 			}
 			protected set;
 		}
-		/**
-		 * @description List of field differences between the original and matching record.
-		 */
+		/** @description List of field differences between the original and matching record */
 		global List<Duplicates.FieldDiff> fieldDiffs {
 			get {
 				this.fieldDiffs = this.fieldDiffs ?? this.wrapFieldDiffs();
@@ -433,9 +402,7 @@ global inherited sharing virtual class Duplicates {
 			}
 			protected set;
 		}
-		/**
-		 * @description The confidence score for this match.
-		 */
+		/** @description The confidence score for this match */
 		global Decimal matchConfidence {
 			get {
 				this.matchConfidence = this.matchConfidence ?? this.nativeResult?.matchConfidence;
@@ -443,9 +410,7 @@ global inherited sharing virtual class Duplicates {
 			}
 			protected set;
 		}
-		/**
-		 * @description The matching SObject record.
-		 */
+		/** @description The matching SObject record */
 		global SObject record {
 			get {
 				this.record = this.record ?? this.nativeResult?.record;
@@ -455,7 +420,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Constructor wrapping a native match record.
+		 * @description Wraps a native result; mocks pass null and set the properties themselves
 		 * @param nativeResult The native Datacloud match record
 		 */
 		protected MatchRecord(Datacloud.MatchRecord nativeResult) {
@@ -463,7 +428,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns additional information about the match.
+		 * @description Mirrors Datacloud.MatchRecord.getAdditionalInformation()
 		 * @return List of additional information objects
 		 */
 		global List<Duplicates.AdditionalInformationMap> getAdditionalInformation() {
@@ -471,7 +436,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the field differences between original and matching record.
+		 * @description Mirrors Datacloud.MatchRecord.getFieldDiffs()
 		 * @return List of FieldDiff wrappers
 		 */
 		global List<Duplicates.FieldDiff> getFieldDiffs() {
@@ -479,7 +444,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the match confidence score.
+		 * @description Mirrors Datacloud.MatchRecord.getMatchConfidence()
 		 * @return Match confidence as Decimal
 		 */
 		global Decimal getMatchConfidence() {
@@ -487,7 +452,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the matching record.
+		 * @description Mirrors Datacloud.MatchRecord.getRecord()
 		 * @return The SObject record
 		 */
 		global SObject getRecord() {
@@ -495,7 +460,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the underlying native Datacloud match record.
+		 * @description Unwraps the native result, for code that needs the Datacloud type; null for a mock
 		 * @return The wrapped Datacloud.MatchRecord instance
 		 */
 		global Datacloud.MatchRecord toDatacloudType() {
@@ -503,7 +468,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Retrieves native additional information from the wrapped Datacloud result.
+		 * @description Retrieves native additional information from the wrapped Datacloud result
 		 * @return List of native Datacloud additional information maps or empty list if null
 		 */
 		private List<Datacloud.AdditionalInformationMap> getNativeAdditionalInformation() {
@@ -511,7 +476,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Retrieves native field diffs from the wrapped Datacloud result.
+		 * @description Retrieves native field diffs from the wrapped Datacloud result
 		 * @return List of native Datacloud field diffs or empty list if null
 		 */
 		private List<Datacloud.FieldDiff> getNativeFieldDiffs() {
@@ -519,38 +484,37 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Wraps native additional information objects.
+		 * @description Wraps native additional information objects
 		 * @return List of wrapped AdditionalInformationMap objects
 		 */
 		private List<Duplicates.AdditionalInformationMap> wrapAdditionalInformation() {
-			List<Duplicates.AdditionalInformationMap> infos = new List<Duplicates.AdditionalInformationMap>{};
-			for (Datacloud.AdditionalInformationMap info : this.getNativeAdditionalInformation()) {
-				infos?.add(new Duplicates.AdditionalInformationMap(info));
+			List<Duplicates.AdditionalInformationMap> results = new List<Duplicates.AdditionalInformationMap>{};
+			for (Datacloud.AdditionalInformationMap result : this.getNativeAdditionalInformation()) {
+				Duplicates.AdditionalInformationMap wrapped = new Duplicates.AdditionalInformationMap(result);
+				results?.add(wrapped);
 			}
-			return infos;
+			return results;
 		}
 
 		/**
-		 * @description Wraps native field difference objects.
+		 * @description Wraps native field difference objects
 		 * @return List of wrapped FieldDiff objects
 		 */
 		private List<Duplicates.FieldDiff> wrapFieldDiffs() {
 			List<Duplicates.FieldDiff> diffs = new List<Duplicates.FieldDiff>{};
 			for (Datacloud.FieldDiff diff : this.getNativeFieldDiffs()) {
-				diffs?.add(new Duplicates.FieldDiff(diff));
+				Duplicates.FieldDiff wrapped = new Duplicates.FieldDiff(diff);
+				diffs?.add(wrapped);
 			}
 			return diffs;
 		}
 	}
 
-	/**
-	 * @description Wrapper for match results from a specific duplicate rule.
-	 */
+	/** @description Wraps Datacloud.MatchResult, one matching rule's matches */
 	global virtual class MatchResult {
+		/** @description The wrapped Datacloud result, or null for a mock */
 		private transient Datacloud.MatchResult nativeResult;
-		/**
-		 * @description The entity type for this match result.
-		 */
+		/** @description The entity type for this match result */
 		global String entityType {
 			get {
 				this.entityType = this.entityType ?? this.nativeResult?.entityType;
@@ -558,9 +522,7 @@ global inherited sharing virtual class Duplicates {
 			}
 			protected set;
 		}
-		/**
-		 * @description List of errors that occurred during matching.
-		 */
+		/** @description List of errors that occurred during matching */
 		global List<Database.Error> errors {
 			get {
 				this.errors = this.errors ?? this.nativeResult?.errors;
@@ -568,9 +530,7 @@ global inherited sharing virtual class Duplicates {
 			}
 			protected set;
 		}
-		/**
-		 * @description The name of the match engine used for this result.
-		 */
+		/** @description The name of the match engine used for this result */
 		global String matchEngine {
 			get {
 				this.matchEngine = this.matchEngine ?? this.nativeResult?.matchEngine;
@@ -578,9 +538,7 @@ global inherited sharing virtual class Duplicates {
 			}
 			protected set;
 		}
-		/**
-		 * @description List of matching records found by this rule.
-		 */
+		/** @description List of matching records found by this rule */
 		global List<Duplicates.MatchRecord> matchRecords {
 			get {
 				this.matchRecords = this.matchRecords ?? this.wrapMatchRecords();
@@ -588,9 +546,7 @@ global inherited sharing virtual class Duplicates {
 			}
 			protected set;
 		}
-		/**
-		 * @description The name of the duplicate rule that generated this match result.
-		 */
+		/** @description The name of the duplicate rule that generated this match result */
 		global String rule {
 			get {
 				this.rule = this.rule ?? this.nativeResult?.rule;
@@ -598,17 +554,13 @@ global inherited sharing virtual class Duplicates {
 			}
 			protected set;
 		}
-		/**
-		 * @description The number of matching records found.
-		 */
+		/** @description The number of matching records found */
 		global Integer size {
 			get {
 				return this.nativeResult?.getSize() ?? this.matchRecords?.size() ?? 0;
 			}
 		}
-		/**
-		 * @description Indicates whether the match operation was successful.
-		 */
+		/** @description Indicates whether the match operation was successful */
 		global Boolean success {
 			get {
 				return this.nativeResult?.success ?? this.errors?.isEmpty() != false;
@@ -616,7 +568,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Constructor wrapping a native match result.
+		 * @description Wraps a native result; mocks pass null and set the properties themselves
 		 * @param nativeResult The native Datacloud match result
 		 */
 		protected MatchResult(Datacloud.MatchResult nativeResult) {
@@ -624,7 +576,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the entity type for this match result.
+		 * @description Mirrors Datacloud.MatchResult.getEntityType()
 		 * @return Entity type string
 		 */
 		global String getEntityType() {
@@ -632,7 +584,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns any errors that occurred during matching.
+		 * @description Mirrors Datacloud.MatchResult.getErrors()
 		 * @return List of Error wrappers
 		 */
 		global List<Database.Error> getErrors() {
@@ -640,7 +592,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the match engine used for this result.
+		 * @description Mirrors Datacloud.MatchResult.getMatchEngine()
 		 * @return Match engine name
 		 */
 		global String getMatchEngine() {
@@ -648,7 +600,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the matching records.
+		 * @description Mirrors Datacloud.MatchResult.getMatchRecords()
 		 * @return List of MatchRecord wrappers
 		 */
 		global List<Duplicates.MatchRecord> getMatchRecords() {
@@ -656,7 +608,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the rule name for this match.
+		 * @description Mirrors Datacloud.MatchResult.getRule()
 		 * @return Rule name string
 		 */
 		global String getRule() {
@@ -664,7 +616,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the number of matching records.
+		 * @description Mirrors Datacloud.MatchResult.getSize()
 		 * @return Match count
 		 */
 		global Integer getSize() {
@@ -672,7 +624,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns whether the match operation was successful.
+		 * @description Mirrors Datacloud.MatchResult.isSuccess()
 		 * @return Boolean indicating success
 		 */
 		global Boolean isSuccess() {
@@ -680,7 +632,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Returns the underlying native Datacloud match result.
+		 * @description Unwraps the native result, for code that needs the Datacloud type; null for a mock
 		 * @return The wrapped Datacloud.MatchResult instance
 		 */
 		global Datacloud.MatchResult toDatacloudType() {
@@ -688,7 +640,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Retrieves native match records from the wrapped Datacloud result.
+		 * @description Retrieves native match records from the wrapped Datacloud result
 		 * @return List of native Datacloud match records or empty list if null
 		 */
 		private List<Datacloud.MatchRecord> getNativeMatchRecords() {
@@ -696,26 +648,26 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Wraps native match record objects.
+		 * @description Wraps native match record objects
 		 * @return List of wrapped MatchRecord objects
 		 */
 		private List<Duplicates.MatchRecord> wrapMatchRecords() {
 			List<Duplicates.MatchRecord> records = new List<Duplicates.MatchRecord>{};
 			for (Datacloud.MatchRecord record : this.getNativeMatchRecords()) {
-				records?.add(new Duplicates.MatchRecord(record));
+				Duplicates.MatchRecord wrapped = new Duplicates.MatchRecord(record);
+				records?.add(wrapped);
 			}
 			return records;
 		}
 	}
 
-	/**
-	 * @description Handles execution of duplicate detection requests against the native Datacloud APIs.
-	 */
+	/** @description Runs one findDuplicates call against Datacloud; MockDuplicates overrides it to simulate results */
 	public inherited sharing virtual class Request {
+		/** @description The records to check for duplicates */
 		protected List<SObject> records { get; private set; }
 
 		/**
-		 * @description Constructor for Request with input data.
+		 * @description Holds the records until process runs
 		 * @param records The list of SObject records to check for duplicates
 		 */
 		protected Request(List<SObject> records) {
@@ -723,7 +675,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Executes the duplicate detection request against native Datacloud APIs.
+		 * @description Executes the duplicate detection request against native Datacloud APIs
 		 * @return List of FindDuplicatesResult wrapping native Datacloud results
 		 */
 		protected virtual List<Duplicates.FindDuplicatesResult> process() {
@@ -733,7 +685,7 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Wraps native results in mockable wrapper classes.
+		 * @description Wraps native results in mockable wrapper classes
 		 * @param nativeResults The native result list (if available)
 		 * @return List of wrapped FindDuplicatesResult objects
 		 */
