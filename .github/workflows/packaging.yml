@@ -76,13 +76,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # A push packages its own commit, so a later push landing mid-run can't slip into this version:
           ref: ${{ github.event_name == 'push' && github.sha || 'main' }}
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: lts/*
           cache: "npm"
@@ -189,7 +189,7 @@ jobs:
 
       - name: Create GitHub Release
         if: ${{ inputs.create-release == true }}
-        uses: softprops/action-gh-release@v2.3.2
+        uses: softprops/action-gh-release@72f2c25fcb47643c292f7107632f7a47c1df5cd8 # v2.3.2
         with:
           body: |
             ## Installation
