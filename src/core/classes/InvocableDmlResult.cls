@@ -1,22 +1,20 @@
-/**
- * @description Flow can't read Database result types, so this Apex-defined type carries their outcome in plain fields
- */
+/** @description Carries a Database result's outcome in plain fields, since Flow can't read Database result types */
 public class InvocableDmlResult {
-	// **** MEMBER **** //
-	/** @description Formatted as `STATUS_CODE: Message (Field1, Field2)`, since Flow can't read Database.Error **/
+	// **** PUBLIC **** //
+	/** @description Formatted as `STATUS_CODE: Message (Field1, Field2)`, since Flow can't read Database.Error */
 	@AuraEnabled
 	public List<String> errors;
-	/** @description Null when an insert fails, matching Database.SaveResult; the lead's Id for conversions **/
+	/** @description Null when an insert fails, matching Database.SaveResult; the lead's Id for conversions */
 	@AuraEnabled
 	public Id id;
-	/** @description Set by upserts only, since the other operations' results can't tell **/
+	/** @description Set by upserts only, since the other operations' results can't tell */
 	@AuraEnabled
 	public Boolean isCreated;
-	/** @description Lets flows branch on partial success without inspecting the errors **/
+	/** @description Lets flows branch on partial success without inspecting the errors */
 	@AuraEnabled
 	public Boolean isSuccess;
 
-	/** @description Apex-defined types need a no-arg constructor for Flow to create them **/
+	/** @description Apex-defined types need a no-arg constructor for Flow to create them */
 	public InvocableDmlResult() {
 		this.errors = new List<String>{};
 		this.isSuccess = false;
@@ -72,22 +70,8 @@ public class InvocableDmlResult {
 	}
 
 	/**
-	 * @description Every Database result type has these, but they share no interface
-	 * @param recordId The record's Id
-	 * @param isSuccess Whether the operation succeeded for the record
-	 * @param databaseErrors The record's errors
-	 */
-	private InvocableDmlResult(Id recordId, Boolean isSuccess, List<Database.Error> databaseErrors) {
-		this.errors = this.formatErrors(databaseErrors);
-		this.id = recordId;
-		this.isSuccess = isSuccess;
-	}
-
-	// **** PUBLIC **** //
-	/**
-	 * @description Database result types share no interface, so each gets its own overload; this one takes
-	 * a delete operation's results
-	 * @param deleteResults The results to convert
+	 * @description Database result types share no interface, so each gets its own overload
+	 * @param deleteResults A delete operation's results
 	 * @return The converted results, in the same order
 	 */
 	public static List<InvocableDmlResult> fromList(List<Database.DeleteResult> deleteResults) {
@@ -100,9 +84,8 @@ public class InvocableDmlResult {
 	}
 
 	/**
-	 * @description Database result types share no interface, so each gets its own overload; this one takes
-	 * an empty recycle bin operation's results
-	 * @param purgeResults The results to convert
+	 * @description Database result types share no interface, so each gets its own overload
+	 * @param purgeResults An empty recycle bin operation's results
 	 * @return The converted results, in the same order
 	 */
 	public static List<InvocableDmlResult> fromList(List<Database.EmptyRecycleBinResult> purgeResults) {
@@ -115,9 +98,8 @@ public class InvocableDmlResult {
 	}
 
 	/**
-	 * @description Database result types share no interface, so each gets its own overload; this one takes
-	 * an insert or update operation's results
-	 * @param saveResults The results to convert
+	 * @description Database result types share no interface, so each gets its own overload
+	 * @param saveResults An insert or update operation's results
 	 * @return The converted results, in the same order
 	 */
 	public static List<InvocableDmlResult> fromList(List<Database.SaveResult> saveResults) {
@@ -130,9 +112,8 @@ public class InvocableDmlResult {
 	}
 
 	/**
-	 * @description Database result types share no interface, so each gets its own overload; this one takes
-	 * an undelete operation's results
-	 * @param undeleteResults The results to convert
+	 * @description Database result types share no interface, so each gets its own overload
+	 * @param undeleteResults An undelete operation's results
 	 * @return The converted results, in the same order
 	 */
 	public static List<InvocableDmlResult> fromList(List<Database.UndeleteResult> undeleteResults) {
@@ -145,9 +126,8 @@ public class InvocableDmlResult {
 	}
 
 	/**
-	 * @description Database result types share no interface, so each gets its own overload; this one takes
-	 * an upsert operation's results
-	 * @param upsertResults The results to convert
+	 * @description Database result types share no interface, so each gets its own overload
+	 * @param upsertResults An upsert operation's results
 	 * @return The converted results, in the same order
 	 */
 	public static List<InvocableDmlResult> fromList(List<Database.UpsertResult> upsertResults) {
@@ -160,6 +140,18 @@ public class InvocableDmlResult {
 	}
 
 	// **** PRIVATE **** //
+	/**
+	 * @description Every Database result type has these, but they share no interface
+	 * @param recordId The record's Id
+	 * @param isSuccess Whether the operation succeeded for the record
+	 * @param databaseErrors The record's errors
+	 */
+	private InvocableDmlResult(Id recordId, Boolean isSuccess, List<Database.Error> databaseErrors) {
+		this.errors = this.formatErrors(databaseErrors);
+		this.id = recordId;
+		this.isSuccess = isSuccess;
+	}
+
 	/**
 	 * @description Keeps the status code and fields, which a bare message would lose
 	 * @param error The error to format

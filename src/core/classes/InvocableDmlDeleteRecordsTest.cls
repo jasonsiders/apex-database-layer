@@ -60,7 +60,8 @@ private class InvocableDmlDeleteRecordsTest {
 		InvocableDml.Input input = new InvocableDml.Input();
 		input.accessLevel = 'SYSTEM_MODE';
 		input.allOrNone = false;
-		input.record = new Account(Id = MockRecord.initRecordId(Account.SObjectType));
+		Id accountId = MockRecord.initRecordId(Account.SObjectType);
+		input.record = new Account(Id = accountId);
 
 		Test.startTest();
 		InvocableDmlDeleteRecordsTest.invoke(input);
@@ -70,10 +71,16 @@ private class InvocableDmlDeleteRecordsTest {
 		Assert.areEqual(Dml.Operation.DO_DELETE, request?.operation, 'Wrong operation');
 		Assert.areEqual(System.AccessLevel.SYSTEM_MODE, request?.accessLevel, 'Wrong access level');
 		Assert.isFalse(request?.allOrNone, 'Wrong allOrNone');
-		Assert.areEqual(1, MockDml.DELETED?.getRecords(Account.SObjectType)?.size(), 'Wrong # of deleted records');
+		List<SObject> deleted = MockDml.DELETED?.getRecords(Account.SObjectType);
+		Assert.areEqual(1, deleted?.size(), 'Wrong # of deleted records');
 	}
 
 	// **** HELPER **** //
+	/**
+	 * @description Runs the action for a single interview, since most tests need only one
+	 * @param input The interview's input
+	 * @return The interview's output
+	 */
 	private static InvocableDml.Output invoke(InvocableDml.Input input) {
 		List<InvocableDml.Input> inputs = new List<InvocableDml.Input>{ input };
 		return InvocableDmlDeleteRecords.invoke(inputs)?.get(0);

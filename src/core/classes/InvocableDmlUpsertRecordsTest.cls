@@ -91,16 +91,16 @@ private class InvocableDmlUpsertRecordsTest {
 		input.record = new Account(Name = 'Test');
 
 		Test.startTest();
-		Exception caughtError;
 		try {
 			InvocableDmlUpsertRecordsTest.invoke(input);
-		} catch (System.IllegalArgumentException error) {
-			caughtError = error;
+			Assert.fail('Did not throw a System.IllegalArgumentException');
+		} catch (System.IllegalArgumentException expected) {
+			// As expected...
 		}
 		Test.stopTest();
 
-		Assert.isNotNull(caughtError, 'Did not throw a System.IllegalArgumentException');
-		Assert.isTrue(MockDml.UPSERTED?.getRecords(Account.SObjectType)?.isEmpty(), 'Upserted on the wrong field');
+		List<SObject> upserted = MockDml.UPSERTED?.getRecords(Account.SObjectType);
+		Assert.isTrue(upserted?.isEmpty(), 'Upserted on the wrong field');
 	}
 
 	@IsTest
@@ -117,25 +117,30 @@ private class InvocableDmlUpsertRecordsTest {
 		InvocableDmlUpsertRecords.MatchField email = fieldsByName?.get('Email');
 		Assert.areEqual(Contact.Email.getDescribe().getLabel(), email?.label, 'Wrong label for Email');
 		Assert.isFalse(email?.isExternalId, 'Email is not an external ID');
-		Assert.isFalse(fieldsByName?.containsKey('Id'), 'Listed Id, which the editor offers separately');
-		Assert.isFalse(fieldsByName?.containsKey('LastName'), 'Listed a field that upserts cannot match on');
+		Boolean listsId = fieldsByName?.containsKey('Id');
+		Boolean listsLastName = fieldsByName?.containsKey('LastName');
+		Assert.isFalse(listsId, 'Listed Id, which the editor offers separately');
+		Assert.isFalse(listsLastName, 'Listed a field that upserts cannot match on');
 	}
 
 	@IsTest
 	private static void shouldThrowAuraHandledExceptionForUnknownObject() {
 		Test.startTest();
-		Exception caughtError;
 		try {
 			InvocableDmlUpsertRecords.getMatchFields('Not_A_Real_Object__c');
-		} catch (System.AuraHandledException error) {
-			caughtError = error;
+			Assert.fail('Did not throw a System.AuraHandledException');
+		} catch (System.AuraHandledException expected) {
+			// As expected...
 		}
 		Test.stopTest();
-
-		Assert.isNotNull(caughtError, 'Did not throw a System.AuraHandledException');
 	}
 
 	// **** HELPER **** //
+	/**
+	 * @description Runs the action for a single interview, since most tests need only one
+	 * @param input The interview's input
+	 * @return The interview's output
+	 */
 	private static InvocableDml.Output invoke(InvocableDml.Input input) {
 		List<InvocableDml.Input> inputs = new List<InvocableDml.Input>{ input };
 		return InvocableDmlUpsertRecords.invoke(inputs)?.get(0);

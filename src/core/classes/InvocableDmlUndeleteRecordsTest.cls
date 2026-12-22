@@ -38,7 +38,8 @@ private class InvocableDmlUndeleteRecordsTest {
 		InvocableDml.Input input = new InvocableDml.Input();
 		input.accessLevel = 'SYSTEM_MODE';
 		input.allOrNone = false;
-		input.record = new Account(Id = MockRecord.initRecordId(Account.SObjectType));
+		Id accountId = MockRecord.initRecordId(Account.SObjectType);
+		input.record = new Account(Id = accountId);
 
 		Test.startTest();
 		InvocableDmlUndeleteRecordsTest.invoke(input);
@@ -48,10 +49,16 @@ private class InvocableDmlUndeleteRecordsTest {
 		Assert.areEqual(Dml.Operation.DO_UNDELETE, request?.operation, 'Wrong operation');
 		Assert.areEqual(System.AccessLevel.SYSTEM_MODE, request?.accessLevel, 'Wrong access level');
 		Assert.isFalse(request?.allOrNone, 'Wrong allOrNone');
-		Assert.areEqual(1, MockDml.UNDELETED?.getRecords(Account.SObjectType)?.size(), 'Wrong # of undeleted records');
+		List<SObject> undeleted = MockDml.UNDELETED?.getRecords(Account.SObjectType);
+		Assert.areEqual(1, undeleted?.size(), 'Wrong # of undeleted records');
 	}
 
 	// **** HELPER **** //
+	/**
+	 * @description Runs the action for a single interview, since most tests need only one
+	 * @param input The interview's input
+	 * @return The interview's output
+	 */
 	private static InvocableDml.Output invoke(InvocableDml.Input input) {
 		List<InvocableDml.Input> inputs = new List<InvocableDml.Input>{ input };
 		return InvocableDmlUndeleteRecords.invoke(inputs)?.get(0);

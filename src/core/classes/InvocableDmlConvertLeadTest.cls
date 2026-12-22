@@ -1,7 +1,6 @@
 @SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class InvocableDmlConvertLeadTest {
-	// **** VARIABLES **** //
 	private static final Integer TEST_SIZE = 200;
 	private static final String CONVERTED_STATUS = [
 		SELECT MasterLabel
@@ -32,11 +31,10 @@ private class InvocableDmlConvertLeadTest {
 		valid.allOrNone = false;
 		InvocableDmlConvertLead.Input invalid = InvocableDmlConvertLeadTest.initInput(leads?.get(1)?.Id);
 		invalid.convertedStatus = 'Not a real status';
+		List<InvocableDmlConvertLead.Input> inputs = new List<InvocableDmlConvertLead.Input>{ valid, invalid };
 
 		Test.startTest();
-		List<InvocableDmlConvertLead.Output> outputs = InvocableDmlConvertLead.invoke(
-			new List<InvocableDmlConvertLead.Input>{ valid, invalid }
-		);
+		List<InvocableDmlConvertLead.Output> outputs = InvocableDmlConvertLead.invoke(inputs);
 		Test.stopTest();
 
 		InvocableDmlConvertLead.Output success = outputs?.get(0);
@@ -86,12 +84,10 @@ private class InvocableDmlConvertLeadTest {
 		input.ownerId = ownerId;
 		input.runDuplicateRulesAsCurrentUser = true;
 		input.sendNotificationEmail = true;
+		List<InvocableDmlConvertLead.Input> inputs = new List<InvocableDmlConvertLead.Input>{ input };
 
 		Test.startTest();
-		InvocableDmlConvertLead.Output output = InvocableDmlConvertLead.invoke(
-				new List<InvocableDmlConvertLead.Input>{ input }
-			)
-			?.get(0);
+		InvocableDmlConvertLead.Output output = InvocableDmlConvertLead.invoke(inputs)?.get(0);
 		Test.stopTest();
 
 		Dml.Request request = DatabaseLayerTestUtils.DmlPluginSpy?.lastDmlRequest;
@@ -137,11 +133,10 @@ private class InvocableDmlConvertLeadTest {
 	private static void shouldDoNothingWithoutInputs() {
 		DatabaseLayer.useMockDml();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
+		List<InvocableDmlConvertLead.Input> inputs = new List<InvocableDmlConvertLead.Input>{};
 
 		Test.startTest();
-		List<InvocableDmlConvertLead.Output> outputs = InvocableDmlConvertLead.invoke(
-			new List<InvocableDmlConvertLead.Input>{}
-		);
+		List<InvocableDmlConvertLead.Output> outputs = InvocableDmlConvertLead.invoke(inputs);
 		Test.stopTest();
 
 		Assert.areEqual(0, DatabaseLayerTestUtils.DmlPluginSpy?.numPreCalls, 'Performed DML without inputs');
@@ -150,16 +145,18 @@ private class InvocableDmlConvertLeadTest {
 
 	@IsTest
 	private static void shouldConstructEmptyOutput() {
+		Test.startTest();
 		// Flow constructs outputs via their no-arg constructor
 		InvocableDmlConvertLead.Output output = new InvocableDmlConvertLead.Output();
+		Test.stopTest();
 
 		Assert.isFalse(output?.result?.isSuccess, 'Empty output succeeded');
 	}
 
 	// **** HELPER **** //
 	/**
-	 * @description Lead sharing varies by org, so this proves sharing is ignored only where leads are private;
-	 * elsewhere it covers the without-sharing path
+	 * @description Lead sharing varies by org, so this proves sharing is ignored only where leads are private
+	 * Elsewhere, it covers the without-sharing path
 	 * @return A SYSTEM_MODE, partial-success input that converts the lead
 	 */
 	private static List<InvocableDmlConvertLead.Input> initHiddenLeadInputs() {
@@ -172,6 +169,11 @@ private class InvocableDmlConvertLeadTest {
 		return new List<InvocableDmlConvertLead.Input>{ input };
 	}
 
+	/**
+	 * @description Sets only what conversion requires, so each test sets just the options it checks
+	 * @param leadId The lead to convert
+	 * @return An input that converts the lead to the org's converted status
+	 */
 	private static InvocableDmlConvertLead.Input initInput(Id leadId) {
 		InvocableDmlConvertLead.Input input = new InvocableDmlConvertLead.Input();
 		input.convertedStatus = CONVERTED_STATUS;

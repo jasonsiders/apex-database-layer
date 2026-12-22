@@ -1,18 +1,9 @@
-/**
- * @description Flow action that upserts records via `DatabaseLayer.Dml`, exposing the external ID field, access level,
- * and all-or-none behavior
- */
+/** @description Lets flows upsert records via `DatabaseLayer.Dml`, matched by ID or an external ID field */
 public inherited sharing class InvocableDmlUpsertRecords extends InvocableDml {
-	/** @description Only invoke and getMatchFields create instances, so callers go through them, like Flow does **/
-	@SuppressWarnings('PMD.EmptyStatementBlock')
-	private InvocableDmlUpsertRecords() {
-		// Nothing to initialize
-	}
-
 	// **** PUBLIC **** //
 	/**
-	 * @description Upserts every input's records in a single DML operation, using the first input's settings, so a
-	 * bulk run can't exhaust the DML statement limit
+	 * @description Upserts every input's records in one DML operation, so a bulk run can't exhaust the DML limit
+	 * One operation takes one set of settings, so the first input's apply to all
 	 * @param inputs One input per flow interview
 	 * @return One output per input, in the same order
 	 */
@@ -28,7 +19,7 @@ public inherited sharing class InvocableDmlUpsertRecords extends InvocableDml {
 	}
 
 	/**
-	 * @description Lists the fields the action's editor offers to match records on, like Flow Builder's own upsert;
+	 * @description Lists the fields the action's editor offers to match records on, like Flow Builder's own upsert
 	 * Apex, unlike UI API, can tell which standard fields are ID lookups
 	 * @param objectApiName The object to upsert, ex: "Account"
 	 * @return The object's accessible external ID fields and standard ID lookup fields, except Id
@@ -39,7 +30,6 @@ public inherited sharing class InvocableDmlUpsertRecords extends InvocableDml {
 		return new InvocableDmlUpsertRecords()?.initMatchFields(objectApiName);
 	}
 
-	// **** PROTECTED **** //
 	/**
 	 * @description Goes through DatabaseLayer.Dml, so plugins and MockDml apply to flows too
 	 * @param records The records to upsert
@@ -55,27 +45,67 @@ public inherited sharing class InvocableDmlUpsertRecords extends InvocableDml {
 		return InvocableDmlResult.fromList(results);
 	}
 
+	/** @description A field the editor offers to match records on */
+	public class MatchField {
+		/** @description The editor lists fields by API name, like Flow Builder */
+		@AuraEnabled
+		public String apiName;
+		/** @description Splits the editor's External ID and Standard Field lists */
+		@AuraEnabled
+		public Boolean isExternalId;
+		/** @description Shown under the API name */
+		@AuraEnabled
+		public String label;
+
+		/**
+		 * @description Copies the describe details the editor needs
+		 * @param field The field's describe
+		 */
+		private MatchField(DescribeFieldResult field) {
+			this.apiName = field?.getName();
+			this.isExternalId = field?.isExternalId();
+			this.label = field?.getLabel();
+		}
+	}
+
 	// **** PRIVATE **** //
+	/** @description Only invoke and getMatchFields create instances, so callers go through them, like Flow does */
+	@SuppressWarnings('PMD.EmptyStatementBlock')
+	private InvocableDmlUpsertRecords() {
+		// Nothing to initialize
+	}
+
 	/**
-	 * @description Flow passes the field by name; an unknown name throws, since matching on Ids could duplicate records
+	 * @description Flow passes the field by name, and a blank name matches records on Id
 	 * @param records Every input's records; the first one supplies the object
 	 * @param settings The input whose external ID field applies to the operation
 	 * @return The external ID field, or null to identify records by Id
 	 * @throws System.IllegalArgumentException When the object has no field by that name
 	 */
 	private SObjectField getExternalIdField(List<SObject> records, InvocableDml.Input settings) {
-		SObjectField field;
 		String fieldName = settings?.externalIdField?.trim();
-		if (String.isNotBlank(fieldName)) {
-			SObjectType objectType = records?.get(0)?.getSObjectType();
-			DescribeSObjectResult objectDescribe = DatabaseLayer.Utils.Schema.describeObject(objectType);
-			Map<String, SObjectField> fields = objectDescribe?.fields?.getMap();
-			field = fields?.get(fieldName);
-			if (field == null) {
-				throw new IllegalArgumentException('Invalid external ID field for ' + objectType + ': ' + fieldName);
-			}
+		return String.isNotBlank(fieldName) ? this.findField(records, fieldName) : null;
+	}
+
+	/**
+	 * @description Throws on an unknown name, since matching on Ids instead could duplicate records
+	 * @param records Every input's records; the first one supplies the object
+	 * @param fieldName The field's API name, in any case
+	 * @return The object's field by that name
+	 * @throws System.IllegalArgumentException When the object has no field by that name
+	 */
+	private SObjectField findField(List<SObject> records, String fieldName) {
+		SObjectType objectType = records?.get(0)?.getSObjectType();
+		DescribeSObjectResult objectDescribe = DatabaseLayer.Utils.Schema.describeObject(objectType);
+		Map<String, SObjectField> fields = objectDescribe?.fields?.getMap();
+		SObjectField field = fields?.get(fieldName);
+		if (field != null) {
+			return field;
+		} else {
+			String message = 'Invalid external ID field for ' + objectType + ': ' + fieldName;
+			IllegalArgumentException error = new IllegalArgumentException(message);
+			throw error;
 		}
-		return field;
 	}
 
 	/**
@@ -97,8 +127,8 @@ public inherited sharing class InvocableDmlUpsertRecords extends InvocableDml {
 	}
 
 	/**
-	 * @description Upserts can match on external ID fields and standard ID lookup fields; Id is the default, so the
-	 * editor offers it separately
+	 * @description Upserts can match on external ID fields and standard ID lookup fields
+	 * Id is the default, so the editor offers it separately
 	 * @param field The field to check
 	 * @return Whether the running user can upsert on the field
 	 */
@@ -108,29 +138,5 @@ public inherited sharing class InvocableDmlUpsertRecords extends InvocableDml {
 			field?.isCustom() == false &&
 			field?.getName() != 'Id';
 		return field?.isAccessible() == true && (field?.isExternalId() == true || isStandardLookup);
-	}
-
-	// **** INNER **** //
-	/** @description A field the editor offers to match records on **/
-	public class MatchField {
-		/** @description The editor lists fields by API name, like Flow Builder **/
-		@AuraEnabled
-		public String apiName;
-		/** @description Splits the editor's External ID and Standard Field lists **/
-		@AuraEnabled
-		public Boolean isExternalId;
-		/** @description Shown under the API name **/
-		@AuraEnabled
-		public String label;
-
-		/**
-		 * @description Copies the describe details the editor needs
-		 * @param field The field's describe
-		 */
-		private MatchField(DescribeFieldResult field) {
-			this.apiName = field?.getName();
-			this.isExternalId = field?.isExternalId();
-			this.label = field?.getLabel();
-		}
 	}
 }

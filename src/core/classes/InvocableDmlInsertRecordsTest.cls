@@ -1,7 +1,6 @@
 @SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class InvocableDmlInsertRecordsTest {
-	// **** VARIABLES **** //
 	private static final Integer TEST_SIZE = 200;
 
 	static {
@@ -22,7 +21,8 @@ private class InvocableDmlInsertRecordsTest {
 
 		Assert.areEqual(3, output?.recordCollection?.size(), 'Wrong # of records');
 		Assert.areEqual(3, output?.resultCollection?.size(), 'Wrong # of results');
-		Assert.areEqual(3, MockDml.INSERTED?.getRecords(Account.SObjectType)?.size(), 'Wrong # of inserted records');
+		List<SObject> inserted = MockDml.INSERTED?.getRecords(Account.SObjectType);
+		Assert.areEqual(3, inserted?.size(), 'Wrong # of inserted records');
 		for (Integer i = 0; i < output?.recordCollection?.size(); i++) {
 			SObject record = output?.recordCollection?.get(i);
 			InvocableDmlResult result = output?.resultCollection?.get(i);
@@ -88,8 +88,10 @@ private class InvocableDmlInsertRecordsTest {
 		Assert.isNull(failure?.id, 'Invalid record has an Id');
 		Assert.areEqual(1, failure?.errors?.size(), 'Wrong # of errors: ' + failure?.errors);
 		String error = failure?.errors?.get(0);
-		Assert.isTrue(error?.startsWith('REQUIRED_FIELD_MISSING: '), 'Missing status code: ' + error);
-		Assert.isTrue(error?.endsWith(' (LastName)'), 'Missing field names: ' + error);
+		Boolean hasStatusCode = error?.startsWith('REQUIRED_FIELD_MISSING: ');
+		Boolean hasFieldNames = error?.endsWith(' (LastName)');
+		Assert.isTrue(hasStatusCode, 'Missing status code: ' + error);
+		Assert.isTrue(hasFieldNames, 'Missing field names: ' + error);
 		Assert.areEqual(1, [SELECT COUNT() FROM Contact], 'Wrong # of inserted contacts');
 	}
 
@@ -101,15 +103,13 @@ private class InvocableDmlInsertRecordsTest {
 		input.recordCollection = InvocableDmlInsertRecordsTest.initAccounts(1);
 
 		Test.startTest();
-		Exception caughtError;
 		try {
 			InvocableDmlInsertRecordsTest.invoke(input);
-		} catch (System.DmlException error) {
-			caughtError = error;
+			Assert.fail('Did not throw a System.DmlException');
+		} catch (System.DmlException expected) {
+			// As expected...
 		}
 		Test.stopTest();
-
-		Assert.isNotNull(caughtError, 'Did not throw a System.DmlException');
 	}
 
 	@IsTest
@@ -176,16 +176,16 @@ private class InvocableDmlInsertRecordsTest {
 		input.recordCollection = InvocableDmlInsertRecordsTest.initAccounts(1);
 
 		Test.startTest();
-		Exception caughtError;
 		try {
 			InvocableDmlInsertRecordsTest.invoke(input);
-		} catch (System.IllegalArgumentException error) {
-			caughtError = error;
+			Assert.fail('Did not throw a System.IllegalArgumentException');
+		} catch (System.IllegalArgumentException expected) {
+			// As expected...
 		}
 		Test.stopTest();
 
-		Assert.isNotNull(caughtError, 'Did not throw a System.IllegalArgumentException');
-		Assert.isTrue(MockDml.INSERTED?.getRecords(Account.SObjectType)?.isEmpty(), 'Inserted despite the error');
+		List<SObject> inserted = MockDml.INSERTED?.getRecords(Account.SObjectType);
+		Assert.isTrue(inserted?.isEmpty(), 'Inserted despite the error');
 	}
 
 	@IsTest
@@ -196,16 +196,16 @@ private class InvocableDmlInsertRecordsTest {
 		input.recordCollection = InvocableDmlInsertRecordsTest.initAccounts(1);
 
 		Test.startTest();
-		Exception caughtError;
 		try {
 			InvocableDmlInsertRecordsTest.invoke(input);
-		} catch (System.IllegalArgumentException error) {
-			caughtError = error;
+			Assert.fail('Allowed SYSTEM_MODE without the InvocableDmlSystemMode parameter');
+		} catch (System.IllegalArgumentException expected) {
+			// As expected...
 		}
 		Test.stopTest();
 
-		Assert.isNotNull(caughtError, 'Allowed SYSTEM_MODE without the InvocableDmlSystemMode parameter');
-		Assert.isTrue(MockDml.INSERTED?.getRecords(Account.SObjectType)?.isEmpty(), 'Inserted despite the error');
+		List<SObject> inserted = MockDml.INSERTED?.getRecords(Account.SObjectType);
+		Assert.isTrue(inserted?.isEmpty(), 'Inserted despite the error');
 	}
 
 	@IsTest
@@ -261,6 +261,11 @@ private class InvocableDmlInsertRecordsTest {
 	}
 
 	// **** HELPER **** //
+	/**
+	 * @description Numbered names keep the accounts distinct
+	 * @param numRecords The number of accounts to build
+	 * @return Unsaved accounts
+	 */
 	private static List<Account> initAccounts(Integer numRecords) {
 		List<Account> accounts = new List<Account>{};
 		for (Integer i = 0; i < numRecords; i++) {
@@ -270,6 +275,11 @@ private class InvocableDmlInsertRecordsTest {
 		return accounts;
 	}
 
+	/**
+	 * @description Runs the action for a single interview, since most tests need only one
+	 * @param input The interview's input
+	 * @return The interview's output
+	 */
 	private static InvocableDml.Output invoke(InvocableDml.Input input) {
 		List<InvocableDml.Input> inputs = new List<InvocableDml.Input>{ input };
 		return InvocableDmlInsertRecords.invoke(inputs)?.get(0);

@@ -29,10 +29,8 @@ private class InvocableDmlUpdateRecordsTest {
 		Assert.isTrue(success?.isSuccess, 'Valid record failed: ' + success?.errors);
 		Assert.areEqual(accounts?.get(0)?.Id, success?.id, 'Result does not match its record');
 		Assert.isFalse(failure?.isSuccess, 'Invalid record succeeded');
-		Assert.isTrue(
-			failure?.errors?.get(0)?.startsWith('REQUIRED_FIELD_MISSING: '),
-			'Wrong error: ' + failure?.errors
-		);
+		Boolean isMissingName = failure?.errors?.get(0)?.startsWith('REQUIRED_FIELD_MISSING: ');
+		Assert.isTrue(isMissingName, 'Wrong error: ' + failure?.errors);
 		Assert.areEqual(1, [SELECT COUNT() FROM Account WHERE Name = 'After'], 'Valid record was not updated');
 	}
 
@@ -62,7 +60,8 @@ private class InvocableDmlUpdateRecordsTest {
 		Assert.areEqual('First', updated?.Description, 'Lost the first record\'s field');
 		Assert.areEqual('Second', updated?.Name, 'The later record did not win');
 		Assert.areEqual('555-0100', updated?.Phone, 'Lost the second record\'s field');
-		Assert.isFalse(first?.record?.isSet(Account.Phone), 'Changed an input record');
+		Boolean isPhoneSet = first?.record?.isSet(Account.Phone);
+		Assert.isFalse(isPhoneSet, 'Changed an input record');
 	}
 
 	@IsTest
@@ -74,7 +73,8 @@ private class InvocableDmlUpdateRecordsTest {
 		input.accessLevel = 'SYSTEM_MODE';
 		input.allOrNone = false;
 		input.allowFieldTruncation = true;
-		input.record = new Account(Id = MockRecord.initRecordId(Account.SObjectType), Name = 'Test');
+		Id accountId = MockRecord.initRecordId(Account.SObjectType);
+		input.record = new Account(Id = accountId, Name = 'Test');
 
 		Test.startTest();
 		InvocableDmlUpdateRecordsTest.invoke(input);
@@ -85,7 +85,8 @@ private class InvocableDmlUpdateRecordsTest {
 		Assert.areEqual(System.AccessLevel.SYSTEM_MODE, request?.accessLevel, 'Wrong access level');
 		Assert.isFalse(request?.options?.OptAllOrNone, 'Wrong OptAllOrNone');
 		Assert.isTrue(request?.options?.AllowFieldTruncation, 'Wrong AllowFieldTruncation');
-		Assert.areEqual(1, MockDml.UPDATED?.getRecords(Account.SObjectType)?.size(), 'Wrong # of updated records');
+		List<SObject> updated = MockDml.UPDATED?.getRecords(Account.SObjectType);
+		Assert.areEqual(1, updated?.size(), 'Wrong # of updated records');
 	}
 
 	@IsTest
@@ -138,6 +139,11 @@ private class InvocableDmlUpdateRecordsTest {
 	}
 
 	// **** HELPER **** //
+	/**
+	 * @description Runs the action for a single interview, since most tests need only one
+	 * @param input The interview's input
+	 * @return The interview's output
+	 */
 	private static InvocableDml.Output invoke(InvocableDml.Input input) {
 		List<InvocableDml.Input> inputs = new List<InvocableDml.Input>{ input };
 		return InvocableDmlUpdateRecords.invoke(inputs)?.get(0);
