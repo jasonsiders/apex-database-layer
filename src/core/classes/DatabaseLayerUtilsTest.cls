@@ -1,4 +1,4 @@
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs,PMD.CyclomaticComplexity')
+@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class DatabaseLayerUtilsTest {
 	@IsTest
@@ -191,83 +191,6 @@ private class DatabaseLayerUtilsTest {
 		Test.stopTest();
 
 		Assert.isNull(result, 'Should not have returned a parameter value');
-	}
-
-	@IsTest
-	private static void shouldInitPluginObjectFromCustomMetadata() {
-		String parameterName = 'DmlPreAndPostProcessor';
-		DatabaseLayerParameter__mdt mockParam = new DatabaseLayerParameter__mdt(
-			DeveloperName = parameterName,
-			Value__c = DatabaseLayerTestUtils.SamplePlugin.class.getName()
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(mockParam);
-
-		Test.startTest();
-		Dml.PreAndPostProcessor example = (Dml.PreAndPostProcessor) DatabaseLayer.Utils.Plugins.initPlugin(
-			parameterName
-		);
-		Test.stopTest();
-
-		Assert.isNotNull(example, 'Did not generate an object from CMDT');
-	}
-
-	@IsTest
-	private static void shouldReturnNullPluginIfPluginNotConstructable() {
-		String parameterName = 'DmlPreAndPostProcessor';
-		DatabaseLayerParameter__mdt mockParam = new DatabaseLayerParameter__mdt(
-			DeveloperName = parameterName,
-			Value__c = 'Soql' // No public 0-arg constructor
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(mockParam);
-
-		Test.startTest();
-		Object plugin = DatabaseLayer.Utils.Plugins.initPlugin(parameterName);
-		Test.stopTest();
-
-		Assert.isNull(plugin, 'Did not return null plugin');
-	}
-
-	@IsTest
-	private static void shouldReturnNullPluginIfPluginInvalid() {
-		String parameterName = 'DmlPreAndPostProcessor';
-		DatabaseLayerParameter__mdt mockParam = new DatabaseLayerParameter__mdt(
-			DeveloperName = parameterName,
-			Value__c = 'not a real object name'
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(mockParam);
-
-		Test.startTest();
-		Object plugin = DatabaseLayer.Utils.Plugins.initPlugin(parameterName);
-		Test.stopTest();
-
-		Assert.isNull(plugin, 'Did not return null plugin');
-	}
-
-	@IsTest
-	private static void shouldReturnNullPluginIfMissingPluginName() {
-		String parameterName = 'DmlPreAndPostProcessor';
-		DatabaseLayerParameter__mdt mockParam = new DatabaseLayerParameter__mdt(
-			DeveloperName = parameterName,
-			Value__c = null
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(mockParam);
-
-		Test.startTest();
-		Object plugin = DatabaseLayer.Utils.Plugins.initPlugin(parameterName);
-		Test.stopTest();
-
-		Assert.isNull(plugin, 'Did not return null plugin');
-	}
-
-	@IsTest
-	private static void shouldReturnNullPluginIfMissingSettingsRecords() {
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType);
-
-		Test.startTest();
-		Object plugin = DatabaseLayer.Utils.Plugins.initPlugin('DmlPreAndPostProcessor');
-		Test.stopTest();
-
-		Assert.isNull(plugin, 'Did not return null plugin');
 	}
 
 	@IsTest

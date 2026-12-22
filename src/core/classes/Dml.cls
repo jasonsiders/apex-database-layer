@@ -1742,15 +1742,15 @@ global inherited sharing virtual class Dml {
 		protected List<Object> process() {
 			// Main method called by the Dml class; processes DML, and calls the Pre/Post DML plugins:
 			try {
-				DatabaseLayer.Utils.Plugins.Dml?.processPreDml(this);
+				DatabaseLayer.Plugins.Dml?.processPreDml(this);
 				this.checkLimits();
 				List<Object> results = this.doDml();
-				DatabaseLayer.Utils.Plugins.Dml?.processPostDml(this, results);
+				DatabaseLayer.Plugins.Dml?.processPostDml(this, results);
 				return results;
 			} catch (Exception error) {
 				// Allow the plugin to act on DML exceptions, ex., for logging
 				// The error will still be thrown anyways:
-				DatabaseLayer.Utils.Plugins.Dml?.processDmlError(this, error);
+				DatabaseLayer.Plugins.Dml?.processDmlError(this, error);
 				throw error;
 			}
 		}
@@ -1874,7 +1874,7 @@ global inherited sharing virtual class Dml {
 				return this.records?.get(0)?.getSObjectType()?.toString();
 			} else {
 				// Return the List type, or "SObject" if unknown:
-				return this.records?.toString() ?? SObject.class.getName();
+				return this.records?.getSObjectType()?.toString() ?? SObject.class.getName();
 			}
 		}
 

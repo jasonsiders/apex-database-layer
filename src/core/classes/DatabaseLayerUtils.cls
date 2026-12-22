@@ -30,12 +30,6 @@ public without sharing class DatabaseLayerUtils {
 	@TestVisible
 	public DatabaseLayerUtils.Limits Limits { get; private set; }
 	/**
-	 * @description Utility for managing plugin implementations.
-	 * Note: Plugins are loaded dynamically based on custom metadata configuration.
-	 */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
-	public final DatabaseLayerUtils.Plugins Plugins { get; private set; }
-	/**
 	 * @description Utility for describing objects and fields the way SOQL reads them.
 	 */
 	@SuppressWarnings('PMD.PropertyNamingConventions')
@@ -64,7 +58,6 @@ public without sharing class DatabaseLayerUtils {
 		this.AccessLevels = new DatabaseLayerUtils.AccessLevels();
 		this.ChildRelationships = new DatabaseLayerUtils.ChildRelationships();
 		this.Limits = new DatabaseLayerUtils.Limits();
-		this.Plugins = new DatabaseLayerUtils.Plugins();
 		this.Schema = new DatabaseLayerUtils.Schema();
 		this.SObjects = new DatabaseLayerUtils.SObjects();
 	}
@@ -101,8 +94,10 @@ public without sharing class DatabaseLayerUtils {
 		return result;
 	}
 
-	@TestVisible
-	private void resetParameters() {
+	/**
+	 * @description Clears the cached DatabaseLayerParameter__mdt values, so the next read queries them again
+	 */
+	public void resetParameters() {
 		this.parameters = null;
 	}
 
@@ -318,59 +313,6 @@ public without sharing class DatabaseLayerUtils {
 				DatabaseLayer.LimitException error = new DatabaseLayer.LimitException(message);
 				throw error;
 			}
-		}
-	}
-
-	/**
-	 * @description Utility for managing and initializing plugin implementations.
-	 */
-	@SuppressWarnings('PMD.AvoidDebugStatements')
-	public class Plugins {
-		/**
-		 * @description The DML pre and post processor instance for this plugin configuration.
-		 */
-		@SuppressWarnings('PMD.PropertyNamingConventions')
-		public Dml.PreAndPostProcessor Dml { get; private set; }
-		/**
-		 * @description The SOQL pre and post processor instance for this plugin configuration.
-		 */
-		@SuppressWarnings('PMD.PropertyNamingConventions')
-		public Soql.PreAndPostProcessor Soql { get; private set; }
-
-		/**
-		 * @description Default constructor that initializes plugin instances.
-		 */
-		private Plugins() {
-			this.init();
-		}
-
-		/**
-		 * @description Initializes a plugin instance based on a named DatabaseLayerParameter__mdt record.
-		 * @param parameterName The DeveloperName of the parameter containing the plugin class name
-		 * @return The instantiated plugin object, or null if initialization fails
-		 */
-		public Object initPlugin(String parameterName) {
-			String className;
-			try {
-				className = DatabaseLayer.Utils?.getParameter(parameterName);
-				return (className != null) ? Type.forName(className)?.newInstance() : null;
-			} catch (Exception error) {
-				String source = DatabaseLayerUtils.Plugins.class.getName();
-				String msg = source + ': Invalid "' + parameterName + '": "' + className + '". Details: ' + error;
-				System.debug(System.LoggingLevel.WARN, msg);
-				return null;
-			}
-		}
-
-		/**
-		 * @description Initialize the Dml/Soql plugins based on current DatabaseLayerParameter__mdt values
-		 */
-		/* prettier-ignore */
-		@TestVisible
-		private void init() {
-			DatabaseLayer.Utils?.resetParameters();
-			this.Dml = (Dml.PreAndPostProcessor) this.initPlugin('DmlPreAndPostProcessor');
-			this.Soql = (Soql.PreAndPostProcessor) this.initPlugin('SoqlPreAndPostProcessor');
 		}
 	}
 

@@ -3,6 +3,8 @@
  */
 @SuppressWarnings('PMD.AvoidGlobalModifier')
 global class DatabaseLayer {
+	/** @description The DML and SOQL plugins that DatabaseLayerParameter__mdt records register **/
+	public static final DatabaseLayerPlugins PLUGINS;
 	public static final DatabaseLayerUtils UTILS;
 	private static final DatabaseLayer INSTANCE;
 
@@ -27,6 +29,9 @@ global class DatabaseLayer {
 	static {
 		INSTANCE = new DatabaseLayer();
 		UTILS = new DatabaseLayerUtils(INSTANCE);
+		PLUGINS = new DatabaseLayerPlugins();
+		// Loads only once both are assigned: reading parameters goes through Utils, and its query through Plugins
+		PLUGINS.init();
 	}
 
 	/**

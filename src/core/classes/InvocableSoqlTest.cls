@@ -511,7 +511,7 @@ private with sharing class InvocableSoqlTest {
 			Value__c = 'true'
 		);
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
-		DatabaseLayer.Utils.Plugins.init();
+		DatabaseLayer.Plugins.init();
 
 		Test.startTest();
 		List<InvocableSoql.Output> outputs = InvocableSoqlTest.queryHiddenTask();
@@ -529,7 +529,7 @@ private with sharing class InvocableSoqlTest {
 			Value__c = 'true'
 		);
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
-		DatabaseLayer.Utils.Plugins.init();
+		DatabaseLayer.Plugins.init();
 
 		Test.startTest();
 		Boolean isConfiguredWithoutSharing = InvocableSoql.isSystemModeWithoutSharing();

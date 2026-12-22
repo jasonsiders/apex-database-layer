@@ -57,7 +57,7 @@ private class InvocableDmlConvertLeadTest {
 			Value__c = 'true'
 		);
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
-		DatabaseLayer.Utils.Plugins.init();
+		DatabaseLayer.Plugins.init();
 		List<InvocableDmlConvertLead.Input> inputs = InvocableDmlConvertLeadTest.initHiddenLeadInputs();
 		User viewer = DatabaseLayerTestUtils.insertUser('Standard User');
 		List<InvocableDmlConvertLead.Output> outputs;

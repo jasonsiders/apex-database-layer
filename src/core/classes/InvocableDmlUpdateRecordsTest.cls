@@ -102,7 +102,7 @@ private class InvocableDmlUpdateRecordsTest {
 			Value__c = 'false'
 		);
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
-		DatabaseLayer.Utils.Plugins.init();
+		DatabaseLayer.Plugins.init();
 		InvocableDml.Input input = new InvocableDml.Input();
 		input.accessLevel = 'SYSTEM_MODE';
 
@@ -120,7 +120,7 @@ private class InvocableDmlUpdateRecordsTest {
 			Value__c = 'true'
 		);
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
-		DatabaseLayer.Utils.Plugins.init();
+		DatabaseLayer.Plugins.init();
 		InvocableDml.Input input = InvocableDmlUpdateRecordsTest.initHiddenTaskInput();
 		User viewer = DatabaseLayerTestUtils.insertUser('Standard User');
 		InvocableDml.Output output;
