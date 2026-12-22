@@ -209,6 +209,21 @@ private class CmdtTest {
 		Assert.areEqual(setting?.DeveloperName, instance?.DeveloperName, 'Wrong DeveloperName');
 	}
 
+	@IsTest
+	private static void shouldCacheRecordsAfterTheFirstQuery() {
+		// Loads DatabaseLayer first, which sets up the SOQL provider the repository queries with
+		DatabaseLayer.Cmdt?.ofType(REAL_CMDT_OBJECT);
+		CmdtTest.CountingRepository repo = new CmdtTest.CountingRepository(REAL_CMDT_OBJECT);
+
+		Test.startTest();
+		Map<String, SObject> first = repo?.getAll();
+		Map<String, SObject> second = repo?.getAll();
+		Test.stopTest();
+
+		Assert.areEqual(1, repo?.numQueries, 'Did not cache the records');
+		Assert.isTrue(first === second, 'Did not return the cached records');
+	}
+
 	// **** HELPER **** //
 	private static DatabaseLayerParameter__mdt initMockSetting() {
 		// Override the guardrails that discourage query mocking
@@ -217,10 +232,37 @@ private class CmdtTest {
 		DatabaseLayer.useMocks();
 		DatabaseLayerParameter__mdt setting = new DatabaseLayerParameter__mdt(DeveloperName = 'Test_Record');
 		MockSoql.setGlobalMock().withResults(new List<DatabaseLayerParameter__mdt>{ setting });
+		// DatabaseLayer already cached the real records while loading its parameters
+		MockCmdt.reset(REAL_CMDT_OBJECT);
 		return setting;
 	}
 
 	// **** INNER **** //
+	/**
+	 * @description Counts each query, to show which calls hit the database
+	 */
+	private class CountingRepository extends Cmdt.Repository {
+		/** @description The number of times this repository queried **/
+		private Integer numQueries = 0;
+
+		/**
+		 * @description Constructor for CountingRepository
+		 * @param objectType The SObjectType of the Custom Metadata Type
+		 */
+		private CountingRepository(SObjectType objectType) {
+			super(objectType);
+		}
+
+		/**
+		 * @description Counts the query, then runs it
+		 * @return List of SObject records
+		 */
+		protected override List<SObject> queryAll() {
+			this.numQueries++;
+			return super.queryAll();
+		}
+	}
+
 	private class CustomRepository extends MockCmdt.Repository {
 		// This custom repository queries *every time*,
 		// and it includes additional methods that expand the Cmdt API

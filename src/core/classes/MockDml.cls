@@ -8,6 +8,7 @@ global class MockDml extends Dml {
 	global static final List<MockDml.ConditionalFailure> FAILURES;
 	global static final MockDml.SavepointHistory SAVEPOINTS;
 	private static final String EVENT_UUID_FIELD;
+	private static final Map<Dml.Operation, String> MISSING_ID_ERRORS;
 
 	// **** STATIC **** //
 	/**
@@ -91,6 +92,13 @@ global class MockDml extends Dml {
 
 	static {
 		EVENT_UUID_FIELD = 'EventUuid';
+		// Copies the platform's update error. For the others, the platform throws a non-DML exception instead
+		MISSING_ID_ERRORS = new Map<Dml.Operation, String>{
+			Dml.Operation.DO_DELETE => 'Id not specified in a delete call',
+			Dml.Operation.DO_PURGE => 'Id not specified in an emptyRecycleBin call',
+			Dml.Operation.DO_UNDELETE => 'Id not specified in an undelete call',
+			Dml.Operation.DO_UPDATE => 'Id not specified in an update call'
+		};
 		FAILURES = new List<MockDml.ConditionalFailure>{};
 		SAVEPOINTS = new MockDml.SavepointHistory();
 		MockDatabase = new MockDml.Database();
@@ -387,16 +395,33 @@ global class MockDml extends Dml {
 			}
 		}
 
+		/**
+		 * @description Registers that the record was operated on, and stores it in a way that's easy for callers to get &
+		 * perform asserts
+		 * @param record The record to register
+		 * @return A successful MockDml.Result for the record
+		 */
 		protected MockDml.Result registerDml(SObject record) {
-			// This method registers that the records were operated on,
-			// and store them in a way that's easy for callers to get & perform asserts
+			Boolean isNew = record?.Id == null;
 			record = this.setRecordId(record);
 			SObjectType objectType = record?.getSObjectType();
 			String objectApiName = objectType?.toString();
 			Map<String, SObject> records = this.getRecordMap(objectType);
 			this.addRecordToMap(record, records);
 			this.recordMap?.put(objectApiName, records);
-			return new MockDml.RecordResult(record);
+			return this.initResult(record, isNew);
+		}
+
+		/**
+		 * @description Only Database.UpsertResult reports whether the record was created; the other result types reject
+		 * the extra field when deserialized
+		 * @param record The registered record
+		 * @param isNew Whether the record had no Id before it was registered
+		 * @return A successful MockDml.Result for the record
+		 */
+		private MockDml.Result initResult(SObject record, Boolean isNew) {
+			Boolean isUpsert = this.operation == Dml.Operation.DO_UPSERT;
+			return isUpsert ? new MockDml.UpsertResult(record, isNew) : new MockDml.RecordResult(record);
 		}
 	}
 
@@ -410,11 +435,23 @@ global class MockDml extends Dml {
 		}
 
 		// ** OVERRIDES
+		/**
+		 * @description Simulates converting each lead. Like the platform, an allOrNone failure also undoes the leads
+		 * converted before the failing one
+		 * @return A Database.LeadConvertResult for each lead, in the same order as the leads
+		 * @throws System.DmlException If allOrNone is true and any lead fails
+		 */
 		protected override List<Database.LeadConvertResult> doConvert() {
 			List<MockDml.Result> mockResults = new List<MockDml.Result>();
-			for (Database.LeadConvert leadToConvert : this.leadsToConvert) {
-				MockDml.Result result = this.generateMockResult(leadToConvert, this.options?.OptAllOrNone);
-				mockResults?.add(result);
+			try {
+				for (Database.LeadConvert leadToConvert : this.leadsToConvert) {
+					MockDml.Result result = this.generateMockResult(leadToConvert, this.options?.OptAllOrNone);
+					mockResults?.add(result);
+				}
+			} catch (System.DmlException error) {
+				// The failing lead already undid its own records; every earlier result is a success
+				this.undoConversions(mockResults);
+				throw error;
 			}
 			return this.toConvertResults(mockResults);
 		}
@@ -462,8 +499,14 @@ global class MockDml extends Dml {
 		}
 
 		// ** PRIVATE
+		/**
+		 * @description Checks the record's Id, then runs all ConditionalFailures defined the current instance against it
+		 * @param operation The DML operation being performed
+		 * @param record The record being processed
+		 * @throws Exception The first error found, if the record should fail
+		 */
 		private void checkFailures(Dml.Operation operation, SObject record) {
-			// Runs all ConditionalFailures defined the current instance against each record.
+			this.validateRecordId(operation, record);
 			for (MockDml.ConditionalFailure failure : MockDml.FAILURES) {
 				Exception error = failure?.checkFailure(operation, record);
 				if (error != null) {
@@ -488,19 +531,64 @@ global class MockDml extends Dml {
 		}
 
 		/**
-		 * @description Simulates the current operation against each of the request's records.
+		 * @description Simulates the current operation against each of the request's records. Like the platform, it
+		 * checks every record before registering any, so an allOrNone failure registers nothing and assigns no Ids
 		 * @param history The MockDml.History that registers the simulated operation
 		 * @param allOrNone Whether a failed record should throw a DmlException instead of returning a failed result
 		 * @return A MockDml.Result for each record, in the same order as the records
 		 * @throws System.DmlException If allOrNone is true and any record fails
 		 */
 		private List<MockDml.Result> generateMockResults(MockDml.History history, Boolean allOrNone) {
+			List<System.DmlException> failures = this.findFailures(history?.getOperation());
+			this.throwFirstFailureIfAllOrNone(failures, allOrNone);
 			List<MockDml.Result> mockResults = new List<MockDml.Result>();
-			for (SObject record : this.records) {
-				MockDml.Result result = this.generateMockResult(history, record, allOrNone);
+			for (Integer index = 0; index < this.records.size(); index++) {
+				MockDml.Result result = this.buildMockResult(history, this.records[index], failures[index]);
 				mockResults?.add(result);
 			}
 			return mockResults;
+		}
+
+		/**
+		 * @description Registers a record that passed its checks, or builds a failed result for one that didn't
+		 * @param history The MockDml.History that registers the simulated operation
+		 * @param record The record being processed
+		 * @param failure The record's failure, or null if it passed
+		 * @return The record's MockDml.Result
+		 */
+		private MockDml.Result buildMockResult(MockDml.History history, SObject record, System.DmlException failure) {
+			// Never throws: allOrNone failures are thrown before any record is registered
+			return (failure == null) ? history?.registerDml(record) : history?.handleDmlError(record, failure, false);
+		}
+
+		/**
+		 * @description Checks a record without registering it
+		 * @param operation The DML operation being performed
+		 * @param record The record being processed
+		 * @return The record's DmlException, or null if it passes
+		 */
+		private System.DmlException findFailure(Dml.Operation operation, SObject record) {
+			System.DmlException failure;
+			try {
+				this.checkFailures(operation, record);
+			} catch (System.DmlException error) {
+				failure = error;
+			}
+			return failure;
+		}
+
+		/**
+		 * @description Checks each of the request's records without registering any
+		 * @param operation The DML operation being performed
+		 * @return Each record's DmlException, or null where it passes, in the same order as the records
+		 */
+		private List<System.DmlException> findFailures(Dml.Operation operation) {
+			List<System.DmlException> failures = new List<System.DmlException>();
+			for (SObject record : this.records) {
+				System.DmlException failure = this.findFailure(operation, record);
+				failures?.add(failure);
+			}
+			return failures;
 		}
 
 		private MockDml.LeadConvertResult generateMockResult(Database.LeadConvert leadToConvert, Boolean allOrNone) {
@@ -560,12 +648,29 @@ global class MockDml extends Dml {
 			}
 		}
 
+		/**
+		 * @description Simulates inserting the record, which assigns its Id, if it doesn't already have one
+		 * @param record The record to insert, or null to skip it
+		 */
 		private void simulateInsertIfNew(SObject record) {
-			// If the provided record does not already have an Id, simulate an insert operation
 			if (record != null && record?.Id == null) {
-				SObjectType objectType = record?.getSObjectType();
-				record.Id = MockRecord.initRecordId(objectType);
 				this.generateMockResult(MockDml.INSERTED, record, true);
+			}
+		}
+
+		/**
+		 * @description Throws the first failure, mirroring a DmlException from allOrNone DML
+		 * @param failures Each record's DmlException, or null where it passed
+		 * @param allOrNone Whether any failure should throw
+		 * @throws System.DmlException If allOrNone is true and any record failed
+		 */
+		private void throwFirstFailureIfAllOrNone(List<System.DmlException> failures, Boolean allOrNone) {
+			System.DmlException firstFailure;
+			for (System.DmlException failure : failures) {
+				firstFailure = firstFailure ?? failure;
+			}
+			if (allOrNone == true && firstFailure != null) {
+				throw new MockError(firstFailure).toDmlException();
 			}
 		}
 
@@ -607,6 +712,60 @@ global class MockDml extends Dml {
 
 		private Object toDatabaseResults(List<MockDml.Result> results, Type returnType) {
 			return JSON.deserialize(JSON.serialize(results), returnType);
+		}
+
+		/**
+		 * @description Undoes a successful lead conversion: the lead's conversion, and the records it created
+		 * @param leadToConvert The lead conversion's request
+		 * @param result The lead conversion's successful result
+		 */
+		private void undoConversion(Database.LeadConvert leadToConvert, MockDml.LeadConvertResult result) {
+			Lead convertedLead = new Lead(Id = result?.leadid);
+			MockDml.CONVERTED?.deregisterDml(convertedLead);
+			this.undoInsertIfCreated(leadToConvert?.getAccountId(), result?.accountid);
+			this.undoInsertIfCreated(leadToConvert?.getContactId(), result?.contactid);
+			this.undoInsertIfCreated(leadToConvert?.getOpportunityId(), result?.opportunityid);
+		}
+
+		/**
+		 * @description Undoes each successful lead conversion, in the same order as the leads
+		 * @param mockResults The successful results of the leads converted so far
+		 */
+		private void undoConversions(List<MockDml.Result> mockResults) {
+			for (Integer index = 0; index < mockResults.size(); index++) {
+				MockDml.LeadConvertResult result = (MockDml.LeadConvertResult) mockResults[index];
+				this.undoConversion(this.leadsToConvert[index], result);
+			}
+		}
+
+		/**
+		 * @description Undoes the insert of a lead conversion's related record, if the conversion created it. A
+		 * conversion only creates the records whose Ids the request didn't provide, and links to the rest
+		 * @param providedId The related record's Id from the request, or null if the conversion should create it
+		 * @param resultId The related record's Id from the result
+		 */
+		private void undoInsertIfCreated(Id providedId, Id resultId) {
+			if (resultId != providedId) {
+				SObject record = resultId?.getSObjectType()?.newSObject(resultId);
+				MockDml.INSERTED?.deregisterDml(record);
+			}
+		}
+
+		/**
+		 * @description Mirrors the platform, which rejects an insert of a record that has an Id, and an update, delete,
+		 * undelete or purge of a record that doesn't
+		 * @param operation The DML operation being performed
+		 * @param record The record being processed
+		 * @throws System.DmlException If the record's Id doesn't suit the operation
+		 */
+		private void validateRecordId(Dml.Operation operation, SObject record) {
+			Boolean hasId = record?.Id != null;
+			String missingIdError = MockDml.MISSING_ID_ERRORS?.get(operation);
+			if (operation == Dml.Operation.DO_INSERT && hasId) {
+				throw new System.DmlException('cannot specify Id in an insert call');
+			} else if (missingIdError != null && !hasId) {
+				throw new System.DmlException(missingIdError);
+			}
 		}
 
 		private void validateConvertedLead(Database.LeadConvert leadToConvert) {
@@ -773,9 +932,12 @@ global class MockDml extends Dml {
 			this.savepointState = null;
 		}
 
+		/**
+		 * @description Reverts the mock database to what it was when the Savepoint was generated. Restores a copy, so DML
+		 * after this rollback doesn't change what a later rollback to the same Savepoint restores
+		 */
 		private void rollback() {
-			// Revert the mock database to what it was when the Savepoint was generated
-			MockDml.MockDatabase = this.savepointState ?? MockDml.MockDatabase;
+			MockDml.MockDatabase = this.savepointState?.snapshot() ?? MockDml.MockDatabase;
 			this.wasRolledBack = true;
 		}
 	}
@@ -845,7 +1007,11 @@ global class MockDml extends Dml {
 		 **/
 		private Id id;
 
-		private RecordResult(SObject record) {
+		/**
+		 * @description Builds a result for the record, with the record's Id
+		 * @param record The record the result is for
+		 */
+		protected RecordResult(SObject record) {
 			super(record);
 		}
 
@@ -864,6 +1030,23 @@ global class MockDml extends Dml {
 				this.id = MockRecord.initRecordId(record?.getSObjectType());
 			}
 			return this;
+		}
+	}
+
+	/**
+	 * @description Mocks Database.UpsertResult, which adds whether the upsert created the record.
+	 */
+	private class UpsertResult extends MockDml.RecordResult {
+		private Boolean created;
+
+		/**
+		 * @description Builds an upsert result for the record
+		 * @param record The record the result is for
+		 * @param created Whether the upsert created the record, rather than updating it
+		 */
+		private UpsertResult(SObject record, Boolean created) {
+			super(record);
+			this.created = created;
 		}
 	}
 

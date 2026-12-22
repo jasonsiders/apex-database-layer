@@ -164,6 +164,32 @@ private class MockDmlTest {
 	}
 
 	@IsTest
+	private static void shouldUndoEarlierConversionsIfALaterLeadFailsWithAllOrNone() {
+		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>();
+		for (Integer i = 0; i < 3; i++) {
+			Lead lead = (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
+			Database.LeadConvert leadToConvert = MockDmlTest.initLeadConvert(lead?.Id, 'Some Status');
+			leadsToConvert?.add(leadToConvert);
+		}
+		Id failingLeadId = leadsToConvert?.get(1)?.getLeadId();
+		MockDml.shouldFailIf(new MockDmlTest.FailureByFieldValue('Id', failingLeadId));
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Dml.doConvert(leadsToConvert);
+			Assert.fail('Did not throw a System.DmlException');
+		} catch (System.DmlException error) {
+			// As expected...
+		}
+		Test.stopTest();
+
+		Assert.areEqual(0, MockDml.CONVERTED?.getRecords(Lead.SObjectType)?.size(), 'Kept converted leads');
+		Assert.areEqual(0, MockDml.INSERTED?.getRecords(Account.SObjectType)?.size(), 'Kept created accounts');
+		Assert.areEqual(0, MockDml.INSERTED?.getRecords(Contact.SObjectType)?.size(), 'Kept created contacts');
+		Assert.areEqual(0, MockDml.INSERTED?.getRecords(Opportunity.SObjectType)?.size(), 'Kept created opportunities');
+	}
+
+	@IsTest
 	private static void shouldFailSilentlyIfErrorAndNotAllOrNoneOnConvert() {
 		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>();
 		for (Integer i = 0; i < TEST_SIZE; i++) {
@@ -396,6 +422,60 @@ private class MockDmlTest {
 	}
 
 	@IsTest
+	private static void shouldRegisterNothingIfAnyRecordFailsWithAllOrNone() {
+		List<Account> accounts = MockDmlTest.initAccountsWithOneBad();
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Dml.doInsert(accounts);
+			Assert.fail('Did not throw a System.DmlException');
+		} catch (System.DmlException error) {
+			// As expected...
+		}
+		Test.stopTest();
+
+		Assert.areEqual(0, MockDml.INSERTED?.getRecords(Account.SObjectType)?.size(), 'Registered records');
+		for (Account account : accounts) {
+			Assert.isNull(account?.Id, 'Assigned an Id to ' + account?.Name);
+		}
+	}
+
+	@IsTest
+	private static void shouldRegisterOnlyPassingRecordsWithoutAllOrNone() {
+		List<Account> accounts = MockDmlTest.initAccountsWithOneBad();
+
+		Test.startTest();
+		List<Database.SaveResult> results = DatabaseLayer.Dml.doInsert(accounts, false);
+		Test.stopTest();
+
+		Assert.isTrue(results?.get(0)?.isSuccess(), 'First record failed');
+		Assert.isFalse(results?.get(1)?.isSuccess(), 'Second record succeeded');
+		Assert.isTrue(results?.get(2)?.isSuccess(), 'Third record failed');
+		Assert.areEqual(2, MockDml.INSERTED?.getRecords(Account.SObjectType)?.size(), 'Wrong # of inserted records');
+		Assert.isTrue(MockDml.INSERTED?.wasProcessed(accounts?.get(0)), 'Did not register the first record');
+		Assert.isTrue(MockDml.INSERTED?.wasProcessed(accounts?.get(2)), 'Did not register the third record');
+		Assert.isNull(accounts?.get(1)?.Id, 'Assigned an Id to the failed record');
+	}
+
+	@IsTest
+	private static void shouldFailInsertOfRecordWithId() {
+		Account account = (Account) new MockRecord(Account.SObjectType)?.withId()?.toSObject();
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Dml.doInsert(account);
+			Assert.fail('Did not throw a System.DmlException');
+		} catch (System.DmlException error) {
+			String message = error?.getMessage();
+			Boolean isExpectedError = message?.contains('cannot specify Id in an insert call');
+			Assert.isTrue(isExpectedError, 'Wrong error: ' + message);
+		}
+		Test.stopTest();
+
+		Assert.isFalse(MockDml.INSERTED?.wasProcessed(account), 'Registered the record');
+	}
+
+	@IsTest
 	private static void shouldMockPublish() {
 		List<BatchApexErrorEvent> events = MockDmlTest.initRecords(BatchApexErrorEvent.SObjectType);
 
@@ -610,6 +690,39 @@ private class MockDmlTest {
 	}
 
 	@IsTest
+	private static void shouldThrowExceptionIfUpdatingRecordWithoutId() {
+		Account accountWithoutId = new Account(Name = 'No Id');
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Dml.doUpdate(accountWithoutId);
+			Assert.fail('Did not throw a System.DmlException');
+		} catch (System.DmlException error) {
+			String message = error?.getMessage();
+			Boolean isExpectedError = message?.contains('Id not specified in an update call');
+			Assert.isTrue(isExpectedError, 'Wrong error: ' + message);
+		}
+		Test.stopTest();
+
+		Assert.isNull(accountWithoutId?.Id, 'Assigned an Id');
+		Assert.areEqual(0, MockDml.UPDATED?.getRecords(Account.SObjectType)?.size(), 'Registered the record');
+	}
+
+	@IsTest
+	private static void shouldFailSilentlyIfUpdatingRecordWithoutIdAndNotAllOrNone() {
+		List<Account> accounts = new List<Account>{ new Account(Name = 'No Id') };
+
+		Test.startTest();
+		Database.SaveResult result = DatabaseLayer.Dml.doUpdate(accounts, false)?.get(0);
+		Test.stopTest();
+
+		Assert.isFalse(result?.isSuccess(), 'Should not have succeeded');
+		String message = result?.getErrors()?.get(0)?.getMessage();
+		Assert.areEqual('Id not specified in an update call', message, 'Wrong error');
+		Assert.areEqual(0, MockDml.UPDATED?.getRecords(Account.SObjectType)?.size(), 'Registered the record');
+	}
+
+	@IsTest
 	private static void shouldMockUpsert() {
 		List<Lead> leads = MockDmlTest.initRecords(Lead.SObjectType, true);
 
@@ -628,6 +741,20 @@ private class MockDmlTest {
 			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
 			Assert.areNotEqual(null, result?.getId(), 'Missing Id');
 		}
+	}
+
+	@IsTest
+	private static void shouldReportWhetherUpsertCreatedEachRecord() {
+		Account newAccount = new Account(Name = 'New');
+		Account existingAccount = (Account) new MockRecord(Account.SObjectType)?.withId()?.toSObject();
+		List<Account> accounts = new List<Account>{ newAccount, existingAccount };
+
+		Test.startTest();
+		List<Database.UpsertResult> results = DatabaseLayer.Dml.doUpsert(accounts);
+		Test.stopTest();
+
+		Assert.isTrue(results?.get(0)?.isCreated(), 'New record was not created');
+		Assert.isFalse(results?.get(1)?.isCreated(), 'Existing record was created');
 	}
 
 	@IsTest
@@ -760,7 +887,6 @@ private class MockDmlTest {
 	private static void shouldGetSpecificRecordFromHistory() {
 		List<Account> accounts = MockDmlTest.initRecords(Account.SObjectType, false);
 		Account firstAccount = accounts?.get(0);
-		DatabaseLayer.Dml.doInsert(accounts);
 
 		Test.startTest();
 		DatabaseLayer.Dml.doInsert(accounts);
@@ -857,6 +983,19 @@ private class MockDmlTest {
 		MockDml.Savepoint savepointInfo = savepointInfos?.get(0);
 		Assert.isFalse(savepointInfo?.wasReleased, 'Should not have been released');
 		Assert.isTrue(savepointInfo?.wasRolledBack, 'Was not rolled back');
+	}
+
+	@IsTest
+	private static void shouldRollBackToTheSameSavepointTwice() {
+		Test.startTest();
+		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
+		DatabaseLayer.Dml.doInsert(new Account(Name = 'First'));
+		DatabaseLayer.Dml.rollback(savepoint);
+		DatabaseLayer.Dml.doInsert(new Account(Name = 'Second'));
+		DatabaseLayer.Dml.rollback(savepoint);
+		Test.stopTest();
+
+		Assert.isTrue(MockDml.INSERTED.getAll()?.isEmpty(), 'Kept DML from between the rollbacks');
 	}
 
 	@IsTest
@@ -1033,6 +1172,15 @@ private class MockDmlTest {
 		return MockDmlTest.initRecords(objectType, false);
 	}
 
+	/**
+	 * @description Builds 3 new accounts, and makes MockDml fail only the 2nd one
+	 * @return The accounts, in order: Good1, Bad, Good2
+	 */
+	private static List<Account> initAccountsWithOneBad() {
+		MockDml.shouldFailIf(new MockDmlTest.FailureByFieldValue('Name', 'Bad'));
+		return new List<Account>{ new Account(Name = 'Good1'), new Account(Name = 'Bad'), new Account(Name = 'Good2') };
+	}
+
 	// **** INNER **** //
 	/**
 	 * @description Example implementation of ConditionalFailure interface for testing DML operation failures
@@ -1063,6 +1211,35 @@ private class MockDmlTest {
 				operation == this.failingOperation &&
 				record?.getSObjectType() == this.failingSObjectType;
 			return (shouldFail) ? new System.DmlException() : null;
+		}
+	}
+
+	/**
+	 * @description Fails only the records whose field matches a value, to fail some records of a request but not others
+	 */
+	private class FailureByFieldValue implements MockDml.ConditionalFailure {
+		private String fieldName;
+		private Object failingValue;
+
+		/**
+		 * @description Constructor that configures which field value should trigger a failure
+		 * @param fieldName The API name of the field to check, ex: Name
+		 * @param failingValue The field value that should trigger a failure
+		 */
+		private FailureByFieldValue(String fieldName, Object failingValue) {
+			this.fieldName = fieldName;
+			this.failingValue = failingValue;
+		}
+
+		/**
+		 * @description Checks if the record's field matches the failing value
+		 * @param operation The DML operation being performed
+		 * @param record The SObject record being operated on
+		 * @return Exception to throw if the field matches, null otherwise
+		 */
+		public Exception checkFailure(Dml.Operation operation, SObject record) {
+			Boolean shouldFail = record?.get(this.fieldName) == this.failingValue;
+			return shouldFail ? new System.DmlException() : null;
 		}
 	}
 }

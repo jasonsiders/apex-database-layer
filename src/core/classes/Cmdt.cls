@@ -50,16 +50,16 @@ global inherited sharing class Cmdt {
 		}
 
 		/**
-		 * @description Retrieves all Custom Metadata Type records as a map keyed by DeveloperName.
+		 * @description Retrieves all Custom Metadata Type records as a map keyed by DeveloperName. Queries only on the
+		 * first call, and caches the records for later calls.
 		 * @return Map of DeveloperName to SObject record
 		 */
 		global virtual Map<String, SObject> getAll() {
 			if (this.records == null) {
 				List<SObject> results = this.queryAll();
-				return this.mapByQualifiedApiName(results);
-			} else {
-				return this.records;
+				this.records = this.mapByQualifiedApiName(results);
 			}
+			return this.records;
 		}
 
 		/**

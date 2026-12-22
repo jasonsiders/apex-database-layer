@@ -91,6 +91,28 @@ private class MockSoqlTest {
 	}
 
 	@IsTest
+	private static void shouldFetchFromAPositionInTheRecordsListType() {
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType);
+		List<Account> accounts = new List<Account>();
+		for (Integer i = 0; i < NUM_ACCS; i++) {
+			Account account = (Account) new MockRecord(Account.SObjectType)?.withId()?.toSObject();
+			accounts?.add(account);
+		}
+		soql?.setMock()?.withResults(accounts);
+
+		Test.startTest();
+		Soql.Cursor cursor = soql?.getCursor();
+		// The cast throws if the cursor returns a List<SObject> instead of the records' List<Account>
+		List<Account> fetched = (List<Account>) cursor?.fetch(3, 4);
+		Test.stopTest();
+
+		Assert.areEqual(4, fetched?.size(), 'Wrong # of records fetched');
+		for (Integer i = 0; i < fetched?.size(); i++) {
+			Assert.areEqual(accounts?.get(i + 3)?.Id, fetched?.get(i)?.Id, 'Wrong record at ' + i);
+		}
+	}
+
+	@IsTest
 	private static void shouldHandleCursorFetchCallWithNegativePositionParameter() {
 		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(Account.Name);
 		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCS);

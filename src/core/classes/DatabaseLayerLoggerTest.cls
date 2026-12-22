@@ -4,6 +4,11 @@ private class DatabaseLayerLoggerTest {
 	/** @description Counts reads of CountingRequest.readCount, which JSON.serialize makes **/
 	private static Integer numRequestReads = 0;
 
+	static {
+		// Custom metadata actually defined in the org should not interfere with this test:
+		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType);
+	}
+
 	// **** TESTS **** //
 	@IsTest
 	private static void shouldLogDmlOperationsToNebula() {
