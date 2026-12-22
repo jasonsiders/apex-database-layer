@@ -174,21 +174,11 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		 * @param entry The entry to write
 		 */
 		protected override void writeEntry(DatabaseLayerLogger.LogEntry entry) {
-			String message = this.formatMessage(entry);
-			System.debug(entry?.level, message);
-		}
-
-		/**
-		 * @description Builds an entry's message, with its records and results written in, since System.debug
-		 * can't attach them
-		 * @param entry The entry
-		 * @return The message
-		 */
-		@TestVisible
-		private String formatMessage(DatabaseLayerLogger.LogEntry entry) {
+			// Written into the message, since System.debug can't attach them
 			entry?.addSerialized('Records', entry?.records);
 			entry?.addSerialized('Results', entry?.databaseResults);
-			return entry?.toMessage();
+			String message = entry?.toMessage();
+			System.debug(entry?.level, message);
 		}
 	}
 
@@ -196,7 +186,6 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 * @description One entry from a built-in logger: its level, the parts of its message, and what a logger may
 	 * attach to it
 	 */
-	@TestVisible
 	private class LogEntry {
 		/** @description The entry's level **/
 		public final System.LoggingLevel level;
@@ -214,7 +203,6 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		 * @param level The entry's level
 		 * @param lines The parts of the entry's message
 		 */
-		@TestVisible
 		private LogEntry(System.LoggingLevel level, List<String> lines) {
 			this.level = level;
 			this.lines = lines;

@@ -218,7 +218,7 @@ global class DatabaseLayerTestUtils {
 	/**
 	 * @description Sample plugin implementation for testing both DML and SOQL processing hooks.
 	 */
-	public class SamplePlugin implements Dml.PreAndPostProcessor, Soql.PreAndPostProcessor {
+	public virtual class SamplePlugin implements Dml.PreAndPostProcessor, Soql.PreAndPostProcessor {
 		/**
 		 * @description Processes DML requests before execution for testing purposes.
 		 * @param request The DML request being processed

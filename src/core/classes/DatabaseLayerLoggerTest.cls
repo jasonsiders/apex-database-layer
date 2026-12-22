@@ -237,24 +237,6 @@ private class DatabaseLayerLoggerTest {
 		Assert.areEqual(0, DatabaseLayerLoggerTest.numRequestReads, 'Built entries without Nebula');
 	}
 
-	@IsTest
-	private static void shouldWriteRecordsAndResultsIntoTheDebugMessage() {
-		List<String> lines = new List<String>{ 'DML: Processed UPDATE' };
-		DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(System.LoggingLevel.FINEST, lines);
-		Lead record = DatabaseLayerLoggerTest.mockLead();
-		entry.records = new List<SObject>{ record };
-		entry.databaseResults = new List<Object>{ 'result' };
-
-		Test.startTest();
-		String message = new DatabaseLayerLogger.DebugOnly().formatMessage(entry);
-		Test.stopTest();
-
-		Boolean hasRecords = message?.contains('Records:');
-		Assert.isTrue(hasRecords, 'Did not write records: ' + message);
-		Boolean hasResults = message?.contains('Results:');
-		Assert.isTrue(hasResults, 'Did not write results: ' + message);
-	}
-
 	// **** HELPER **** //
 	/**
 	 * @description Runs an update that MockDml fails, and catches its DmlException

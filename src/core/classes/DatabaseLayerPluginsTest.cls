@@ -80,7 +80,7 @@ private class DatabaseLayerPluginsTest {
 	@IsTest
 	private static void shouldLoadPluginsWhenTheFrameworkStarts() {
 		// Mock before anything touches DatabaseLayer, so its static initializer reads the mock:
-		String pluginName = DatabaseLayerPluginsTest.QueryingLogger.class.getName();
+		String pluginName = DatabaseLayerPluginsTest.QueryingPlugin.class.getName();
 		DatabaseLayerParameter__mdt param = new DatabaseLayerParameter__mdt(
 			DeveloperName = 'DmlPreAndPostProcessor',
 			Value__c = pluginName
@@ -91,7 +91,7 @@ private class DatabaseLayerPluginsTest {
 		Dml.PreAndPostProcessor plugin = DatabaseLayer.Plugins.Dml;
 		Test.stopTest();
 
-		Assert.isInstanceOfType(plugin, DatabaseLayerPluginsTest.QueryingLogger.class, 'Did not load the plugin');
+		Assert.isInstanceOfType(plugin, DatabaseLayerPluginsTest.QueryingPlugin.class, 'Did not load the plugin');
 	}
 
 	@IsTest
@@ -120,26 +120,15 @@ private class DatabaseLayerPluginsTest {
 
 	// **** HELPER **** //
 	/**
-	 * @description A logger that queries while it loads. Reading the real parameters does the same, and both queries
+	 * @description A plugin that queries while it loads. Reading the real parameters does the same, and both queries
 	 * go through the plugins that are still loading.
 	 */
-	public class QueryingLogger extends DatabaseLayerLogger {
-		/** @description The last entry written, or null **/
-		public DatabaseLayerLogger.LogEntry lastEntry;
-
+	public class QueryingPlugin extends DatabaseLayerTestUtils.SamplePlugin {
 		/**
 		 * @description Runs a query through DatabaseLayer.Soql
 		 */
-		public QueryingLogger() {
+		public QueryingPlugin() {
 			DatabaseLayer.Soql.newQuery(User.SObjectType)?.query();
-		}
-
-		/**
-		 * @description Keeps the entry instead of writing it, since this logger only tests loading
-		 * @param entry The entry to write
-		 */
-		protected override void writeEntry(DatabaseLayerLogger.LogEntry entry) {
-			this.lastEntry = entry;
 		}
 	}
 }
