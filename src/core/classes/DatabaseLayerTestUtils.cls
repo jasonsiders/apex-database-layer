@@ -187,6 +187,18 @@ global class DatabaseLayerTestUtils {
 			this.numPostCalls = 0;
 			this.numErrorCalls = 0;
 		}
+
+		/**
+		 * @description Asserts how many times the plugin ran each of its hooks
+		 * @param preCalls The expected # of pre-processing calls
+		 * @param errorCalls The expected # of error processing calls
+		 * @param postCalls The expected # of post-processing calls
+		 */
+		public void assertCalls(Integer preCalls, Integer errorCalls, Integer postCalls) {
+			Assert.areEqual(preCalls, this.numPreCalls, 'Wrong number of pre-processing calls');
+			Assert.areEqual(errorCalls, this.numErrorCalls, 'Wrong number of error processing calls');
+			Assert.areEqual(postCalls, this.numPostCalls, 'Wrong number of post-processing calls');
+		}
 	}
 
 	/** @description A plugin for both DML and SOQL that counts its calls in DmlPluginSpy and SoqlPluginSpy */

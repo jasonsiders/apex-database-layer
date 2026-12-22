@@ -959,7 +959,7 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(true, result?.isSuccess(), 'DML failed: ' + result?.getErrors());
-		MockDmlTest.assertPluginCalls(1, 0, 1);
+		DatabaseLayerTestUtils.DmlPluginSpy.assertCalls(1, 0, 1);
 	}
 
 	@IsTest
@@ -978,7 +978,7 @@ private class MockDmlTest {
 		}
 		Test.stopTest();
 
-		MockDmlTest.assertPluginCalls(1, 1, 0);
+		DatabaseLayerTestUtils.DmlPluginSpy.assertCalls(1, 1, 0);
 	}
 
 	@IsTest
@@ -991,7 +991,7 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(true, result?.isSuccess(), 'DML failed: ' + result?.getErrors());
-		MockDmlTest.assertPluginCalls(0, 0, 0);
+		DatabaseLayerTestUtils.DmlPluginSpy.assertCalls(0, 0, 0);
 	}
 
 	@IsTest
@@ -1004,7 +1004,7 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(true, result?.isSuccess(), 'DML failed: ' + result?.getErrors());
-		MockDmlTest.assertPluginCalls(0, 0, 0);
+		DatabaseLayerTestUtils.DmlPluginSpy.assertCalls(0, 0, 0);
 	}
 
 	@IsTest
@@ -1018,7 +1018,7 @@ private class MockDmlTest {
 		Test.stopTest();
 
 		Assert.areEqual(true, result?.isSuccess(), 'DML failed: ' + result?.getErrors());
-		MockDmlTest.assertPluginCalls(0, 0, 0);
+		DatabaseLayerTestUtils.DmlPluginSpy.assertCalls(0, 0, 0);
 	}
 
 	// **** HELPER **** //
@@ -1049,30 +1049,6 @@ private class MockDmlTest {
 		for (Database.LeadConvertResult result : results) {
 			Assert.isTrue(result?.isSuccess(), 'Did not succeed: ' + result?.getErrors());
 		}
-	}
-
-	/**
-	 * @description Checks how many times the sample DML plugin ran each of its hooks
-	 * @param preCalls The expected # of pre-DML calls
-	 * @param errorCalls The expected # of DML error calls
-	 * @param postCalls The expected # of post-DML calls
-	 */
-	private static void assertPluginCalls(Integer preCalls, Integer errorCalls, Integer postCalls) {
-		Assert.areEqual(
-			preCalls,
-			DatabaseLayerTestUtils.DmlPluginSpy?.numPreCalls,
-			'Wrong number of pre-dml plugin calls'
-		);
-		Assert.areEqual(
-			errorCalls,
-			DatabaseLayerTestUtils.DmlPluginSpy?.numErrorCalls,
-			'Wrong number of dml error plugin calls'
-		);
-		Assert.areEqual(
-			postCalls,
-			DatabaseLayerTestUtils.DmlPluginSpy?.numPostCalls,
-			'Wrong number of post-dml plugin calls'
-		);
 	}
 
 	/**
