@@ -40,7 +40,8 @@ private class SoqlParserTest {
 		String result = soql?.toString();
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String expected = 'SELECT Id FROM Account WHERE (Name = \'Foo\' OR Name = \'Bar\')';
+		Assert.areEqual(expected, result, 'Expected the top-level OR wrapped in parentheses');
 	}
 
 	@IsTest
@@ -53,7 +54,8 @@ private class SoqlParserTest {
 		String result = soql?.toString();
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String expected = 'SELECT Id FROM Contact WHERE ((FirstName = \'John\' AND LastName = \'Doe\') OR Email != null)';
+		Assert.areEqual(expected, result, 'Expected the top-level OR wrapped in parentheses');
 	}
 
 	@IsTest
@@ -210,7 +212,8 @@ private class SoqlParserTest {
 		String result = soql?.toString();
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String expected = 'SELECT Id FROM Opportunity WHERE ((Amount > 1000 AND IsClosed = false) OR (Amount > 5000 AND IsClosed = true))';
+		Assert.areEqual(expected, result, 'Expected the top-level OR wrapped in parentheses');
 	}
 
 	@IsTest
@@ -275,7 +278,8 @@ private class SoqlParserTest {
 		String result = soql?.toString();
 		Test.stopTest();
 
-		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+		String expected = 'SELECT Id FROM Account WHERE ((Name = \'test\' AND Industry = \'Tech\') OR (BillingCity = \'SF\' AND BillingState = \'CA\'))';
+		Assert.areEqual(expected, result, 'Expected the top-level OR wrapped in parentheses');
 	}
 
 	@IsTest
@@ -575,6 +579,84 @@ private class SoqlParserTest {
 		Test.stopTest();
 
 		Assert.areEqual(queryStr, result, 'Expected NOT LIKE round-trip');
+	}
+
+	@IsTest
+	private static void shouldNarrowParsedOrWhenAddingWhere() {
+		DatabaseLayer.useMocks();
+		String queryStr = 'SELECT Id FROM Task WHERE Status = \'Completed\' OR Status = \'Deferred\'';
+		Soql query = DatabaseLayer.newSoql(queryStr);
+
+		Test.startTest();
+		String result = query?.addWhere(Task.Priority, Soql.EQUALS, 'High')?.toString();
+		Test.stopTest();
+
+		String expected = 'SELECT Id FROM Task WHERE (Status = \'Completed\' OR Status = \'Deferred\') AND Priority = \'High\'';
+		Assert.areEqual(expected, result, 'A condition added after parsing should narrow the parsed OR');
+	}
+
+	@IsTest
+	private static void shouldRoundTripTextThatGrowsWhenUpperCased() {
+		DatabaseLayer.useMocks();
+		String queryStr = 'SELECT Id FROM Account WHERE Name = \'Straße\' LIMIT 1';
+		Soql soql = DatabaseLayer.newSoql(queryStr);
+
+		Test.startTest();
+		String result = soql?.toString();
+		Test.stopTest();
+
+		Assert.areEqual(queryStr, result, 'Expected exact query round-trip');
+	}
+
+	@IsTest
+	private static void shouldAddOrderByAfterParsingQueryWithoutOrderBy() {
+		DatabaseLayer.useMocks();
+		Soql query = DatabaseLayer.newSoql('SELECT Id FROM Account');
+
+		Test.startTest();
+		String result = query?.addOrderBy(Account.Name, Soql.SortDirection.ASCENDING)?.toString();
+		Test.stopTest();
+
+		String expected = 'SELECT Id FROM Account ORDER BY Name ASC NULLS LAST';
+		Assert.areEqual(expected, result, 'Expected only the added ORDER BY item');
+	}
+
+	@IsTest
+	private static void shouldRoundTripParenthesisInsideStringLiteral() {
+		DatabaseLayer.useMocks();
+		String queryStr = 'SELECT Id FROM Account WHERE (Name = \':)\' OR Name = \'x\')';
+		Soql soql = DatabaseLayer.newSoql(queryStr);
+
+		Test.startTest();
+		String result = soql?.toString();
+		Test.stopTest();
+
+		Assert.areEqual(queryStr, result, 'A parenthesis inside a string literal should not close the group');
+	}
+
+	@IsTest
+	private static void shouldParseSymbolOperatorWithoutSpaces() {
+		DatabaseLayer.useMocks();
+		Soql soql = DatabaseLayer.newSoql('SELECT Id FROM Account WHERE Name=\'Acme\'');
+
+		Test.startTest();
+		String result = soql?.toString();
+		Test.stopTest();
+
+		String expected = 'SELECT Id FROM Account WHERE Name = \'Acme\'';
+		Assert.areEqual(expected, result, 'Expected the operator found without spaces around it');
+	}
+
+	@IsTest
+	private static void shouldParseKeywordAfterNewline() {
+		DatabaseLayer.useMocks();
+		Soql soql = DatabaseLayer.newSoql('SELECT Id\nFROM Account');
+
+		Test.startTest();
+		String result = soql?.toString();
+		Test.stopTest();
+
+		Assert.areEqual('SELECT Id FROM Account', result, 'Expected FROM found after a newline');
 	}
 
 	@IsTest

@@ -731,6 +731,42 @@ private class SoqlTest {
 	}
 
 	@IsTest
+	private static void shouldQuoteDateTimeStringsWithTrailingText() {
+		DatabaseLayerTestUtils.passLiteralsThrough();
+		Soql soql = DatabaseLayer.Soql.newQuery(Case.SObjectType)
+			?.addWhere(Case.CreatedDate, Soql.GREATER_THAN, '2024-01-01T00:00:00Z OR IsDeleted = false')
+			?.toSoql();
+		String expected = 'SELECT Id FROM Case WHERE CreatedDate > \'2024-01-01T00:00:00Z OR IsDeleted = false\'';
+
+		Test.startTest();
+		String result = soql?.toString();
+		Test.stopTest();
+
+		Assert.areEqual(expected, result, 'Passed text after a DateTime through unquoted');
+	}
+
+	@IsTest
+	private static void shouldNotQuoteDateTimeStrings() {
+		DatabaseLayerTestUtils.passLiteralsThrough();
+		List<String> values = new List<String>{
+			'2024-01-01T00:00:00Z',
+			'2024-01-01T00:00:00.000Z',
+			'2024-01-01T00:00:00+05:00'
+		};
+
+		Test.startTest();
+		List<String> results = SoqlTest.renderNameConditions(values);
+		Test.stopTest();
+
+		List<String> expected = new List<String>{
+			'Name = 2024-01-01T00:00:00Z',
+			'Name = 2024-01-01T00:00:00.000Z',
+			'Name = 2024-01-01T00:00:00+05:00'
+		};
+		Assert.areEqual(expected, results, 'Quoted a DateTime String');
+	}
+
+	@IsTest
 	private static void shouldQuoteParenthesizedStrings() {
 		DatabaseLayerTestUtils.passLiteralsThrough();
 		List<String> values = new List<String>{ '(Old) Account', '(Select one from the list)' };
@@ -2288,6 +2324,13 @@ private class SoqlTest {
 			?.setNullOrder(Soql.NullOrder.NULLS_FIRST)
 			?.toString();
 		Assert.areEqual('CreatedDate DESC NULLS FIRST', value, 'Wrong value');
+	}
+
+	@IsTest
+	private static void shouldApplyDirectionToEveryField() {
+		List<SObjectField> fields = new List<SObjectField>{ Opportunity.Amount, Opportunity.CloseDate };
+		String value = new Soql.SortOrder(fields, Soql.SortDirection.DESCENDING)?.toString();
+		Assert.areEqual('Amount DESC NULLS LAST, CloseDate DESC NULLS LAST', value, 'Wrong value');
 	}
 
 	@IsTest

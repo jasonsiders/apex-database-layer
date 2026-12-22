@@ -22,6 +22,10 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	// Other constants
 	// A bare bind name, ex: `:name`, which SoqlQuoteAllStrings leaves unquoted; an Apex name starts with a letter
 	private static final Pattern BIND_NAME = Pattern.compile(':[A-Za-z]\\w*');
+	/** @description A whole DateTime value, ex: `2024-01-01T00:00:00Z`, so text after one can't go in unquoted */
+	private static final Pattern DATE_TIME = Pattern.compile(
+		'[1-9]\\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})'
+	);
 	private static final String ID_REFERENCE = 'Id';
 	// Objects that reject Id in SELECT, so their queries skip the default Id; lowercase, since SOQL ignores case
 	private static final Set<String> ID_REJECTING_OBJECTS = new Set<String>{
@@ -1745,30 +1749,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 */
 		private Boolean isUnquotedLiteral(String value) {
 			Boolean isDateLiteral = DatabaseLayer.Utils.isDateLiteral(value);
-			Boolean isDateTime =
-				value != null &&
-				value.length() >= 19 &&
-				value.contains('T') &&
-				this.isValidDateTimePrefix(value);
+			Boolean isDateTime = Soql.DATE_TIME?.matcher(value)?.matches() == true;
 			return isDateLiteral || isDateTime;
-		}
-
-		private Boolean isValidDateTimePrefix(String value) {
-			if (value == null || value.length() < 10) {
-				return false;
-			}
-			String prefix = value.substring(0, 10);
-			if (prefix.substring(4, 5) != '-' || prefix.substring(7, 8) != '-') {
-				return false;
-			}
-			try {
-				Integer year = Integer.valueOf(prefix.substring(0, 4));
-				Integer month = Integer.valueOf(prefix.substring(5, 7));
-				Integer day = Integer.valueOf(prefix.substring(8, 10));
-				return month >= 1 && month <= 12 && day >= 1 && day <= 31 && year >= 1000 && year <= 9999;
-			} catch (Exception e) {
-				return false;
-			}
 		}
 	}
 
@@ -2832,9 +2814,17 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			return this;
 		}
 
+		/**
+		 * @description Renders each field with the direction and null order, since SOQL applies them per field
+		 * @return The ORDER BY items, ex: `Amount DESC NULLS LAST, CloseDate DESC NULLS LAST`
+		 */
 		global override String toString() {
-			String orderByFields = String.join(fieldNames, ', ');
-			return String.join(new List<String>{ orderByFields, this.getDirection(), this.getNullOrder() }, ' ');
+			String ordering = this.getDirection() + ' ' + this.getNullOrder();
+			List<String> items = new List<String>();
+			for (String fieldName : this.fieldNames) {
+				items.add(fieldName + ' ' + ordering);
+			}
+			return String.join(items, ', ');
 		}
 
 		private String getDirection() {

@@ -86,8 +86,6 @@ public class SoqlParser {
 	private static final Integer OPEN_PAREN = '('.charAt(0);
 	/** @description Character code of a closing parenthesis */
 	private static final Integer CLOSE_PAREN = ')'.charAt(0);
-	/** @description Character code of a space, the only separator keyword and operator matching accepts around a token */
-	private static final Integer SPACE = ' '.charAt(0);
 	/**
 	 * @description Parses a SOQL query string and applies the parsed clauses to the given builder
 	 * @param builder The {@link Soql.Builder} to populate with parsed clauses
@@ -176,26 +174,21 @@ public class SoqlParser {
 
 	/**
 	 * @description Finds the index of the closing parenthesis that matches the opening parenthesis
-	 * at {@code openIndex}, accounting for nested parentheses.
+	 * at {@code openIndex}, accounting for nested parentheses and skipping any inside string literals.
 	 * @param str The string to search
 	 * @param openIndex The index of the opening parenthesis
 	 * @return The index of the matching closing parenthesis, or the string length if none found
 	 */
 	@TestVisible
 	private Integer findMatchingParen(String str, Integer openIndex) {
-		Integer depth = 0;
-		for (Integer i = openIndex; i < str.length(); i++) {
-			String character = str.substring(i, i + 1);
-			if (character == '(') {
-				depth++;
-			} else if (character == ')') {
-				depth--;
-				if (depth == 0) {
-					return i;
-				}
+		SoqlParser.TopLevelTracker tracker = new SoqlParser.TopLevelTracker();
+		Integer closeIndex;
+		for (Integer i = openIndex; closeIndex == null && i < str.length(); i++) {
+			if (tracker.trackCharacter(str, i)) {
+				closeIndex = i;
 			}
 		}
-		return str?.length();
+		return closeIndex ?? str.length();
 	}
 
 	/**
@@ -266,14 +259,14 @@ public class SoqlParser {
 	}
 
 	/**
-	 * @description Returns true if {@code index} falls outside {@code str} or on a space, so a keyword or operator
-	 * token next to it stands alone rather than being part of a longer word
+	 * @description Returns true if {@code index} falls outside {@code str} or on whitespace, ex: a space or newline,
+	 * so a keyword or operator token next to it stands alone rather than being part of a longer word
 	 * @param str The string to inspect
 	 * @param index The character index just before or just after a candidate token
 	 * @return True if the index is a token boundary
 	 */
 	private static Boolean isTokenBoundary(String str, Integer index) {
-		return index < 0 || index >= str.length() || str.charAt(index) == SPACE;
+		return index < 0 || index >= str.length() || str.substring(index, index + 1).isWhitespace();
 	}
 
 	/**
@@ -310,11 +303,7 @@ public class SoqlParser {
 	 * @return A single {@link Soql.Condition} or a {@link Soql.ConditionalLogic} with ALL_CONDITIONS
 	 */
 	private Soql.Criteria parseAndExpr(String str) {
-		List<Soql.Criteria> factors = new List<Soql.Criteria>();
-		for (String part : this.splitTopLevelKeyword(str, ' AND ')) {
-			Soql.Criteria factor = this.parseFactor(part);
-			factors.add(factor);
-		}
+		List<Soql.Criteria> factors = this.parseFactors(str);
 		return this.joinCriteria(factors, Soql.LogicType.ALL_CONDITIONS);
 	}
 
@@ -380,15 +369,15 @@ public class SoqlParser {
 	}
 
 	/**
-	 * @description Parses a raw WHERE/HAVING expression into a {@link Soql.ConditionalLogic} tree.
+	 * @description Parses a raw WHERE/HAVING expression into an AND group, so a condition added later narrows the
+	 * results; a top-level OR becomes the group's single child rather than the group itself.
 	 * @param str The expression string to wrap
-	 * @return A {@link Soql.ConditionalLogic} containing the parsed criteria
+	 * @return A {@link Soql.ConditionalLogic} with ALL_CONDITIONS containing the parsed criteria
 	 */
 	private Soql.ConditionalLogic parseCriteriaLogic(String str) {
-		Soql.Criteria criteria = this.parseExpr(str);
-		return criteria instanceof Soql.Condition
-			? new Soql.ConditionalLogic().addCondition(criteria)
-			: (Soql.ConditionalLogic) criteria;
+		Boolean hasTopLevelOr = this.splitTopLevelKeyword(str, ' OR ').size() > 1;
+		List<Soql.Criteria> children = hasTopLevelOr ? this.parseOrGroup(str) : this.parseFactors(str);
+		return new Soql.ConditionalLogic().addCondition(children);
 	}
 
 	/**
@@ -403,6 +392,30 @@ public class SoqlParser {
 			andExprs.add(andExpr);
 		}
 		return this.joinCriteria(andExprs, Soql.LogicType.ANY_CONDITIONS);
+	}
+
+	/**
+	 * @description Splits {@code str} on top-level AND tokens and parses each factor.
+	 * @param str The AND expression to parse
+	 * @return The parsed factors, in query order
+	 */
+	private List<Soql.Criteria> parseFactors(String str) {
+		List<Soql.Criteria> factors = new List<Soql.Criteria>();
+		for (String part : this.splitTopLevelKeyword(str, ' AND ')) {
+			Soql.Criteria factor = this.parseFactor(part);
+			factors.add(factor);
+		}
+		return factors;
+	}
+
+	/**
+	 * @description Parses an expression with a top-level OR into a list holding just its OR group.
+	 * @param str The OR expression to parse
+	 * @return A single-item list holding the {@link Soql.ConditionalLogic} with ANY_CONDITIONS
+	 */
+	private List<Soql.Criteria> parseOrGroup(String str) {
+		Soql.Criteria orGroup = this.parseExpr(str);
+		return new List<Soql.Criteria>{ orGroup };
 	}
 
 	/**
@@ -511,9 +524,11 @@ public class SoqlParser {
 	 * @param orderByStr The ORDER BY clause content
 	 */
 	private void parseOrderBy(Soql.Builder builder, String orderByStr) {
-		for (String item : this.splitTopLevelKeyword(orderByStr, ',')) {
-			String trimmed = item?.trim();
-			builder?.addRawOrderBy(trimmed);
+		if (String.isNotBlank(orderByStr)) {
+			for (String item : this.splitTopLevelKeyword(orderByStr, ',')) {
+				String trimmed = item?.trim();
+				builder?.addRawOrderBy(trimmed);
+			}
 		}
 	}
 
@@ -693,20 +708,21 @@ public class SoqlParser {
 		}
 
 		/**
-		 * @description Returns true if {@code operator} appears at position {@code i} in {@code str}
-		 * and is at a valid word boundary
+		 * @description Returns true if {@code operator} appears at position {@code i} in {@code str}; a word operator
+		 * must also sit at a word boundary, so `IN` isn't read inside a name like `Industry`, while a symbol, ex:
+		 * {@code =}, may touch its operands
 		 * @param str The expression string
 		 * @param i The position to test
 		 * @param operator The operator symbol to match
-		 * @return True if the operator matches at this position with valid word boundaries
+		 * @return True if the operator matches at this position
 		 */
 		private Boolean isOperatorAt(String str, Integer i, String operator) {
-			return this.isAtWordBoundary(str, i, operator) &&
-				str.substring(i, i + operator.length()).toUpperCase() == operator;
+			Boolean isSeparated = operator.isAlphaSpace() == false || this.isAtWordBoundary(str, i, operator);
+			return isSeparated && str.substring(i, i + operator.length()).toUpperCase() == operator;
 		}
 
 		/**
-		 * @description Returns true if the substring at position {@code i} is surrounded by spaces
+		 * @description Returns true if the substring at position {@code i} is surrounded by whitespace
 		 * or string boundaries, ensuring it is a standalone operator token; an opening parenthesis may also
 		 * follow, ex: {@code IN(}
 		 * @param str The expression string
@@ -781,10 +797,8 @@ public class SoqlParser {
 	private class Scanner {
 		/** @description Map of recognized SOQL keyword to its starting character index in the query */
 		private final Map<String, Integer> positions;
-		/** @description The raw query string being scanned */
+		/** @description The raw query string being scanned; keywords match it case-insensitively */
 		private final String rawQuery;
-		/** @description Uppercase version of the query string, used for case-insensitive keyword matching */
-		private final String upperQuery;
 		/** @description Tracks whether each character sits inside a string literal or parentheses */
 		private final SoqlParser.TopLevelTracker tracker;
 
@@ -796,19 +810,18 @@ public class SoqlParser {
 			this.positions = new Map<String, Integer>();
 			this.rawQuery = queryString;
 			this.tracker = new SoqlParser.TopLevelTracker();
-			this.upperQuery = queryString?.toUpperCase() ?? '';
 		}
 
 		/**
 		 * @description Walks the query and returns a map of keyword to character position.
 		 * SELECT is always recorded at position 0; all other keywords are detected at top level only, and only where
-		 * a keyword could start: the beginning of the query or just after a space.
+		 * a keyword could start: the beginning of the query or just after whitespace.
 		 * @return The keyword position map
 		 */
 		private Map<String, Integer> scan() {
-			for (Integer i = 0; i < this.upperQuery.length(); i++) {
+			for (Integer i = 0; i < this.rawQuery.length(); i++) {
 				Boolean isTopLevel = this.tracker.trackCharacter(this.rawQuery, i);
-				if (isTopLevel && SoqlParser.isTokenBoundary(this.upperQuery, i - 1)) {
+				if (isTopLevel && SoqlParser.isTokenBoundary(this.rawQuery, i - 1)) {
 					this.tryRecordAllKeywords(i);
 				}
 			}
@@ -830,7 +843,8 @@ public class SoqlParser {
 
 		/**
 		 * @description Records {@code keyword} at position {@code i} if it has not already been recorded and the
-		 * query text matches it there, followed by a word boundary. The cheap checks run before the substring.
+		 * query text matches it there, ignoring case, followed by a word boundary. The cheap checks run before the
+		 * substring. Matching the raw query, not an upper-cased copy, keeps indexes aligned: `ß` upper-cases to `SS`.
 		 * @param keyword The keyword to attempt to match
 		 * @param i The character index to test, already known to follow a word boundary
 		 */
@@ -838,9 +852,9 @@ public class SoqlParser {
 			Integer endIndex = i + keyword.length();
 			Boolean isCandidate =
 				this.positions?.containsKey(keyword) == false &&
-				endIndex <= this.upperQuery.length() &&
-				SoqlParser.isTokenBoundary(this.upperQuery, endIndex);
-			if (isCandidate && this.upperQuery.substring(i, endIndex) == keyword) {
+				endIndex <= this.rawQuery.length() &&
+				SoqlParser.isTokenBoundary(this.rawQuery, endIndex);
+			if (isCandidate && this.rawQuery.substring(i, endIndex).equalsIgnoreCase(keyword)) {
 				this.positions?.put(keyword, i);
 			}
 		}
