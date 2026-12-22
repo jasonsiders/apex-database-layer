@@ -153,7 +153,8 @@ def run_sfca(target, output="sfca_results.json"):
     """
     cmd = ["sf", "code-analyzer", "run", "--output-file", output, "--target", target]
     print("Running sf code-analyzer...\n", " ".join(cmd))
-    subprocess.run(cmd, capture_output=True, text=True, check=True)
+    # sf's own output goes to the job log, so a failure shows its reason
+    subprocess.run(cmd, check=True)
     with open(output) as f:
         data = json.load(f)
     violations = []

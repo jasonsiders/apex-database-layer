@@ -8,8 +8,6 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 jobs:
   sync-wiki:
@@ -46,8 +44,8 @@ jobs:
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
 
-          # Check if there are any changes
-          if git diff --quiet && git diff --staged --quiet; then
+          # Check if there are any changes, including new pages, which git diff doesn't list
+          if [[ -z "$(git status --porcelain)" ]]; then
             echo "ℹ️ No changes to sync"
             exit 0
           fi

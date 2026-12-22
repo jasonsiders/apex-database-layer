@@ -24,15 +24,14 @@ env:
   SFCA_RESULTS: sf-code-analyzer-results.json
 
 permissions:
-  actions: read
   contents: read
-  id-token: write
-  issues: write
-  pull-requests: write
 
 jobs:
   scan:
     name: Run Static Analysis
+    permissions:
+      contents: read
+      pull-requests: write
     if: ${{ !github.event.pull_request.draft && !contains(github.actor, '[bot]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
