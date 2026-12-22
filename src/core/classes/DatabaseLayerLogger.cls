@@ -24,7 +24,8 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 * @param request The DML request about to run
 	 */
 	public void processPreDml(Dml.Request request) {
-		if (this.isEnabled(this.preAndPostLevel)) {
+		Boolean preAndPostLevelEnabled = this.isEnabled(this.preAndPostLevel);
+		if (preAndPostLevelEnabled) {
 			DatabaseLayerLogger.LogEntry entry = this.buildDmlEntry(this.preAndPostLevel, 'Processing', request);
 			this.writeEntry(entry);
 		}
@@ -36,7 +37,8 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 * @param databaseResults The Database.*Results the operation returned
 	 */
 	public void processPostDml(Dml.Request request, List<Object> databaseResults) {
-		if (this.isEnabled(this.preAndPostLevel)) {
+		Boolean preAndPostLevelEnabled = this.isEnabled(this.preAndPostLevel);
+		if (preAndPostLevelEnabled) {
 			DatabaseLayerLogger.LogEntry entry = this.buildDmlEntry(this.preAndPostLevel, 'Processed', request);
 			entry.databaseResults = databaseResults;
 			this.writeEntry(entry);
@@ -49,7 +51,8 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 * @param error The exception the operation threw
 	 */
 	public void processDmlError(Dml.Request request, Exception error) {
-		if (this.isEnabled(this.errorLevel)) {
+		Boolean errorLevelEnabled = this.isEnabled(this.errorLevel);
+		if (errorLevelEnabled) {
 			DatabaseLayerLogger.LogEntry entry = this.buildDmlEntry(this.errorLevel, 'Error processing', request);
 			entry.addError(error);
 			this.writeEntry(entry);
@@ -61,7 +64,8 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 * @param request The SOQL request about to run
 	 */
 	public void processPreSoql(Soql.Request request) {
-		if (this.isEnabled(this.preAndPostLevel)) {
+		Boolean preAndPostLevelEnabled = this.isEnabled(this.preAndPostLevel);
+		if (preAndPostLevelEnabled) {
 			DatabaseLayerLogger.LogEntry entry = this.buildSoqlEntry(this.preAndPostLevel, 'Processing', request);
 			this.writeEntry(entry);
 		}
@@ -73,7 +77,8 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 * @param results The operation's results
 	 */
 	public void processPostSoql(Soql.Request request, Object results) {
-		if (this.isEnabled(this.preAndPostLevel)) {
+		Boolean preAndPostLevelEnabled = this.isEnabled(this.preAndPostLevel);
+		if (preAndPostLevelEnabled) {
 			DatabaseLayerLogger.LogEntry entry = this.buildSoqlEntry(this.preAndPostLevel, 'Processed', request);
 			entry.addQueryResults(results);
 			this.writeEntry(entry);
@@ -86,7 +91,8 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 * @param error The exception the operation threw
 	 */
 	public void processSoqlError(Soql.Request request, Exception error) {
-		if (this.isEnabled(this.errorLevel)) {
+		Boolean errorLevelEnabled = this.isEnabled(this.errorLevel);
+		if (errorLevelEnabled) {
 			DatabaseLayerLogger.LogEntry entry = this.buildSoqlEntry(this.errorLevel, 'Error processing', request);
 			entry.addError(error);
 			this.writeEntry(entry);
@@ -379,7 +385,8 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		private Boolean ignoreOrigin(System.Type origin) {
 			Map<String, Object> arguments = new Map<String, Object>{ 'apexType' => origin };
 			Object output = this.nebulaCallable?.call('ignoreOrigin', arguments);
-			return ((Map<String, Object>) output)?.get('isSuccess') == true;
+			Map<String, Object> outputParams = (Map<String, Object>) output;
+			return outputParams?.get('isSuccess') == true;
 		}
 
 		/**
