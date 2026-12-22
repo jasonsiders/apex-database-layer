@@ -160,14 +160,6 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
-		 * @description Unwraps the native result, for code that needs the Datacloud type; null for a mock
-		 * @return The wrapped Datacloud.DuplicateResult instance
-		 */
-		global Datacloud.DuplicateResult toDatacloudType() {
-			return this.nativeResult;
-		}
-
-		/**
 		 * @description Wraps a native result; mocks pass null and set the properties themselves
 		 * @param nativeResult The native Datacloud duplicate result
 		 */
@@ -216,6 +208,14 @@ global inherited sharing virtual class Duplicates {
 		}
 
 		/**
+		 * @description Unwraps the native result, for code that needs the Datacloud type; null for a mock
+		 * @return The wrapped Datacloud.DuplicateResult instance
+		 */
+		global Datacloud.DuplicateResult toDatacloudType() {
+			return this.nativeResult;
+		}
+
+		/**
 		 * @description Retrieves native match results from the wrapped Datacloud result
 		 * @return List of native Datacloud match results or empty list if null
 		 */
@@ -228,12 +228,12 @@ global inherited sharing virtual class Duplicates {
 		 * @return List of wrapped MatchResult objects
 		 */
 		private List<Duplicates.MatchResult> wrapMatchResults() {
-			List<Duplicates.MatchResult> results = new List<Duplicates.MatchResult>{};
-			for (Datacloud.MatchResult result : this.getNativeMatchResults()) {
-				Duplicates.MatchResult wrapped = new Duplicates.MatchResult(result);
-				results?.add(wrapped);
+			List<Duplicates.MatchResult> wrappers = new List<Duplicates.MatchResult>{};
+			for (Datacloud.MatchResult nativeMatchResult : this.getNativeMatchResults()) {
+				Duplicates.MatchResult wrapper = new Duplicates.MatchResult(nativeMatchResult);
+				wrappers?.add(wrapper);
 			}
-			return results;
+			return wrappers;
 		}
 	}
 
@@ -371,12 +371,12 @@ global inherited sharing virtual class Duplicates {
 		 * @return List of wrapped DuplicateResult objects
 		 */
 		private List<Duplicates.DuplicateResult> wrapDuplicateResults() {
-			List<Duplicates.DuplicateResult> results = new List<Duplicates.DuplicateResult>{};
-			for (Datacloud.DuplicateResult result : this.getNativeDuplicateResults()) {
-				Duplicates.DuplicateResult wrapped = new Duplicates.DuplicateResult(result);
-				results?.add(wrapped);
+			List<Duplicates.DuplicateResult> wrappers = new List<Duplicates.DuplicateResult>{};
+			for (Datacloud.DuplicateResult nativeDuplicateResult : this.getNativeDuplicateResults()) {
+				Duplicates.DuplicateResult wrapper = new Duplicates.DuplicateResult(nativeDuplicateResult);
+				wrappers?.add(wrapper);
 			}
-			return results;
+			return wrappers;
 		}
 	}
 
@@ -470,7 +470,7 @@ global inherited sharing virtual class Duplicates {
 		 * @return List of native Datacloud additional information maps or empty list if null
 		 */
 		private List<Datacloud.AdditionalInformationMap> getNativeAdditionalInformation() {
-			return this.nativeResult?.additionalinformation ?? new List<Datacloud.AdditionalInformationMap>{};
+			return this.nativeResult?.additionalInformation ?? new List<Datacloud.AdditionalInformationMap>{};
 		}
 
 		/**
@@ -486,12 +486,12 @@ global inherited sharing virtual class Duplicates {
 		 * @return List of wrapped AdditionalInformationMap objects
 		 */
 		private List<Duplicates.AdditionalInformationMap> wrapAdditionalInformation() {
-			List<Duplicates.AdditionalInformationMap> results = new List<Duplicates.AdditionalInformationMap>{};
-			for (Datacloud.AdditionalInformationMap result : this.getNativeAdditionalInformation()) {
-				Duplicates.AdditionalInformationMap wrapped = new Duplicates.AdditionalInformationMap(result);
-				results?.add(wrapped);
+			List<Duplicates.AdditionalInformationMap> wrappers = new List<Duplicates.AdditionalInformationMap>{};
+			for (Datacloud.AdditionalInformationMap nativeEntry : this.getNativeAdditionalInformation()) {
+				Duplicates.AdditionalInformationMap wrapper = new Duplicates.AdditionalInformationMap(nativeEntry);
+				wrappers?.add(wrapper);
 			}
-			return results;
+			return wrappers;
 		}
 
 		/**
@@ -499,12 +499,12 @@ global inherited sharing virtual class Duplicates {
 		 * @return List of wrapped FieldDiff objects
 		 */
 		private List<Duplicates.FieldDiff> wrapFieldDiffs() {
-			List<Duplicates.FieldDiff> diffs = new List<Duplicates.FieldDiff>{};
-			for (Datacloud.FieldDiff diff : this.getNativeFieldDiffs()) {
-				Duplicates.FieldDiff wrapped = new Duplicates.FieldDiff(diff);
-				diffs?.add(wrapped);
+			List<Duplicates.FieldDiff> wrappers = new List<Duplicates.FieldDiff>{};
+			for (Datacloud.FieldDiff nativeFieldDiff : this.getNativeFieldDiffs()) {
+				Duplicates.FieldDiff wrapper = new Duplicates.FieldDiff(nativeFieldDiff);
+				wrappers?.add(wrapper);
 			}
-			return diffs;
+			return wrappers;
 		}
 	}
 
@@ -650,12 +650,12 @@ global inherited sharing virtual class Duplicates {
 		 * @return List of wrapped MatchRecord objects
 		 */
 		private List<Duplicates.MatchRecord> wrapMatchRecords() {
-			List<Duplicates.MatchRecord> records = new List<Duplicates.MatchRecord>{};
-			for (Datacloud.MatchRecord record : this.getNativeMatchRecords()) {
-				Duplicates.MatchRecord wrapped = new Duplicates.MatchRecord(record);
-				records?.add(wrapped);
+			List<Duplicates.MatchRecord> wrappers = new List<Duplicates.MatchRecord>{};
+			for (Datacloud.MatchRecord nativeMatchRecord : this.getNativeMatchRecords()) {
+				Duplicates.MatchRecord wrapper = new Duplicates.MatchRecord(nativeMatchRecord);
+				wrappers?.add(wrapper);
 			}
-			return records;
+			return wrappers;
 		}
 	}
 

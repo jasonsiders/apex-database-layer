@@ -13,6 +13,14 @@ global class MockDuplicates extends Duplicates {
 	}
 
 	/**
+	 * @description Reach it through DatabaseLayer.Duplicates after DatabaseLayer.useMocks()
+	 * @param factory The DatabaseLayer factory instance
+	 */
+	public MockDuplicates(DatabaseLayer factory) {
+		super(factory);
+	}
+
+	/**
 	 * @description Sets a custom simulator to control duplicate detection behavior in tests
 	 * @param simulator The custom simulator implementation
 	 * @return The configured simulator instance
@@ -23,7 +31,7 @@ global class MockDuplicates extends Duplicates {
 	}
 
 	/**
-	 * @description Initializes the default BaseSimulator if no custom simulator is configured
+	 * @description Returns the current BaseSimulator, or installs a new one in place of any other simulator
 	 * @return The BaseSimulator instance
 	 */
 	global static MockDuplicates.BaseSimulator setMock() {
@@ -34,14 +42,6 @@ global class MockDuplicates extends Duplicates {
 			MockDuplicates.Simulator baseSimulator = new MockDuplicates.BaseSimulator();
 			return (MockDuplicates.BaseSimulator) MockDuplicates.setMock(baseSimulator);
 		}
-	}
-
-	/**
-	 * @description Reach it through DatabaseLayer.Duplicates after DatabaseLayer.useMocks()
-	 * @param factory The DatabaseLayer factory instance
-	 */
-	public MockDuplicates(DatabaseLayer factory) {
-		super(factory);
 	}
 
 	/**
@@ -697,20 +697,30 @@ global class MockDuplicates extends Duplicates {
 		private List<Duplicates.FindDuplicatesResult> simulateResults() {
 			List<Duplicates.FindDuplicatesResult> results = new List<Duplicates.FindDuplicatesResult>{};
 			for (SObject record : this.records) {
-				this.validateSObjectTypes(record);
-				Duplicates.FindDuplicatesResult result = MockDuplicates.simulator?.simulate(record);
+				Duplicates.FindDuplicatesResult result = this.simulateResult(record);
 				results?.add(result);
 			}
 			return results;
 		}
 
 		/**
+		 * @description Asks the simulator for one record's result, once its object type passes the mixed-types check
+		 * @param record The record to check for duplicates
+		 * @return The record's simulated result
+		 * @throws System.HandledException When the record's type differs from an earlier record's
+		 */
+		private Duplicates.FindDuplicatesResult simulateResult(SObject record) {
+			this.validateSObjectTypes(record);
+			return MockDuplicates.simulator?.simulate(record);
+		}
+
+		/**
 		 * @description Mimics Datacloud, which accepts 1 to 50 records
-		 * See https://developer.salesforce.com/docs/atlas.en-us.apexref.meta/apexref/apex_class_Datacloud_FindDuplicatesResult.htm
 		 * @param records The records to check
 		 * @throws System.HandledException When there are no records, or more than 50
 		 */
 		private void validateInputSize(List<SObject> records) {
+			// https://developer.salesforce.com/docs/atlas.en-us.apexref.meta/apexref/apex_class_Datacloud_FindDuplicatesResult.htm
 			Integer size = records?.size() ?? 0;
 			if (size == 0) {
 				String message = 'The list of records to check is null or empty.';
@@ -725,11 +735,11 @@ global class MockDuplicates extends Duplicates {
 
 		/**
 		 * @description Mimics Datacloud, which rejects a call that mixes object types
-		 * See https://developer.salesforce.com/docs/atlas.en-us.apexref.meta/apexref/apex_class_Datacloud_FindDuplicatesResult.htm
 		 * @param record The next record
 		 * @throws System.HandledException When the record's type differs from an earlier record's
 		 */
 		private void validateSObjectTypes(SObject record) {
+			// https://developer.salesforce.com/docs/atlas.en-us.apexref.meta/apexref/apex_class_Datacloud_FindDuplicatesResult.htm
 			String objectApiName = record?.getSObjectType()?.toString();
 			this.uniqueSObjectTypes?.add(objectApiName);
 			Integer size = this.uniqueSObjectTypes?.size() ?? 0;

@@ -4,6 +4,8 @@ global class MockSoql extends Soql {
 	// **** CONSTANTS **** //
 	/** @description The platform names unaliased aggregate columns with this prefix and the column's index */
 	private static final String AGGREGATE_KEY_PREFIX = 'expr';
+
+	// **** MEMBERS **** //
 	/** @description Simulates every query that has no simulator of its own */
 	private static MockSoql.Simulator globalMock;
 	/** @description Simulates this query, in place of the global simulator */
@@ -182,8 +184,8 @@ global class MockSoql extends Soql {
 			results?.clear();
 			Integer inputSize = input?.size() ?? 0;
 			Integer endIndex = Math.min(first + numElements, inputSize);
-			for (Integer i = first; i < endIndex; i++) {
-				results?.add(input?.get(i));
+			for (Integer index = first; index < endIndex; index++) {
+				results?.add(input?.get(index));
 			}
 			return results;
 		}
@@ -196,9 +198,9 @@ global class MockSoql extends Soql {
 		 * @throws Soql.InvalidParameterValueException If either argument is negative, or the range is out of bounds
 		 */
 		private void validateFetch(Integer position, Integer count) {
-			this.validateFetchArgsAreNotNull(position, count);
-			this.validateFetchArgsArePositive(position, count);
-			this.validateFetchArgsAreInBounds(position, count);
+			this.validateFetchArgumentsAreNotNull(position, count);
+			this.validateFetchArgumentsAreNotNegative(position, count);
+			this.validateFetchArgumentsAreInBounds(position, count);
 		}
 
 		/**
@@ -207,7 +209,7 @@ global class MockSoql extends Soql {
 		 * @param count The number of records to fetch
 		 * @throws System.NullPointerException If either argument is null
 		 */
-		private void validateFetchArgsAreNotNull(Integer position, Integer count) {
+		private void validateFetchArgumentsAreNotNull(Integer position, Integer count) {
 			if (position == null || count == null) {
 				System.Exception error = new System.NullPointerException();
 				error?.setMessage('Attempt to de-reference a null object');
@@ -221,7 +223,7 @@ global class MockSoql extends Soql {
 		 * @param count The number of records to fetch
 		 * @throws Soql.InvalidParameterValueException If either argument is negative
 		 */
-		private void validateFetchArgsArePositive(Integer position, Integer count) {
+		private void validateFetchArgumentsAreNotNegative(Integer position, Integer count) {
 			if (position < 0) {
 				String message = 'Start position cannot be a negative value: ' + position;
 				Soql.InvalidParameterValueException error = new Soql.InvalidParameterValueException(message);
@@ -239,7 +241,7 @@ global class MockSoql extends Soql {
 		 * @param count The number of records to fetch
 		 * @throws Soql.InvalidParameterValueException If the range ends past the last record
 		 */
-		private void validateFetchArgsAreInBounds(Integer position, Integer count) {
+		private void validateFetchArgumentsAreInBounds(Integer position, Integer count) {
 			Integer maxIndexToFetch = (position + count);
 			Integer upperBound = this.records?.size();
 			if (maxIndexToFetch > upperBound) {
@@ -435,7 +437,8 @@ global class MockSoql extends Soql {
 		 * @return This StaticResults instance for method chaining
 		 */
 		global MockSoql.StaticResults withError() {
-			return this.withError(new System.QueryException());
+			System.QueryException error = new System.QueryException();
+			return this.withError(error);
 		}
 
 		/**
@@ -456,7 +459,8 @@ global class MockSoql extends Soql {
 		 */
 		global List<Object> simulateQuery(Soql queryToMock) {
 			if (this.error != null) {
-				throw this.error;
+				Exception configuredError = this.error;
+				throw configuredError;
 			} else {
 				return this.results;
 			}

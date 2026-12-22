@@ -24,38 +24,17 @@ private class DuplicatesTest {
 	}
 
 	// **** TESTS **** //
-	@TestSetup
-	private static void setup() {
-		// Create test records which would (normally) trip standard duplicate rules:
-		Account account = new Account(
-			BillingCity = TEST_CITY,
-			BillingPostalCode = TEST_ZIP,
-			BillingStreet = TEST_STREET,
-			Name = TEST_ACCOUNT_NAME,
-			ShippingCity = TEST_CITY,
-			ShippingPostalCode = TEST_ZIP,
-			ShippingStreet = TEST_STREET
-		);
-		Account duplicate = account?.clone();
-		List<Account> accounts = new List<Account>{ account, duplicate };
-		// Bypass the duplicate rules on insert:
-		Database.DmlOptions options = new Database.DmlOptions();
-		options.DuplicateRuleHeader.allowSave = true;
-		// DmlOptions default to partial success; fail setup loudly if the subscriber org rejects the fixture:
-		options.OptAllOrNone = true;
-		// From API 67.0 DML defaults to user mode, so system mode keeps the running user's FLS out of it:
-		Database.insert(accounts, options, System.AccessLevel.SYSTEM_MODE);
-	}
-
 	@IsTest
 	private static void shouldFindDuplicatesForMultipleRecords() {
+		List<Account> accounts = testAccounts;
+
 		Test.startTest();
-		List<Duplicates.FindDuplicatesResult> results = DatabaseLayer.Duplicates.findDuplicates(testAccounts);
+		List<Duplicates.FindDuplicatesResult> results = DatabaseLayer.Duplicates.findDuplicates(accounts);
 		Test.stopTest();
 
-		Assert.areEqual(testAccounts?.size(), results?.size(), 'Wrong # of FindDuplicatesResults');
+		Assert.areEqual(accounts?.size(), results?.size(), 'Wrong # of FindDuplicatesResults');
 		for (Duplicates.FindDuplicatesResult result : results) {
-			DuplicatesTest.assertOutputIsCorrect(result);
+			DuplicatesTest.assertFindResultIsCorrect(result);
 		}
 	}
 
@@ -69,7 +48,7 @@ private class DuplicatesTest {
 
 		Assert.areEqual(testAccountIds?.size(), results?.size(), 'Wrong # of FindDuplicatesResults');
 		for (Duplicates.FindDuplicatesResult result : results) {
-			DuplicatesTest.assertOutputIsCorrect(result);
+			DuplicatesTest.assertFindResultIsCorrect(result);
 		}
 	}
 
@@ -82,7 +61,7 @@ private class DuplicatesTest {
 		Test.stopTest();
 
 		Assert.isNotNull(result, 'Did not return a FindDuplicatesResult');
-		DuplicatesTest.assertOutputIsCorrect(result);
+		DuplicatesTest.assertFindResultIsCorrect(result);
 	}
 
 	@IsTest
@@ -94,17 +73,48 @@ private class DuplicatesTest {
 		Test.stopTest();
 
 		Assert.isNotNull(result, 'Did not return a FindDuplicatesResult');
-		DuplicatesTest.assertOutputIsCorrect(result);
+		DuplicatesTest.assertFindResultIsCorrect(result);
 	}
 
 	// **** HELPER **** //
+	/** @description Inserts two identical Accounts, which would normally trip the standard duplicate rules */
+	@TestSetup
+	private static void insertDuplicateAccounts() {
+		Account account = new Account(
+			BillingCity = TEST_CITY,
+			BillingPostalCode = TEST_ZIP,
+			BillingStreet = TEST_STREET,
+			Name = TEST_ACCOUNT_NAME,
+			ShippingCity = TEST_CITY,
+			ShippingPostalCode = TEST_ZIP,
+			ShippingStreet = TEST_STREET
+		);
+		Account duplicate = account?.clone();
+		List<Account> accounts = new List<Account>{ account, duplicate };
+		Database.DmlOptions options = DuplicatesTest.initDmlOptions();
+		// From API 67.0 DML defaults to user mode, so system mode keeps the running user's FLS out of it:
+		Database.insert(accounts, options, System.AccessLevel.SYSTEM_MODE);
+	}
+
+	/**
+	 * @description Saves the Accounts despite the duplicate rules they trip
+	 * @return The options for inserting the duplicate Accounts
+	 */
+	private static Database.DmlOptions initDmlOptions() {
+		Database.DmlOptions options = new Database.DmlOptions();
+		options.DuplicateRuleHeader.allowSave = true;
+		// DmlOptions default to partial success; fail setup loudly if the subscriber org rejects the fixture:
+		options.OptAllOrNone = true;
+		return options;
+	}
+
 	/**
 	 * @description Checks that a wrapper and everything under it match the native Datacloud result it wraps
 	 * @param findResult The wrapper to check
 	 */
-	private static void assertOutputIsCorrect(Duplicates.FindDuplicatesResult findResult) {
+	private static void assertFindResultIsCorrect(Duplicates.FindDuplicatesResult findResult) {
 		Datacloud.FindDuplicatesResult nativeFindResult = findResult?.toDatacloudType();
-		Assert.isNotNull(nativeFindResult, 'Missing underlying Datacloud.FindDuplicateResult');
+		Assert.isNotNull(nativeFindResult, 'Missing underlying Datacloud.FindDuplicatesResult');
 		Assert.areEqual(
 			nativeFindResult?.getErrors()?.size(),
 			findResult?.getErrors()?.size(),

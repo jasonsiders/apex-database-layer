@@ -42,26 +42,39 @@ private class MockRecordTest {
 	}
 
 	@IsTest
-	private static void shouldGetValuesFromMockRecord() {
+	private static void shouldGetFieldValue() {
 		String accountName = 'John Doe Enterprises';
-		DateTime now = DateTime.now();
-		Contact contact = (Contact) new MockRecord(Contact.SObjectType)?.withId()?.toSObject();
-		User owner = new User(Id = UserInfo.getUserId());
-		MockRecord accountMock = new MockRecord(Account.SObjectType)
-			?.setField(Account.Name, accountName)
-			?.setField(Account.CreatedDate, now)
-			?.setLookup(Account.OwnerId, owner)
-			?.setRelatedList(Schema.Contact.AccountId, new List<Contact>{ contact })
-			?.withId();
+		MockRecord accountMock = new MockRecord(Account.SObjectType)?.setField(Account.Name, accountName);
 
 		Test.startTest();
 		Object name = accountMock?.get(Account.Name);
-		User lookup = (User) accountMock?.getLookup(Account.OwnerId);
-		List<Contact> contacts = accountMock?.getRelatedList(Schema.Contact.AccountId);
 		Test.stopTest();
 
 		Assert.areEqual(accountName, name, 'Wrong Name value');
-		Assert.areEqual(owner?.Id, lookup?.Id, 'Wrong OwnerId value');
+	}
+
+	@IsTest
+	private static void shouldGetLookup() {
+		User owner = new User(Id = UserInfo.getUserId());
+		MockRecord accountMock = new MockRecord(Account.SObjectType)?.setLookup(Account.OwnerId, owner);
+
+		Test.startTest();
+		User parent = (User) accountMock?.getLookup(Account.OwnerId);
+		Test.stopTest();
+
+		Assert.areEqual(owner?.Id, parent?.Id, 'Wrong OwnerId value');
+	}
+
+	@IsTest
+	private static void shouldGetRelatedList() {
+		Contact contact = (Contact) new MockRecord(Contact.SObjectType)?.withId()?.toSObject();
+		MockRecord accountMock = new MockRecord(Account.SObjectType)
+			?.setRelatedList(Schema.Contact.AccountId, new List<Contact>{ contact });
+
+		Test.startTest();
+		List<Contact> contacts = accountMock?.getRelatedList(Schema.Contact.AccountId);
+		Test.stopTest();
+
 		Assert.areEqual(1, contacts?.size(), 'Wrong # of Contacts');
 		Assert.areEqual(contact?.Id, contacts?.get(0)?.Id, 'Wrong Contact Id');
 	}
@@ -88,7 +101,7 @@ private class MockRecordTest {
 	@IsTest
 	private static void shouldSetRelatedListWithMockRecords() {
 		List<MockRecord> mockContacts = new List<MockRecord>{};
-		for (Integer i = 0; i < 3; i++) {
+		for (Integer index = 0; index < 3; index++) {
 			MockRecord mockContact = new MockRecord(Contact.SObjectType)?.withId();
 			mockContacts?.add(mockContact);
 		}
@@ -134,10 +147,10 @@ private class MockRecordTest {
 			?.toSObject();
 		Test.stopTest();
 
-		Map<Id, Contact> contacts = new Map<Id, Contact>(account?.Contacts);
-		Boolean hasMockContact = contacts?.containsKey(mockContact?.Id);
-		Boolean hasRealContact = contacts?.containsKey(realContact?.Id);
-		Assert.areEqual(2, contacts?.size(), 'Wrong # of Contacts');
+		Map<Id, Contact> contactsById = new Map<Id, Contact>(account?.Contacts);
+		Boolean hasMockContact = contactsById?.containsKey(mockContact?.Id);
+		Boolean hasRealContact = contactsById?.containsKey(realContact?.Id);
+		Assert.areEqual(2, contactsById?.size(), 'Wrong # of Contacts');
 		Assert.isTrue(hasMockContact, 'Did not add mock Contact to related list');
 		Assert.isTrue(hasRealContact, 'Did not add real Contact to related list');
 	}
@@ -160,32 +173,50 @@ private class MockRecordTest {
 	@IsTest
 	private static void shouldGenerateStrictlyValidIds() {
 		Test.startTest();
+		Id recordId = MockRecord.initRecordId(Account.SObjectType);
+		Test.stopTest();
+
+		// A generated Id must survive strict re-parsing; callers that serialize an Id
+		// and deserialize it back (e.g. casting an aggregate result) otherwise hit "malformed id"
+		String serialized = JSON.serialize(recordId);
+		Id roundTripped = (Id) JSON.deserialize(serialized, Id.class);
+		String recordIdText = String.valueOf(recordId);
+		Assert.areEqual(18, recordIdText?.length(), 'Id should be the full 18-char form');
+		Assert.areEqual(Account.SObjectType, recordId?.getSObjectType(), 'Wrong key prefix');
+		Assert.areEqual(recordId, roundTripped, 'Id did not survive strict JSON parsing');
+	}
+
+	@IsTest
+	private static void shouldGenerateUniqueIds() {
+		Test.startTest();
 		Id firstId = MockRecord.initRecordId(Account.SObjectType);
 		Id secondId = MockRecord.initRecordId(Account.SObjectType);
 		Test.stopTest();
 
-		// A generated Id must be unique and survive strict re-parsing; callers that serialize an Id
-		// and deserialize it back (e.g. casting an aggregate result) otherwise hit "malformed id"
-		String serialized = JSON.serialize(firstId);
-		Id roundTripped = (Id) JSON.deserialize(serialized, Id.class);
-		String firstIdText = String.valueOf(firstId);
-		Assert.areEqual(18, firstIdText?.length(), 'Id should be the full 18-char form');
-		Assert.areEqual(Account.SObjectType, firstId?.getSObjectType(), 'Wrong key prefix');
-		Assert.areEqual(firstId, roundTripped, 'Id did not survive strict JSON parsing');
 		Assert.areNotEqual(firstId, secondId, 'Generated Ids were not unique');
 	}
 
 	@IsTest
-	private static void shouldUseUnderlyingSObjectForObjectMethods() {
+	private static void shouldUseUnderlyingSObjectHashCode() {
 		MockRecord mock = new MockRecord(Account.SObjectType)?.withId();
 		Account account = (Account) mock?.toSObject();
 
 		Test.startTest();
 		Integer hashCode = mock?.hashCode();
-		String text = mock?.toString();
 		Test.stopTest();
 
 		Assert.areEqual(account?.hashCode(), hashCode, 'Wrong hashCode value');
+	}
+
+	@IsTest
+	private static void shouldUseUnderlyingSObjectString() {
+		MockRecord mock = new MockRecord(Account.SObjectType)?.withId();
+		Account account = (Account) mock?.toSObject();
+
+		Test.startTest();
+		String text = mock?.toString();
+		Test.stopTest();
+
 		Assert.areEqual(account?.toString(), text, 'Wrong toString value');
 	}
 }

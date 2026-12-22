@@ -40,11 +40,11 @@ global class MockCmdt {
 
 		/**
 		 * @description Adds multiple records from a list to the mock repository
-		 * @param recordList List of SObject records to add
+		 * @param records List of SObject records to add
 		 * @return This repository instance for method chaining
 		 */
-		global MockCmdt.Repository add(List<SObject> recordList) {
-			Map<String, SObject> recordsByName = this.mapByQualifiedApiName(recordList);
+		global MockCmdt.Repository add(List<SObject> records) {
+			Map<String, SObject> recordsByName = this.mapByQualifiedApiName(records);
 			this.records?.putAll(recordsByName);
 			return this;
 		}
@@ -79,11 +79,11 @@ global class MockCmdt {
 
 		/**
 		 * @description Removes records specified in the list from the mock repository
-		 * @param recordList List of records to remove
+		 * @param records List of records to remove
 		 * @return This repository instance for method chaining
 		 */
-		global MockCmdt.Repository remove(List<SObject> recordList) {
-			Set<String> keys = this.mapByQualifiedApiName(recordList)?.keySet();
+		global MockCmdt.Repository remove(List<SObject> records) {
+			Set<String> keys = this.mapByQualifiedApiName(records)?.keySet();
 			return this.remove(keys);
 		}
 

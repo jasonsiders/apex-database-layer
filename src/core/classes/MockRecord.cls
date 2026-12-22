@@ -4,6 +4,8 @@ global class MockRecord {
 	// **** CONSTANTS **** //
 	/** @description The key of a record's Id in its untyped values */
 	private static final String ID_TOKEN = 'Id';
+
+	// **** MEMBERS **** //
 	/** @description Counts the Ids generated in this transaction, so each one is unique */
 	private static Integer numMockIds;
 	/** @description The record's type, which its generated Id's key prefix comes from */
@@ -110,41 +112,41 @@ global class MockRecord {
 	/**
 	 * @description Adds multiple MockRecord instances to a related list using a lookup field
 	 * @param lookupField The lookup field that defines the relationship
-	 * @param records List of MockRecord instances to add
+	 * @param mocks List of MockRecord instances to add
 	 * @return This MockRecord instance for method chaining
 	 */
-	global MockRecord addToRelatedList(SObjectField lookupField, List<MockRecord> records) {
+	global MockRecord addToRelatedList(SObjectField lookupField, List<MockRecord> mocks) {
 		Schema.ChildRelationship relationship = this.getChildRelationship(lookupField);
-		return this.addToRelatedList(relationship, records);
+		return this.addToRelatedList(relationship, mocks);
 	}
 
 	/**
 	 * @description Adds a single MockRecord instance to a related list
 	 * @param relationship The child relationship to add the record to
-	 * @param record The MockRecord instance to add
+	 * @param mock The MockRecord instance to add
 	 * @return This MockRecord instance for method chaining
 	 */
-	global MockRecord addToRelatedList(Schema.ChildRelationship relationship, MockRecord record) {
-		return this.addToRelatedList(relationship, new List<MockRecord>{ record });
+	global MockRecord addToRelatedList(Schema.ChildRelationship relationship, MockRecord mock) {
+		return this.addToRelatedList(relationship, new List<MockRecord>{ mock });
 	}
 
 	/**
 	 * @description Adds a single MockRecord instance to a related list using a lookup field
 	 * @param lookupField The lookup field that defines the relationship
-	 * @param record The MockRecord instance to add
+	 * @param mock The MockRecord instance to add
 	 * @return This MockRecord instance for method chaining
 	 */
-	global MockRecord addToRelatedList(SObjectField lookupField, MockRecord record) {
-		return this.addToRelatedList(lookupField, new List<MockRecord>{ record });
+	global MockRecord addToRelatedList(SObjectField lookupField, MockRecord mock) {
+		return this.addToRelatedList(lookupField, new List<MockRecord>{ mock });
 	}
 
 	/**
 	 * @description Retrieves the value of the specified field
-	 * @param parameterName The field name to retrieve
+	 * @param fieldName The field name to retrieve
 	 * @return The current value of the field
 	 */
-	global Object get(String parameterName) {
-		return this.recordValues?.get(parameterName);
+	global Object get(String fieldName) {
+		return this.recordValues?.get(fieldName);
 	}
 
 	/**
@@ -299,11 +301,11 @@ global class MockRecord {
 
 	/**
 	 * @description Delegates to the underlying SObject, so a mock equals the record it builds
-	 * @param obj The object to compare with
+	 * @param other The object to compare with
 	 * @return True if the underlying SObject equals the object
 	 */
-	global Boolean equals(Object obj) {
-		return this.toSObject()?.equals(obj);
+	global Boolean equals(Object other) {
+		return this.toSObject()?.equals(other);
 	}
 
 	/**
@@ -336,16 +338,15 @@ global class MockRecord {
 	/**
 	 * @description Untyped, so the SObject and MockRecord overloads share it
 	 * @param relationship The child relationship to add records to
-	 * @param untypedListOfRecords A List<SObject> or List<MockRecord> to add
+	 * @param mockOrRealRecords A List<SObject> or List<MockRecord> to add
 	 * @return This MockRecord instance for method chaining
 	 */
-	private MockRecord addUntypedChildRecords(Schema.ChildRelationship relationship, Object untypedListOfRecords) {
+	private MockRecord addUntypedChildRecords(Schema.ChildRelationship relationship, Object mockOrRealRecords) {
 		String relationshipName = relationship?.getRelationshipName();
 		MockRecord.RelatedList relatedList = (MockRecord.RelatedList) this.get(relationshipName) ??
 			new MockRecord.RelatedList();
-		relatedList?.add(untypedListOfRecords);
-		this.setField(relationshipName, relatedList);
-		return this;
+		relatedList?.add(mockOrRealRecords);
+		return this.setField(relationshipName, relatedList);
 	}
 
 	/**
@@ -380,10 +381,9 @@ global class MockRecord {
 	 */
 	private MockRecord setUntypedChildRecords(Schema.ChildRelationship relationship, Object mockOrRealRecords) {
 		String relationshipName = relationship?.getRelationshipName();
-		MockRecord.RelatedList emptyList = new MockRecord.RelatedList();
-		// addUntypedChildRecords appends, so clear any earlier related list first
-		this.setField(relationshipName, emptyList);
-		return this.addUntypedChildRecords(relationship, mockOrRealRecords);
+		MockRecord.RelatedList relatedList = new MockRecord.RelatedList();
+		relatedList?.add(mockOrRealRecords);
+		return this.setField(relationshipName, relatedList);
 	}
 
 	/** @description Serializes like a queried related list, so toSObject can deserialize it into the parent */

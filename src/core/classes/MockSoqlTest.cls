@@ -17,15 +17,16 @@ private class MockSoqlTest {
 
 		Test.startTest();
 		Integer results = soql?.countQuery();
-		Assert.areEqual(0, Limits.getQueries(), 'Actually executed SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Actually executed SOQL');
 		Assert.areEqual(NUM_ACCOUNTS, results, 'Wrong # of Accounts returned');
 	}
 
 	@IsTest
 	private static void shouldMockCountQueryErrors() {
-		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(Account.Name);
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType)?.addSelect(Account.Name);
 		soql?.setMock()?.withError();
 		System.QueryException caught;
 
@@ -36,20 +37,21 @@ private class MockSoqlTest {
 		} catch (System.QueryException error) {
 			caught = error;
 		}
-		Assert.areEqual(0, Limits.getQueries(), 'Actually executed SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Actually executed SOQL');
 		Boolean hasQuery = caught?.getMessage()?.contains('Query: [SELECT COUNT() FROM Account]');
 		Assert.areEqual(true, hasQuery, 'Did not append query to error');
 	}
 
 	@IsTest
 	private static void shouldOpenAMockCursorPastTheQueryLimit() {
-		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType);
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
 		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
 		soql?.setMock()?.withResults(accounts);
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.queries = Limits.getLimitQueries();
+		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
+		fakeLimits.queries = Limits.getLimitQueries();
 
 		Test.startTest();
 		Soql.Cursor cursor = soql?.getCursor();
@@ -60,30 +62,45 @@ private class MockSoqlTest {
 
 	@IsTest
 	private static void shouldMockCursor() {
-		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(Account.Name);
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType)?.addSelect(Account.Name);
 		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
 		soql?.setMock()?.withResults(accounts);
-		Integer numToFetch = 3;
 
 		Test.startTest();
 		Soql.Cursor cursor = soql?.getCursor();
-		List<SObject> records = cursor?.fetch(0, numToFetch);
-		Assert.areEqual(0, Limits.getQueries(), 'Actually executed SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Actually executed SOQL');
 		Assert.areNotEqual(null, cursor?.getCursor(), 'Underlying cursor is null');
-		Assert.areEqual(numToFetch, records?.size(), 'Wrong # of records returned by the cursor');
 		Assert.areEqual(NUM_ACCOUNTS, cursor?.getNumRecords(), 'Wrong # of records stored in cursor');
 	}
 
 	@IsTest
-	private static void shouldFetchAllRecordsFromCursor() {
-		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(Account.Name);
+	private static void shouldFetchFromMockCursor() {
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType)?.addSelect(Account.Name);
 		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
 		soql?.setMock()?.withResults(accounts);
+		Soql.Cursor cursor = soql?.getCursor();
+		Integer numToFetch = 3;
 
 		Test.startTest();
+		List<SObject> records = cursor?.fetch(0, numToFetch);
+		Integer queryCount = Limits.getQueries();
+		Test.stopTest();
+
+		Assert.areEqual(0, queryCount, 'Actually executed SOQL');
+		Assert.areEqual(numToFetch, records?.size(), 'Wrong # of records returned by the cursor');
+	}
+
+	@IsTest
+	private static void shouldFetchAllRecordsFromCursor() {
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType)?.addSelect(Account.Name);
+		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
+		soql?.setMock()?.withResults(accounts);
 		Soql.Cursor cursor = soql?.getCursor();
+
+		Test.startTest();
 		List<SObject> records = cursor?.fetch(0, NUM_ACCOUNTS);
 		Test.stopTest();
 
@@ -92,29 +109,32 @@ private class MockSoqlTest {
 
 	@IsTest
 	private static void shouldFetchFromAPositionInTheRecordsListType() {
-		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType);
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
 		List<Account> accounts = new List<Account>{};
-		for (Integer i = 0; i < NUM_ACCOUNTS; i++) {
+		for (Integer index = 0; index < NUM_ACCOUNTS; index++) {
 			Account account = (Account) new MockRecord(Account.SObjectType)?.withId()?.toSObject();
 			accounts?.add(account);
 		}
 		soql?.setMock()?.withResults(accounts);
+		Soql.Cursor cursor = soql?.getCursor();
 
 		Test.startTest();
-		Soql.Cursor cursor = soql?.getCursor();
 		// The cast throws if the cursor returns a List<SObject> instead of the records' List<Account>
 		List<Account> fetched = (List<Account>) cursor?.fetch(3, 4);
 		Test.stopTest();
 
-		Assert.areEqual(4, fetched?.size(), 'Wrong # of records fetched');
-		for (Integer i = 0; i < fetched?.size(); i++) {
-			Assert.areEqual(accounts?.get(i + 3)?.Id, fetched?.get(i)?.Id, 'Wrong record at ' + i);
-		}
+		List<Account> expected = new List<Account>{
+			accounts?.get(3),
+			accounts?.get(4),
+			accounts?.get(5),
+			accounts?.get(6)
+		};
+		Assert.areEqual(expected, fetched, 'Wrong records fetched');
 	}
 
 	@IsTest
 	private static void shouldHandleCursorFetchCallWithNegativePositionParameter() {
-		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(Account.Name);
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType)?.addSelect(Account.Name);
 		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
 		soql?.setMock()?.withResults(accounts);
 		Soql.Cursor cursor = soql?.getCursor();
@@ -131,7 +151,7 @@ private class MockSoqlTest {
 
 	@IsTest
 	private static void shouldHandleCursorFetchCallWithNegativeCountParameter() {
-		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(Account.Name);
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType)?.addSelect(Account.Name);
 		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
 		soql?.setMock()?.withResults(accounts);
 		Soql.Cursor cursor = soql?.getCursor();
@@ -148,7 +168,7 @@ private class MockSoqlTest {
 
 	@IsTest
 	private static void shouldHandleCursorFetchCallThatExceedsNumberOfRecords() {
-		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(Account.Name);
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType)?.addSelect(Account.Name);
 		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
 		soql?.setMock()?.withResults(accounts);
 		Soql.Cursor cursor = soql?.getCursor();
@@ -165,7 +185,7 @@ private class MockSoqlTest {
 
 	@IsTest
 	private static void shouldHandleCursorFetchCallWithNullParameters() {
-		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(Account.Name);
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType)?.addSelect(Account.Name);
 		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
 		soql?.setMock()?.withResults(accounts);
 		Soql.Cursor cursor = soql?.getCursor();
@@ -182,28 +202,27 @@ private class MockSoqlTest {
 
 	@IsTest
 	private static void shouldMockQueryLocator() {
-		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(Account.Name);
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType)?.addSelect(Account.Name);
 		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
 		soql?.setMock()?.withResults(accounts);
 
 		Test.startTest();
 		Soql.QueryLocator locator = soql?.getQueryLocator();
-		Assert.areEqual(0, Limits.getQueries(), 'Actually executed SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Actually executed SOQL');
 		Assert.areEqual(soql?.toString(), locator?.getQuery(), 'Wrong query returned');
 		System.Iterator<SObject> iterator = locator?.iterator();
-		for (Integer i = 0; i < NUM_ACCOUNTS; i++) {
-			Assert.areEqual(true, iterator?.hasNext(), i + '/' + NUM_ACCOUNTS + ': Iterator should hasNext()');
-			Account account = (Account) iterator?.next();
-			Assert.areNotEqual(null, account, i + '/' + NUM_ACCOUNTS + ': Iterator returned null record');
+		for (Integer position = 0; position < NUM_ACCOUNTS; position++) {
+			MockSoqlTest.assertNextRecord(iterator, position);
 		}
 		Assert.areEqual(false, iterator?.hasNext(), 'Iterator should not hasNext() after the last record');
 	}
 
 	@IsTest
 	private static void shouldThrowIfQueryLocatorIteratorHasNoMoreRecords() {
-		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(Account.Name);
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType)?.addSelect(Account.Name);
 		System.Iterator<SObject> iterator = soql?.getQueryLocator()?.iterator();
 
 		Test.startTest();
@@ -218,7 +237,7 @@ private class MockSoqlTest {
 
 	@IsTest
 	private static void shouldMockQueryLocatorErrors() {
-		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(Account.Name);
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType)?.addSelect(Account.Name);
 		soql?.setMock()?.withError();
 		System.QueryException caught;
 
@@ -229,30 +248,32 @@ private class MockSoqlTest {
 		} catch (System.QueryException error) {
 			caught = error;
 		}
-		Assert.areEqual(0, Limits.getQueries(), 'Actually executed SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Actually executed SOQL');
 		Boolean hasQuery = caught?.getMessage()?.contains(soql?.toString());
 		Assert.areEqual(true, hasQuery, 'Did not append query to error');
 	}
 
 	@IsTest
 	private static void shouldMockQuery() {
-		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(Account.Name);
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType)?.addSelect(Account.Name);
 		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
 		soql?.setMock()?.withResults(accounts);
 
 		Test.startTest();
 		List<Account> results = soql?.query();
-		Assert.areEqual(0, Limits.getQueries(), 'Actually executed SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Actually executed SOQL');
 		Assert.areEqual(accounts, results, 'Did not return the injected accounts');
 	}
 
 	@IsTest
 	private static void shouldMockQueryErrors() {
-		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(Account.Name);
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType)?.addSelect(Account.Name);
 		soql?.setMock()?.withError();
 		System.QueryException caught;
 
@@ -263,9 +284,10 @@ private class MockSoqlTest {
 		} catch (System.QueryException error) {
 			caught = error;
 		}
-		Assert.areEqual(0, Limits.getQueries(), 'Actually executed SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Actually executed SOQL');
 		Boolean hasQuery = caught?.getMessage()?.contains(soql?.toString());
 		Assert.areEqual(true, hasQuery, 'Did not append query to error');
 	}
@@ -284,20 +306,14 @@ private class MockSoqlTest {
 
 		Test.startTest();
 		List<Soql.AggregateResult> results = soql?.aggregateQuery();
-		Assert.areEqual(0, Limits.getQueries(), 'Actually executed SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Actually executed SOQL');
 		Integer numResults = results?.size();
 		Assert.areEqual(mockResults?.size(), numResults, 'Wrong # of AggregateResults');
-		for (Integer i = 0; i < numResults; i++) {
-			Soql.AggregateResult expectedResult = mockResults?.get(i);
-			Soql.AggregateResult actualResult = results?.get(i);
-			// Note: AggregateResults assigns unaliased fields with an expr_N_ key, where _N_ is the column index
-			for (String key : new Set<String>{ 'expr0', 'expr1' }) {
-				Object expectedValue = expectedResult?.get(key);
-				Object actualValue = actualResult?.get(key);
-				Assert.areEqual(expectedValue, actualValue, key + ': Wrong value');
-			}
+		for (Integer index = 0; index < numResults; index++) {
+			MockSoqlTest.assertSameAggregateValues(mockResults?.get(index), results?.get(index));
 		}
 	}
 
@@ -314,9 +330,10 @@ private class MockSoqlTest {
 		} catch (System.QueryException error) {
 			caught = error;
 		}
-		Assert.areEqual(0, Limits.getQueries(), 'Actually executed SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Actually executed SOQL');
 		Boolean hasQuery = caught?.getMessage()?.contains(soql?.toString());
 		Assert.areEqual(true, hasQuery, 'Did not append query to error');
 	}
@@ -332,16 +349,14 @@ private class MockSoqlTest {
 		Test.startTest();
 		List<MockSoqlTest.SampleWrapper> results = (List<MockSoqlTest.SampleWrapper>) soql
 			?.query(List<MockSoqlTest.SampleWrapper>.class);
-		Assert.areEqual(0, Limits.getQueries(), 'Actually executed SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Actually executed SOQL');
 		Integer numResults = results?.size();
 		Assert.areEqual(mockResults?.size(), numResults, 'Wrong # of results returned');
-		for (Integer i = 0; i < numResults; i++) {
-			MockSoqlTest.SampleWrapper expectedResult = mockResults?.get(i);
-			MockSoqlTest.SampleWrapper actualResult = results?.get(i);
-			Assert.areEqual(expectedResult?.profileName, actualResult?.profileName, 'Wrong profileName');
-			Assert.areEqual(expectedResult?.numRecords, actualResult?.numRecords, 'Wrong numRecords');
+		for (Integer index = 0; index < numResults; index++) {
+			MockSoqlTest.assertSameWrapper(mockResults?.get(index), results?.get(index));
 		}
 	}
 
@@ -359,26 +374,28 @@ private class MockSoqlTest {
 		} catch (System.TypeException error) {
 			caught = error;
 		}
-		Assert.areEqual(0, Limits.getQueries(), 'Actually executed SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Actually executed SOQL');
 		Boolean hasQuery = caught?.getMessage()?.contains(soql?.toString());
 		Assert.areEqual(true, hasQuery, 'Did not append query to error');
 	}
 
 	@IsTest
 	private static void shouldUseCustomSimulatorMocks() {
-		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Task.SObjectType)
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql
+			?.newQuery(Task.SObjectType)
 			?.addSelect(Task.WhatId)
 			?.addSelect(Task.WhoId);
-		MockSoql.Simulator simulator = new MockSoqlTest.CustomTaskQueryLogic();
+		MockSoql.Simulator simulator = new MockSoqlTest.CustomTaskSimulator();
 		soql?.setMock(simulator);
 		Account mockAccount = (Account) new MockRecord(Account.SObjectType)?.toSObject();
-		DatabaseLayer.Dml.doInsert(mockAccount);
+		DatabaseLayer.Dml?.doInsert(mockAccount);
 		Contact mockContact = (Contact) new MockRecord(Contact.SObjectType)
 			?.setField(Contact.AccountId, mockAccount?.Id)
 			?.toSObject();
-		DatabaseLayer.Dml.doInsert(mockContact);
+		DatabaseLayer.Dml?.doInsert(mockContact);
 
 		Test.startTest();
 		List<Task> tasks = soql?.query();
@@ -392,12 +409,12 @@ private class MockSoqlTest {
 
 	@IsTest
 	private static void shouldSetGlobalMock() {
-		MockSoql theQuery = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType);
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
 		Account mockAccount = (Account) new MockRecord(Account.SObjectType)?.withId()?.toSObject();
 		MockSoql.setGlobalMock()?.withResults(new List<Account>{ mockAccount });
 
 		Test.startTest();
-		List<Account> accounts = theQuery?.query();
+		List<Account> accounts = soql?.query();
 		Test.stopTest();
 
 		Assert.areEqual(1, accounts?.size(), 'Wrong # of Accounts returned');
@@ -406,14 +423,14 @@ private class MockSoqlTest {
 
 	@IsTest
 	private static void shouldIgnoreGlobalMockIfSpecificSimulatorAssignedToQuery() {
-		MockSoql theQuery = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType);
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
 		Account globalAccount = (Account) new MockRecord(Account.SObjectType)?.withId()?.toSObject();
 		MockSoql.setGlobalMock()?.withResults(new List<Account>{ globalAccount });
 		Account queryAccount = (Account) new MockRecord(Account.SObjectType)?.withId()?.toSObject();
-		theQuery?.setMock()?.withResults(new List<Account>{ queryAccount });
+		soql?.setMock()?.withResults(new List<Account>{ queryAccount });
 
 		Test.startTest();
-		List<Account> accounts = theQuery?.query();
+		List<Account> accounts = soql?.query();
 		Test.stopTest();
 
 		Assert.areEqual(1, accounts?.size(), 'Wrong # of Accounts returned');
@@ -421,42 +438,98 @@ private class MockSoqlTest {
 	}
 
 	@IsTest
-	private static void shouldIntelligentlyReturnCorrectQueryResults() {
-		MockSoql accountQuery = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType);
-		MockSoql caseQuery = (MockSoql) DatabaseLayer.Soql.newQuery(Case.SObjectType);
+	private static void shouldIntelligentlyReturnAccountQueryResults() {
+		MockSoql accountQuery = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
 		MockSoql.Simulator simulator = new MockSoqlTest.DynamicSimulator();
 		MockSoql.setGlobalMock(simulator);
 
 		Test.startTest();
 		List<Account> accounts = (List<Account>) accountQuery?.query();
-		List<Case> cases = (List<Case>) caseQuery?.query();
 		Test.stopTest();
 
 		Assert.areEqual(1, accounts?.size(), 'Wrong # of Accounts returned');
 		Assert.areEqual('Foo', accounts?.get(0)?.Name, 'Wrong Account details');
+	}
+
+	@IsTest
+	private static void shouldIntelligentlyReturnCaseQueryResults() {
+		MockSoql caseQuery = (MockSoql) DatabaseLayer.Soql?.newQuery(Case.SObjectType);
+		MockSoql.Simulator simulator = new MockSoqlTest.DynamicSimulator();
+		MockSoql.setGlobalMock(simulator);
+
+		Test.startTest();
+		List<Case> cases = (List<Case>) caseQuery?.query();
+		Test.stopTest();
+
 		Assert.areEqual(1, cases?.size(), 'Wrong # of Cases returned');
 		Assert.areEqual('12345678', cases?.get(0)?.CaseNumber, 'Wrong Case details');
 	}
 
 	@IsTest
-	private static void shouldReturnEmptyListIfNoMocks() {
-		MockSoql soql = (MockSoql) DatabaseLayer.Soql.newQuery(Account.SObjectType);
+	private static void shouldReturnEmptyAggregateResultsIfNoMocks() {
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
 
 		Test.startTest();
 		List<Soql.AggregateResult> aggregateResults = soql?.aggregateQuery();
+		Test.stopTest();
+
+		Assert.areEqual(true, aggregateResults?.isEmpty(), 'aggregateQuery() returned results');
+	}
+
+	@IsTest
+	private static void shouldReturnZeroCountIfNoMocks() {
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
+
+		Test.startTest();
 		Integer countResults = soql?.countQuery();
-		Iterator<SObject> locatorIterator = soql?.getQueryLocator()?.iterator();
+		Test.stopTest();
+
+		Assert.areEqual(0, countResults, 'countQuery() returned results');
+	}
+
+	@IsTest
+	private static void shouldReturnEmptyQueryLocatorIfNoMocks() {
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
+
+		Test.startTest();
+		Soql.QueryLocator locator = soql?.getQueryLocator();
+		Test.stopTest();
+
+		System.Iterator<SObject> locatorIterator = locator?.iterator();
+		Assert.areEqual(false, locatorIterator?.hasNext(), 'getQueryLocator() returned results');
+	}
+
+	@IsTest
+	private static void shouldReturnEmptyListIfNoMocks() {
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
+
+		Test.startTest();
 		List<SObject> queryResults = soql?.query();
+		Test.stopTest();
+
+		Assert.areEqual(true, queryResults?.isEmpty(), 'query() returned results');
+	}
+
+	@IsTest
+	private static void shouldReturnNullFirstResultIfNoMocks() {
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
+
+		Test.startTest();
 		SObject queryFirstResult = soql?.queryFirst();
+		Test.stopTest();
+
+		Assert.areEqual(null, queryFirstResult, 'queryFirst() returned result');
+	}
+
+	@IsTest
+	private static void shouldReturnEmptyCastResultsIfNoMocks() {
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
+
+		Test.startTest();
 		List<MockSoqlTest.SampleWrapper> queryCastResults = (List<MockSoqlTest.SampleWrapper>) soql
 			?.query(List<MockSoqlTest.SampleWrapper>.class);
 		Test.stopTest();
 
-		Assert.areEqual(true, aggregateResults?.isEmpty(), 'aggregateQuery() returned results');
-		Assert.areEqual(0, countResults, 'countQuery() returned results');
-		Assert.areEqual(false, locatorIterator?.hasNext(), 'getQueryLocator() returned results');
-		Assert.areEqual(true, queryResults?.isEmpty(), 'query() returned results');
-		Assert.areEqual(null, queryFirstResult, 'queryFirst() returned result');
 		Assert.areEqual(true, queryCastResults?.isEmpty(), 'query(Type) returned results');
 	}
 
@@ -465,7 +538,7 @@ private class MockSoqlTest {
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
 
 		Test.startTest();
-		DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql()?.query();
+		DatabaseLayer.Soql?.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql()?.query();
 		Test.stopTest();
 
 		Assert.areEqual(1, DatabaseLayerTestUtils.SoqlPluginSpy.numPreCalls, 'Wrong number of pre-soql plugin calls');
@@ -480,7 +553,7 @@ private class MockSoqlTest {
 	@IsTest
 	private static void shouldRunPluginsOnceForAQueryLocator() {
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
-		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
+		Soql soql = DatabaseLayer.Soql?.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
 
 		Test.startTest();
 		soql?.getQueryLocator();
@@ -497,7 +570,7 @@ private class MockSoqlTest {
 
 		Test.startTest();
 		try {
-			DatabaseLayer.Soql.newQuery(Account.SObjectType)?.toSoql()?.query();
+			DatabaseLayer.Soql?.newQuery(Account.SObjectType)?.toSoql()?.query();
 			Assert.fail('Did not throw an Exception');
 		} catch (Exception expected) {
 			// As expected...
@@ -518,7 +591,7 @@ private class MockSoqlTest {
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins('an obviously invalid apex class name');
 
 		Test.startTest();
-		DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql()?.query();
+		DatabaseLayer.Soql?.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql()?.query();
 		Test.stopTest();
 
 		Assert.areEqual(0, DatabaseLayerTestUtils.SoqlPluginSpy.numPreCalls, 'Wrong number of pre-soql plugin calls');
@@ -535,7 +608,7 @@ private class MockSoqlTest {
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(null);
 
 		Test.startTest();
-		DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql()?.query();
+		DatabaseLayer.Soql?.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql()?.query();
 		Test.stopTest();
 
 		Assert.areEqual(0, DatabaseLayerTestUtils.SoqlPluginSpy.numPreCalls, 'Wrong number of pre-soql plugin calls');
@@ -550,10 +623,10 @@ private class MockSoqlTest {
 	@IsTest
 	private static void shouldNotRunProcessorLogicIfNoSettingsDefined() {
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType);
-		DatabaseLayer.Plugins.init();
+		DatabaseLayer.Plugins?.init();
 
 		Test.startTest();
-		DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql()?.query();
+		DatabaseLayer.Soql?.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql()?.query();
 		Test.stopTest();
 
 		Assert.areEqual(0, DatabaseLayerTestUtils.SoqlPluginSpy.numPreCalls, 'Wrong number of pre-soql plugin calls');
@@ -573,12 +646,51 @@ private class MockSoqlTest {
 	 */
 	private static List<Account> initAccounts(Integer numAccounts) {
 		List<Account> accounts = new List<Account>{};
-		for (Integer i = 0; i < numAccounts; i++) {
-			String name = 'Test Account #' + (i + 1);
-			Account account = new Account(Name = name);
+		for (Integer index = 0; index < numAccounts; index++) {
+			Account account = new Account(Name = 'Test Account #' + (index + 1));
 			accounts?.add(account);
 		}
 		return accounts;
+	}
+
+	/**
+	 * @description Compares the unaliased columns, the only ones the mock results set
+	 * @param expectedResult The mocked result
+	 * @param actualResult The result the query returned
+	 */
+	private static void assertSameAggregateValues(
+		Soql.AggregateResult expectedResult,
+		Soql.AggregateResult actualResult
+	) {
+		// AggregateResults assigns unaliased fields with an expr_N_ key, where _N_ is the column index
+		for (String key : new Set<String>{ 'expr0', 'expr1' }) {
+			Assert.areEqual(expectedResult?.get(key), actualResult?.get(key), key + ': Wrong value');
+		}
+	}
+
+	/**
+	 * @description Checks the iterator has another record, then that the record isn't null
+	 * @param iterator The query locator's iterator
+	 * @param position The record's index, for the assertion messages
+	 */
+	private static void assertNextRecord(System.Iterator<SObject> iterator, Integer position) {
+		String progress = position + '/' + NUM_ACCOUNTS;
+		Assert.areEqual(true, iterator?.hasNext(), progress + ': Iterator should hasNext()');
+		Account account = (Account) iterator?.next();
+		Assert.areNotEqual(null, account, progress + ': Iterator returned null record');
+	}
+
+	/**
+	 * @description Compares field by field, since a deserialized wrapper is a different instance
+	 * @param expectedResult The mocked wrapper
+	 * @param actualResult The wrapper the query returned
+	 */
+	private static void assertSameWrapper(
+		MockSoqlTest.SampleWrapper expectedResult,
+		MockSoqlTest.SampleWrapper actualResult
+	) {
+		Assert.areEqual(expectedResult?.profileName, actualResult?.profileName, 'Wrong profileName');
+		Assert.areEqual(expectedResult?.numRecords, actualResult?.numRecords, 'Wrong numRecords');
 	}
 
 	/**
@@ -596,7 +708,7 @@ private class MockSoqlTest {
 	}
 
 	/** @description Shows a simulator that builds its results from records MockDml registered */
-	private class CustomTaskQueryLogic implements MockSoql.Simulator {
+	private class CustomTaskSimulator implements MockSoql.Simulator {
 		/**
 		 * @description Returns one Task for each Contact that MockDml inserted
 		 * @param queryToMock The SOQL query being mocked
@@ -604,7 +716,7 @@ private class MockSoqlTest {
 		 */
 		public List<Object> simulateQuery(Soql queryToMock) {
 			List<Task> results = new List<Task>{};
-			List<Contact> contacts = (List<Contact>) MockDml.INSERTED.getRecords(Contact.SObjectType);
+			List<Contact> contacts = (List<Contact>) MockDml.INSERTED?.getRecords(Contact.SObjectType);
 			for (Contact contact : contacts) {
 				Task task = (Task) new MockRecord(Task.SObjectType)
 					?.setField(Task.Subject, 'Introductory Call')

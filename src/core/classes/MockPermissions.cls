@@ -4,6 +4,7 @@
  */
 @IsTest
 global class MockPermissions extends Permissions {
+	// **** MEMBERS **** //
 	/** @description Each permission's state for users without a user-specific state, keyed by `toKey` */
 	private static Map<String, Boolean> defaultStates;
 	/** @description Each permission's user-specific states, keyed by `toKey`, then by user Id */
@@ -15,6 +16,14 @@ global class MockPermissions extends Permissions {
 	}
 
 	// **** PUBLIC **** //
+	/**
+	 * @description Built by DatabaseLayer; tests reach it via DatabaseLayer.Permissions after enabling mocks
+	 * @param factory The DatabaseLayer factory instance
+	 */
+	public MockPermissions(DatabaseLayer factory) {
+		super(factory);
+	}
+
 	/**
 	 * @description Grants a custom permission to the running user
 	 * @param permissionName The API name of the custom permission
@@ -84,15 +93,7 @@ global class MockPermissions extends Permissions {
 	}
 
 	/**
-	 * @description Built by DatabaseLayer; tests reach it via DatabaseLayer.Permissions after enabling mocks
-	 * @param factory The DatabaseLayer factory instance
-	 */
-	public MockPermissions(DatabaseLayer factory) {
-		super(factory);
-	}
-
-	/**
-	 * @description Checks the running user's mocked state for a custom permission, falling back to the all-users state.
+	 * @description Checks the running user's mocked state for a custom permission, falling back to the all-users state
 	 * @param permissionName The API name of the custom permission
 	 * @return True if the permission was granted to the running user
 	 */

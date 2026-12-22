@@ -8,10 +8,10 @@ private class DatabaseLayerPluginsTest {
 		DatabaseLayerTestUtils.mockParameter(parameterName, pluginName);
 
 		Test.startTest();
-		Dml.PreAndPostProcessor example = (Dml.PreAndPostProcessor) DatabaseLayer.Plugins.initPlugin(parameterName);
+		Dml.PreAndPostProcessor plugin = (Dml.PreAndPostProcessor) DatabaseLayer.Plugins?.initPlugin(parameterName);
 		Test.stopTest();
 
-		Assert.isNotNull(example, 'Did not generate an object from CMDT');
+		Assert.isNotNull(plugin, 'Did not generate an object from CMDT');
 	}
 
 	@IsTest
@@ -21,7 +21,7 @@ private class DatabaseLayerPluginsTest {
 		DatabaseLayerTestUtils.mockParameter(parameterName, 'Soql');
 
 		Test.startTest();
-		Object plugin = DatabaseLayer.Plugins.initPlugin(parameterName);
+		Object plugin = DatabaseLayer.Plugins?.initPlugin(parameterName);
 		Test.stopTest();
 
 		Assert.isNull(plugin, 'Did not return null plugin');
@@ -33,7 +33,7 @@ private class DatabaseLayerPluginsTest {
 		DatabaseLayerTestUtils.mockParameter(parameterName, 'not a real object name');
 
 		Test.startTest();
-		Object plugin = DatabaseLayer.Plugins.initPlugin(parameterName);
+		Object plugin = DatabaseLayer.Plugins?.initPlugin(parameterName);
 		Test.stopTest();
 
 		Assert.isNull(plugin, 'Did not return null plugin');
@@ -45,7 +45,7 @@ private class DatabaseLayerPluginsTest {
 		DatabaseLayerTestUtils.mockParameter(parameterName, null);
 
 		Test.startTest();
-		Object plugin = DatabaseLayer.Plugins.initPlugin(parameterName);
+		Object plugin = DatabaseLayer.Plugins?.initPlugin(parameterName);
 		Test.stopTest();
 
 		Assert.isNull(plugin, 'Did not return null plugin');
@@ -56,7 +56,7 @@ private class DatabaseLayerPluginsTest {
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType);
 
 		Test.startTest();
-		Object plugin = DatabaseLayer.Plugins.initPlugin('DmlPreAndPostProcessor');
+		Object plugin = DatabaseLayer.Plugins?.initPlugin('DmlPreAndPostProcessor');
 		Test.stopTest();
 
 		Assert.isNull(plugin, 'Did not return null plugin');
@@ -107,7 +107,7 @@ private class DatabaseLayerPluginsTest {
 	public class QueryingPlugin extends DatabaseLayerTestUtils.SamplePlugin {
 		/** @description Runs a query through DatabaseLayer.Soql */
 		public QueryingPlugin() {
-			DatabaseLayer.Soql.newQuery(User.SObjectType)?.query();
+			DatabaseLayer.Soql?.newQuery(User.SObjectType)?.query();
 		}
 	}
 }

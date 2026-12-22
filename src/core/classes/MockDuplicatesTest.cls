@@ -1,14 +1,14 @@
 @IsTest
 private class MockDuplicatesTest {
-	private static final Contact DUPE_CONTACT;
-	private static final Lead DUPE_LEAD;
+	private static final Contact DUPLICATE_CONTACT;
+	private static final Lead DUPLICATE_LEAD;
 	private static final Lead TEST_LEAD;
 
 	static {
 		DatabaseLayer.useMocks();
 		TEST_LEAD = (Lead) new MockRecord(Schema.Lead.SObjectType)?.withId()?.toSObject();
-		DUPE_LEAD = (Lead) new MockRecord(Schema.Lead.SObjectType)?.withId()?.toSObject();
-		DUPE_CONTACT = (Contact) new MockRecord(Schema.Contact.SObjectType)?.withId()?.toSObject();
+		DUPLICATE_LEAD = (Lead) new MockRecord(Schema.Lead.SObjectType)?.withId()?.toSObject();
+		DUPLICATE_CONTACT = (Contact) new MockRecord(Schema.Contact.SObjectType)?.withId()?.toSObject();
 	}
 
 	// **** TESTS **** //
@@ -139,9 +139,9 @@ private class MockDuplicatesTest {
 			?.withResults(Lead.SObjectType)
 			?.addRule()
 			?.addMatch()
-			?.addRecord(DUPE_CONTACT)
+			?.addRecord(DUPLICATE_CONTACT)
 			?.up()
-			?.addRecord(DUPE_LEAD);
+			?.addRecord(DUPLICATE_LEAD);
 
 		Test.startTest();
 		Duplicates.FindDuplicatesResult result = DatabaseLayer.Duplicates.findDuplicates(TEST_LEAD);
@@ -153,14 +153,14 @@ private class MockDuplicatesTest {
 			?.getMatchResults()
 			?.get(0)
 			?.getMatchRecords();
-		Set<SObjectType> matchEntities = new Set<SObjectType>{};
+		Set<SObjectType> matchedTypes = new Set<SObjectType>{};
 		for (Duplicates.MatchRecord matchRecord : matchRecords) {
-			SObjectType matchEntity = matchRecord?.getRecord()?.getSObjectType();
-			matchEntities?.add(matchEntity);
+			SObjectType matchedType = matchRecord?.getRecord()?.getSObjectType();
+			matchedTypes?.add(matchedType);
 		}
-		Set<SObjectType> expectedEntities = new Set<SObjectType>{ Contact.SObjectType, Lead.SObjectType };
+		Set<SObjectType> expectedTypes = new Set<SObjectType>{ Contact.SObjectType, Lead.SObjectType };
 		Assert.areEqual(2, matchRecords?.size(), 'Wrong # of match records');
-		Assert.areEqual(expectedEntities, matchEntities, 'Did not match one Contact and one Lead');
+		Assert.areEqual(expectedTypes, matchedTypes, 'Did not match one Contact and one Lead');
 	}
 
 	@IsTest
@@ -438,10 +438,10 @@ private class MockDuplicatesTest {
 			?.addAdditionalInfo('foo', 'bar');
 
 		Test.startTest();
-		Datacloud.AdditionalInformationMap nativeMap = informationMap?.toDatacloudType();
+		Datacloud.AdditionalInformationMap nativeInformationMap = informationMap?.toDatacloudType();
 		Test.stopTest();
 
-		Assert.isNull(nativeMap, 'A mock has no native Datacloud result');
+		Assert.isNull(nativeInformationMap, 'A mock has no native Datacloud result');
 	}
 
 	@IsTest

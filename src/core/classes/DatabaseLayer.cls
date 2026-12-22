@@ -10,6 +10,8 @@ global class DatabaseLayer {
 	public static final DatabaseLayerUtils UTILS;
 	/** @description The only instance, which holds the current providers */
 	private static final DatabaseLayer INSTANCE;
+
+	// **** MEMBERS **** //
 	/** @description The provider DatabaseLayer.Cmdt returns */
 	private Cmdt currentCmdt;
 	/** @description The provider DatabaseLayer.Dml returns */
@@ -48,6 +50,18 @@ global class DatabaseLayer {
 			return INSTANCE?.currentSoql;
 		}
 	}
+	/** @description The duplicate detection provider: real, or MockDuplicates after useMocks() */
+	global static Duplicates Duplicates {
+		get {
+			return INSTANCE?.currentDuplicates;
+		}
+	}
+	/** @description The custom permission provider: real, or MockPermissions after useMocks() */
+	global static Permissions Permissions {
+		get {
+			return INSTANCE?.currentPermissions;
+		}
+	}
 
 	/**
 	 * @description Shorthand for DatabaseLayer.Soql.newQuery(queryString)
@@ -56,20 +70,6 @@ global class DatabaseLayer {
 	 */
 	global static Soql newSoql(String queryString) {
 		return INSTANCE?.currentSoql?.newQuery(queryString);
-	}
-
-	/** @description The duplicate detection provider: real, or MockDuplicates after useMocks() */
-	global static Duplicates Duplicates {
-		get {
-			return INSTANCE?.currentDuplicates;
-		}
-	}
-
-	/** @description The custom permission provider: real, or MockPermissions after useMocks() */
-	global static Permissions Permissions {
-		get {
-			return INSTANCE?.currentPermissions;
-		}
 	}
 
 	/**

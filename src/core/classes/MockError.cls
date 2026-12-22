@@ -4,6 +4,8 @@ public class MockError {
 	// **** CONSTANTS **** //
 	/** @description An exception's real status code is only available inside a real DML operation */
 	private static final String MOCK_STATUS_CODE = 'MOCK_DML';
+
+	// **** MEMBERS **** //
 	/** @description Named to match Database.Error's JSON, which toDatabaseError deserializes into */
 	private String message;
 	/** @description Named to match Database.Error's JSON, which toDatabaseError deserializes into */

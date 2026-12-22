@@ -9,12 +9,18 @@ global inherited sharing class Cmdt {
 	private static final String DEVELOPER_NAME = 'DeveloperName';
 	/** @description The field that holds a record's namespace, which qualifies its DeveloperName */
 	private static final String NAMESPACE_PREFIX = 'NamespacePrefix';
+
+	// **** MEMBERS **** //
 	/** @description Each type's repository, by object API name, so ofType reuses it */
 	@TestVisible
-	private static Map<String, Cmdt.Repository> repos = new Map<String, Cmdt.Repository>{};
+	private static Map<String, Cmdt.Repository> repos;
 	/** @description Builds the repositories' queries; tests replace it to mock CMDT queries */
 	@TestVisible
 	private static DatabaseLayer.SoqlProvider soqlProvider;
+
+	static {
+		Cmdt.repos = new Map<String, Cmdt.Repository>{};
+	}
 
 	// **** PUBLIC **** //
 	/**
@@ -132,11 +138,7 @@ global inherited sharing class Cmdt {
 		protected void selectAllFieldsExceptLongText(Soql.Builder query) {
 			List<SObjectField> allFields = this.objectType?.getDescribe()?.fields?.getMap()?.values();
 			for (SObjectField field : allFields) {
-				DescribeFieldResult describe = field?.getDescribe();
-				Integer length = describe?.getLength() ?? 0;
-				if (length <= 255) {
-					query?.addSelect(field);
-				}
+				this.selectFieldUnlessLongText(query, field);
 			}
 		}
 
@@ -160,6 +162,19 @@ global inherited sharing class Cmdt {
 			Set<String> components = new Set<String>{ namespace, developerName };
 			components?.remove(null);
 			return String.join(components, '__');
+		}
+
+		/**
+		 * @description Selects a field whose length fits in 255 characters, which leaves out long text area fields
+		 * @param query The Soql query builder to modify
+		 * @param field The field to select, if it isn't long text
+		 */
+		private void selectFieldUnlessLongText(Soql.Builder query, SObjectField field) {
+			DescribeFieldResult describe = field?.getDescribe();
+			Integer length = describe?.getLength() ?? 0;
+			if (length <= 255) {
+				query?.addSelect(field);
+			}
 		}
 	}
 

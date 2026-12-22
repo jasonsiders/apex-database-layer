@@ -39,9 +39,9 @@ private class DatabaseLayerTest {
 
 		Test.startTest();
 		DatabaseLayer.useRealData();
-		Dml result = DatabaseLayer.Dml;
 		Test.stopTest();
 
+		Dml result = DatabaseLayer.Dml;
 		Assert.isInstanceOfType(result, Dml.class, 'Should be Dml');
 		Assert.isNotInstanceOfType(result, MockDml.class, 'Should not be MockDml');
 	}
@@ -74,9 +74,9 @@ private class DatabaseLayerTest {
 
 		Test.startTest();
 		DatabaseLayer.useRealData();
-		Duplicates result = DatabaseLayer.Duplicates;
 		Test.stopTest();
 
+		Duplicates result = DatabaseLayer.Duplicates;
 		Assert.isInstanceOfType(result, Duplicates.class, 'Should be Duplicates');
 		Assert.isNotInstanceOfType(result, MockDuplicates.class, 'Should not be MockDuplicates');
 	}
@@ -109,9 +109,9 @@ private class DatabaseLayerTest {
 
 		Test.startTest();
 		DatabaseLayer.useRealData();
-		Permissions result = DatabaseLayer.Permissions;
 		Test.stopTest();
 
+		Permissions result = DatabaseLayer.Permissions;
 		Assert.isInstanceOfType(result, Permissions.class, 'Should be Permissions');
 		Assert.isNotInstanceOfType(result, MockPermissions.class, 'Should not be MockPermissions');
 	}
@@ -144,9 +144,9 @@ private class DatabaseLayerTest {
 
 		Test.startTest();
 		DatabaseLayer.useRealData();
-		Soql result = DatabaseLayer.Soql?.newQuery(Account.SObjectType);
 		Test.stopTest();
 
+		Soql result = DatabaseLayer.Soql?.newQuery(Account.SObjectType);
 		Assert.isInstanceOfType(result, Soql.class, 'Should be Soql');
 		Assert.isNotInstanceOfType(result, MockSoql.class, 'Should not be MockSoql');
 	}
