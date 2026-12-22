@@ -8,11 +8,9 @@ public class DatabaseLayerPlugins {
 
 	// **** PUBLIC **** //
 	/** @description The DML pre and post processor registered by the DmlPreAndPostProcessor parameter, or null */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	@TestVisible
 	public Dml.PreAndPostProcessor Dml { get; private set; }
 	/** @description The SOQL pre and post processor registered by the SoqlPreAndPostProcessor parameter, or null */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	@TestVisible
 	public Soql.PreAndPostProcessor Soql { get; private set; }
 
@@ -35,7 +33,6 @@ public class DatabaseLayerPlugins {
 	 * @return The instantiated plugin object, or null if initialization fails
 	 */
 	// A plugin that fails to load is skipped with a warning, so a bad parameter can't break every operation
-	@SuppressWarnings('PMD.AvoidDebugStatements')
 	public Object initPlugin(String parameterName) {
 		String className;
 		try {

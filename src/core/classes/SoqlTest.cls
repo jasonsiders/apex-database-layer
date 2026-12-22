@@ -1,6 +1,3 @@
-@SuppressWarnings(
-	'PMD.ApexUnitTestClassShouldHaveAsserts,PMD.ApexUnitTestClassShouldHaveRunAs,PMD.CyclomaticComplexity,PMD.NcssCount'
-)
 @IsTest
 private class SoqlTest {
 	// **** TESTS **** //

@@ -2,14 +2,12 @@
  * @description Checks the running user's custom permissions, with a mockable lookup for testing
  * Custom permissions from other packages must include their namespace prefix, ex: `SBQQ__SomePermission`
  */
-@SuppressWarnings('PMD.AvoidGlobalModifier')
 global inherited sharing virtual class Permissions {
 	// **** PUBLIC **** //
 	/**
 	 * @description Takes the factory, which only DatabaseLayer has, so callers go through DatabaseLayer.Permissions
 	 * @param factory The DatabaseLayer factory instance
 	 */
-	@SuppressWarnings('PMD.EmptyStatementBlock')
 	public Permissions(DatabaseLayer factory) {
 	}
 

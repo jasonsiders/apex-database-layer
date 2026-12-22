@@ -1,9 +1,6 @@
 /**
  * @description Parses a SOQL string onto a {@link Soql.Builder}, so callers can start from a query and keep building it
  */
-@SuppressWarnings(
-	'PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.ExcessiveClassLength,PMD.PropertyNamingConventions'
-)
 public class SoqlParser {
 	// **** CONSTANTS **** //
 	/** @description Shared OperatorLexer instance for resolving SOQL operator tokens */

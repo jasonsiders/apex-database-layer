@@ -70,7 +70,6 @@ public inherited sharing class InvocableDmlUpsertRecords extends InvocableDml {
 
 	// **** PRIVATE **** //
 	/** @description Only invoke and getMatchFields create instances, so callers go through them, like Flow does */
-	@SuppressWarnings('PMD.EmptyStatementBlock')
 	private InvocableDmlUpsertRecords() {
 		// Nothing to initialize
 	}

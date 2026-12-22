@@ -33,7 +33,6 @@ public inherited sharing class InvocableDmlUpdateRecords extends InvocableDml {
 
 	// **** PRIVATE **** //
 	/** @description Only the invocable method creates instances, so callers go through it, like Flow does */
-	@SuppressWarnings('PMD.EmptyStatementBlock')
 	private InvocableDmlUpdateRecords() {
 		// Nothing to initialize
 	}

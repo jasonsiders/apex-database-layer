@@ -2,7 +2,6 @@
  * @description Flow action that queries via `DatabaseLayer.Soql`, with parent fields, access levels, and flow resources
  * See `InvocableSoql.Planner` for how a bulk run shares queries
  */
-@SuppressWarnings('PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.ExcessiveClassLength,PMD.NcssCount')
 public inherited sharing class InvocableSoql {
 	// **** CONSTANTS **** //
 	/** @description Ends a stored field that selects every field of its object, ex: "*" or "Account.Owner.*" */
@@ -301,7 +300,6 @@ public inherited sharing class InvocableSoql {
 	 * The editor assigns each resource to a free slot of its type, and the query names the slot
 	 */
 	// Flow can't pass values of any type through one input, so each type needs its own slots
-	@SuppressWarnings('PMD.ExcessivePublicCount,PMD.TooManyFields')
 	public class Input {
 		/** @description Text, not an enum, since Flow can't pass System.AccessLevel */
 		@InvocableVariable(

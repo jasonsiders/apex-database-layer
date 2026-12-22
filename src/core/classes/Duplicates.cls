@@ -2,14 +2,12 @@
  * @description Runs Datacloud duplicate detection, and wraps its results in classes tests can build
  * Datacloud's own result classes have no public constructors, so tests can't fake them
  */
-@SuppressWarnings('PMD.AvoidGlobalModifier')
 global inherited sharing virtual class Duplicates {
 	// **** PUBLIC **** //
 	/**
 	 * @description Takes the factory, which only DatabaseLayer has, so callers go through DatabaseLayer.Duplicates
 	 * @param factory The DatabaseLayer factory instance
 	 */
-	@SuppressWarnings('PMD.EmptyStatementBlock')
 	public Duplicates(DatabaseLayer factory) {
 	}
 

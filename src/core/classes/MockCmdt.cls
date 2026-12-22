@@ -1,5 +1,4 @@
 /** @description Replaces a Custom Metadata Type's records with in-memory ones, so tests don't depend on the org's */
-@SuppressWarnings('PMD.AvoidGlobalModifier')
 @IsTest
 global class MockCmdt {
 	// **** PUBLIC **** //

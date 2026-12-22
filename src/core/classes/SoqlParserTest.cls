@@ -1,4 +1,3 @@
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs,PMD.CyclomaticComplexity')
 @IsTest
 private class SoqlParserTest {
 	static {
@@ -839,7 +838,6 @@ private class SoqlParserTest {
 		Assert.areEqual(queries, results, 'Value was not rendered as written');
 	}
 
-	@SuppressWarnings('PMD.EmptyCatchBlock')
 	@IsTest
 	private static void shouldThrowQueryExceptionOnParseFailure() {
 		SoqlParser parser = new SoqlParser();

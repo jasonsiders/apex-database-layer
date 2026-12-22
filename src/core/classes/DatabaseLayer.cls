@@ -2,7 +2,6 @@
  * @description Main entry point for the Apex Database Layer library
  * Holds one provider per operation type, so tests can swap in mocks with useMocks()
  */
-@SuppressWarnings('PMD.AvoidGlobalModifier')
 global class DatabaseLayer {
 	// **** CONSTANTS **** //
 	/** @description The DML and SOQL plugins that DatabaseLayerParameter__mdt records register */
@@ -32,21 +31,18 @@ global class DatabaseLayer {
 
 	// **** PUBLIC **** //
 	/** @description The CMDT provider, which reads real records unless a test mocks them with MockCmdt */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	global static Cmdt Cmdt {
 		get {
 			return INSTANCE?.currentCmdt;
 		}
 	}
 	/** @description The DML provider: real, or MockDml after useMocks() */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	global static Dml Dml {
 		get {
 			return INSTANCE?.currentDml;
 		}
 	}
 	/** @description The SOQL provider, which builds MockSoql queries after useMocks() */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	global static SoqlProvider Soql {
 		get {
 			return INSTANCE?.currentSoql;
@@ -63,7 +59,6 @@ global class DatabaseLayer {
 	}
 
 	/** @description The duplicate detection provider: real, or MockDuplicates after useMocks() */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	global static Duplicates Duplicates {
 		get {
 			return INSTANCE?.currentDuplicates;
@@ -71,7 +66,6 @@ global class DatabaseLayer {
 	}
 
 	/** @description The custom permission provider: real, or MockPermissions after useMocks() */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	global static Permissions Permissions {
 		get {
 			return INSTANCE?.currentPermissions;

@@ -1,5 +1,4 @@
 /** @description Builds SObjects with values tests can't set directly, like Ids, read-only fields and related lists */
-@SuppressWarnings('PMD.AvoidGlobalModifier,PMD.CognitiveComplexity,PMD.ExcessivePublicCount')
 @IsTest
 global class MockRecord {
 	// **** CONSTANTS **** //
@@ -17,7 +16,6 @@ global class MockRecord {
 	}
 
 	// **** PUBLIC **** //
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	/** @description Mirrors SObject.Id, which every SObject has, even an untyped one */
 	global Id Id {
 		get {

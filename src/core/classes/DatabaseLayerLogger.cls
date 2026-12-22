@@ -107,7 +107,6 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 
 	/** @description Logs each DML and SOQL operation with System.debug */
 	// Writing to System.debug is this class's job
-	@SuppressWarnings('PMD.AvoidDebugStatements')
 	public class DebugOnly extends DatabaseLayerLogger {
 		/**
 		 * @description Writes one entry with System.debug, with any records and results in its message
@@ -261,7 +260,6 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 
 		/** @description Warns with System.debug that Nebula isn't installed */
 		// Written with System.debug, since there's no Nebula to write it to
-		@SuppressWarnings('PMD.AvoidDebugStatements')
 		private void warnAboutMissingNebula() {
 			if (this.nebulaCallable == null) {
 				String source = DatabaseLayerLogger.Nebula.class.getName();

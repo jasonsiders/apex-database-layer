@@ -2,9 +2,6 @@
  * @description Runs DML through an instance that MockDml can replace in tests
  * Every operation runs the registered DML plugins before and after it
  */
-@SuppressWarnings(
-	'PMD.AvoidGlobalModifier,PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.ExcessiveClassLength,PMD.ExcessivePublicCount'
-)
 global inherited sharing virtual class Dml {
 	// **** CONSTANTS **** //
 	/** @description Access level for overloads that don't take one */
@@ -19,7 +16,6 @@ global inherited sharing virtual class Dml {
 	 * @description Built by DatabaseLayer; callers use the `DatabaseLayer.Dml` property instead
 	 * @param factory The DatabaseLayer factory instance
 	 */
-	@SuppressWarnings('PMD.EmptyStatementBlock')
 	public Dml(DatabaseLayer factory) {
 		// Access this class's methods via the `DatabaseLayer.Dml` static property
 	}
@@ -49,7 +45,6 @@ global inherited sharing virtual class Dml {
 	 * @param accessLevel System access level for the operation
 	 * @return List of Database.LeadConvertResult objects
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global List<Database.LeadConvertResult> doConvert(
 		List<Database.LeadConvert> leadsToConvert,
 		Boolean allOrNone,
@@ -91,7 +86,6 @@ global inherited sharing virtual class Dml {
 	 * @param allOrNone Whether all operations must succeed or all fail
 	 * @return List of Database.LeadConvertResult objects
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global List<Database.LeadConvertResult> doConvert(List<Database.LeadConvert> leadsToConvert, Boolean allOrNone) {
 		Database.DmlOptions options = Dml.initDmlOptions(allOrNone);
 		return this.doConvert(leadsToConvert, options);
@@ -128,7 +122,6 @@ global inherited sharing virtual class Dml {
 	 * @param accessLevel System access level for the operation
 	 * @return Database.LeadConvertResult object
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global Database.LeadConvertResult doConvert(
 		Database.LeadConvert leadToConvert,
 		Boolean allOrNone,
@@ -153,7 +146,6 @@ global inherited sharing virtual class Dml {
 	 * @param allOrNone Whether all operations must succeed or all fail
 	 * @return Database.LeadConvertResult object
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global Database.LeadConvertResult doConvert(Database.LeadConvert leadToConvert, Boolean allOrNone) {
 		return this.doConvert(new List<Database.LeadConvert>{ leadToConvert }, allOrNone)?.get(0);
 	}
@@ -184,7 +176,6 @@ global inherited sharing virtual class Dml {
 	 * @param accessLevel System access level for the operation
 	 * @return List of Database.DeleteResult objects
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global List<Database.DeleteResult> doDelete(
 		List<SObject> records,
 		Boolean allOrNone,
@@ -202,7 +193,6 @@ global inherited sharing virtual class Dml {
 	 * @param allOrNone Whether all operations must succeed or all fail
 	 * @return List of Database.DeleteResult objects
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global List<Database.DeleteResult> doDelete(List<SObject> records, Boolean allOrNone) {
 		return this.doDelete(records, allOrNone, DEFAULT_ACCESS_LEVEL);
 	}
@@ -233,7 +223,6 @@ global inherited sharing virtual class Dml {
 	 * @param accessLevel System access level for the operation
 	 * @return List of Database.DeleteResult objects
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global List<Database.DeleteResult> doDelete(List<Id> recordIds, Boolean allOrNone, System.AccessLevel accessLevel) {
 		List<SObject> records = DatabaseLayer.Utils.SObjects.newSObjects(recordIds);
 		return this.doDelete(records, allOrNone, accessLevel);
@@ -245,7 +234,6 @@ global inherited sharing virtual class Dml {
 	 * @param allOrNone Whether all operations must succeed or all fail
 	 * @return List of Database.DeleteResult objects
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global List<Database.DeleteResult> doDelete(List<Id> recordIds, Boolean allOrNone) {
 		return this.doDelete(recordIds, allOrNone, DEFAULT_ACCESS_LEVEL);
 	}
@@ -276,7 +264,6 @@ global inherited sharing virtual class Dml {
 	 * @param accessLevel System access level for the operation
 	 * @return Database.DeleteResult object
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global Database.DeleteResult doDelete(SObject record, Boolean allOrNone, System.AccessLevel accessLevel) {
 		return this.doDelete(new List<SObject>{ record }, allOrNone, accessLevel)?.get(0);
 	}
@@ -287,7 +274,6 @@ global inherited sharing virtual class Dml {
 	 * @param allOrNone Whether all operations must succeed or all fail
 	 * @return Database.DeleteResult object
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global Database.DeleteResult doDelete(SObject record, Boolean allOrNone) {
 		return this.doDelete(new List<SObject>{ record }, allOrNone)?.get(0);
 	}
@@ -318,7 +304,6 @@ global inherited sharing virtual class Dml {
 	 * @param accessLevel System access level for the operation
 	 * @return Database.DeleteResult object
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global Database.DeleteResult doDelete(Id recordId, Boolean allOrNone, System.AccessLevel accessLevel) {
 		return this.doDelete(new List<Id>{ recordId }, allOrNone, accessLevel)?.get(0);
 	}
@@ -329,7 +314,6 @@ global inherited sharing virtual class Dml {
 	 * @param allOrNone Whether all operations must succeed or all fail
 	 * @return Database.DeleteResult object
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global Database.DeleteResult doDelete(Id recordId, Boolean allOrNone) {
 		return this.doDelete(new List<Id>{ recordId }, allOrNone)?.get(0);
 	}
@@ -511,7 +495,6 @@ global inherited sharing virtual class Dml {
 	 * @param accessLevel System access level for the operation
 	 * @return List of Database.SaveResult objects
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global List<Database.SaveResult> doInsert(
 		List<SObject> records,
 		Boolean allOrNone,
@@ -537,7 +520,6 @@ global inherited sharing virtual class Dml {
 	 * @param allOrNone Whether all operations must succeed or all fail
 	 * @return List of Database.SaveResult objects
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global List<Database.SaveResult> doInsert(List<SObject> records, Boolean allOrNone) {
 		return this.doInsert(records, allOrNone, DEFAULT_ACCESS_LEVEL);
 	}
@@ -579,7 +561,6 @@ global inherited sharing virtual class Dml {
 	 * @param accessLevel System access level for the operation
 	 * @return Database.SaveResult object
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global Database.SaveResult doInsert(SObject record, Boolean allOrNone, System.AccessLevel accessLevel) {
 		return this.doInsert(new List<SObject>{ record }, allOrNone, accessLevel)?.get(0);
 	}
@@ -600,7 +581,6 @@ global inherited sharing virtual class Dml {
 	 * @param allOrNone Whether all operations must succeed or all fail
 	 * @return Database.SaveResult object
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global Database.SaveResult doInsert(SObject record, Boolean allOrNone) {
 		return this.doInsert(new List<SObject>{ record }, allOrNone)?.get(0);
 	}
@@ -804,7 +784,6 @@ global inherited sharing virtual class Dml {
 	 * @param accessLevel System access level for the operation
 	 * @return List of Database.UndeleteResult objects
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global List<Database.UndeleteResult> doUndelete(
 		List<SObject> records,
 		Boolean allOrNone,
@@ -822,7 +801,6 @@ global inherited sharing virtual class Dml {
 	 * @param allOrNone Whether all operations must succeed or all fail
 	 * @return List of Database.UndeleteResult objects
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global List<Database.UndeleteResult> doUndelete(List<SObject> records, Boolean allOrNone) {
 		return this.doUndelete(records, allOrNone, DEFAULT_ACCESS_LEVEL);
 	}
@@ -853,7 +831,6 @@ global inherited sharing virtual class Dml {
 	 * @param accessLevel System access level for the operation
 	 * @return List of Database.UndeleteResult objects
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global List<Database.UndeleteResult> doUndelete(
 		List<Id> recordIds,
 		Boolean allOrNone,
@@ -869,7 +846,6 @@ global inherited sharing virtual class Dml {
 	 * @param allOrNone Whether all operations must succeed or all fail
 	 * @return List of Database.UndeleteResult objects
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global List<Database.UndeleteResult> doUndelete(List<Id> recordIds, Boolean allOrNone) {
 		return this.doUndelete(recordIds, allOrNone, DEFAULT_ACCESS_LEVEL);
 	}
@@ -900,7 +876,6 @@ global inherited sharing virtual class Dml {
 	 * @param accessLevel System access level for the operation
 	 * @return Database.UndeleteResult object
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global Database.UndeleteResult doUndelete(SObject record, Boolean allOrNone, System.AccessLevel accessLevel) {
 		return this.doUndelete(new List<SObject>{ record }, allOrNone, accessLevel)?.get(0);
 	}
@@ -911,7 +886,6 @@ global inherited sharing virtual class Dml {
 	 * @param allOrNone Whether all operations must succeed or all fail
 	 * @return Database.UndeleteResult object
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global Database.UndeleteResult doUndelete(SObject record, Boolean allOrNone) {
 		return this.doUndelete(new List<SObject>{ record }, allOrNone)?.get(0);
 	}
@@ -942,7 +916,6 @@ global inherited sharing virtual class Dml {
 	 * @param accessLevel System access level for the operation
 	 * @return Database.UndeleteResult object
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global Database.UndeleteResult doUndelete(Id recordId, Boolean allOrNone, System.AccessLevel accessLevel) {
 		return this.doUndelete(new List<Id>{ recordId }, allOrNone, accessLevel)?.get(0);
 	}
@@ -953,7 +926,6 @@ global inherited sharing virtual class Dml {
 	 * @param allOrNone Whether all operations must succeed or all fail
 	 * @return Database.UndeleteResult object
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global Database.UndeleteResult doUndelete(Id recordId, Boolean allOrNone) {
 		return this.doUndelete(new List<Id>{ recordId }, allOrNone)?.get(0);
 	}
@@ -1002,7 +974,6 @@ global inherited sharing virtual class Dml {
 	 * @param accessLevel System access level for the operation
 	 * @return List of Database.SaveResult objects
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global List<Database.SaveResult> doUpdate(
 		List<SObject> records,
 		Boolean allOrNone,
@@ -1028,7 +999,6 @@ global inherited sharing virtual class Dml {
 	 * @param allOrNone Whether all operations must succeed or all fail
 	 * @return List of Database.SaveResult objects
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global List<Database.SaveResult> doUpdate(List<SObject> records, Boolean allOrNone) {
 		return this.doUpdate(records, allOrNone, DEFAULT_ACCESS_LEVEL);
 	}
@@ -1070,7 +1040,6 @@ global inherited sharing virtual class Dml {
 	 * @param accessLevel System access level for the operation
 	 * @return Database.SaveResult object
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global Database.SaveResult doUpdate(SObject record, Boolean allOrNone, System.AccessLevel accessLevel) {
 		return this.doUpdate(new List<SObject>{ record }, allOrNone, accessLevel)?.get(0);
 	}
@@ -1091,7 +1060,6 @@ global inherited sharing virtual class Dml {
 	 * @param allOrNone Whether all operations must succeed or all fail
 	 * @return Database.SaveResult object
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global Database.SaveResult doUpdate(SObject record, Boolean allOrNone) {
 		return this.doUpdate(new List<SObject>{ record }, allOrNone)?.get(0);
 	}
@@ -1256,7 +1224,6 @@ global inherited sharing virtual class Dml {
 	 * @param accessLevel System access level for the operation
 	 * @return List of Database.UpsertResult objects
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters,PMD.ExcessiveParameterList')
 	global List<Database.UpsertResult> doUpsert(
 		List<SObject> records,
 		SObjectField externalIdField,
@@ -1277,7 +1244,6 @@ global inherited sharing virtual class Dml {
 	 * @param allOrNone Whether all operations must succeed or all fail
 	 * @return List of Database.UpsertResult objects
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global List<Database.UpsertResult> doUpsert(
 		List<SObject> records,
 		SObjectField externalIdField,
@@ -1308,7 +1274,6 @@ global inherited sharing virtual class Dml {
 	 * @param accessLevel System access level for the operation
 	 * @return List of Database.UpsertResult objects
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global List<Database.UpsertResult> doUpsert(
 		List<SObject> records,
 		Boolean allOrNone,
@@ -1333,7 +1298,6 @@ global inherited sharing virtual class Dml {
 	 * @param allOrNone Whether all operations must succeed or all fail
 	 * @return List of Database.UpsertResult objects
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global List<Database.UpsertResult> doUpsert(List<SObject> records, Boolean allOrNone) {
 		return this.doUpsert(records, allOrNone, DEFAULT_ACCESS_LEVEL);
 	}
@@ -1365,7 +1329,6 @@ global inherited sharing virtual class Dml {
 	 * @param accessLevel System access level for the operation
 	 * @return Database.UpsertResult object
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters,PMD.ExcessiveParameterList')
 	global Database.UpsertResult doUpsert(
 		SObject record,
 		SObjectField externalIdField,
@@ -1382,7 +1345,6 @@ global inherited sharing virtual class Dml {
 	 * @param allOrNone Whether all operations must succeed or all fail
 	 * @return Database.UpsertResult object
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global Database.UpsertResult doUpsert(SObject record, SObjectField externalIdField, Boolean allOrNone) {
 		return this.doUpsert(new List<SObject>{ record }, externalIdField, allOrNone)?.get(0);
 	}
@@ -1409,7 +1371,6 @@ global inherited sharing virtual class Dml {
 	 * @param accessLevel System access level for the operation
 	 * @return Database.UpsertResult object
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global Database.UpsertResult doUpsert(SObject record, Boolean allOrNone, System.AccessLevel accessLevel) {
 		return this.doUpsert(new List<SObject>{ record }, allOrNone, accessLevel)?.get(0);
 	}
@@ -1430,7 +1391,6 @@ global inherited sharing virtual class Dml {
 	 * @param allOrNone Whether all operations must succeed or all fail
 	 * @return Database.UpsertResult object
 	 */
-	@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 	global Database.UpsertResult doUpsert(SObject record, Boolean allOrNone) {
 		return this.doUpsert(new List<SObject>{ record }, allOrNone)?.get(0);
 	}
@@ -1885,7 +1845,6 @@ global inherited sharing virtual class Dml {
 		 * @description Ignores the result, since the caller didn't ask to handle it
 		 * @param result The async delete result
 		 */
-		@SuppressWarnings('PMD.EmptyStatementBlock')
 		public override void processDelete(Database.DeleteResult result) {
 		}
 	}
@@ -1897,7 +1856,6 @@ global inherited sharing virtual class Dml {
 		 * @description Ignores the result, since the caller didn't ask to handle it
 		 * @param result The async save result
 		 */
-		@SuppressWarnings('PMD.EmptyStatementBlock')
 		public override void processSave(Database.SaveResult result) {
 		}
 	}

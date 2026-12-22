@@ -2,7 +2,6 @@
  * @description Provides access to Custom Metadata Type records with caching and namespace support
  * Supports both DeveloperName and qualified namespace__DeveloperName lookups
  */
-@SuppressWarnings('PMD.AvoidGlobalModifier')
 global inherited sharing class Cmdt {
 	// **** CONSTANTS **** //
 	/** @description The field that holds a record's DeveloperName */

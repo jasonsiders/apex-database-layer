@@ -11,3 +11,328 @@ engines:
   # Regex rules can't be selectively disabled via @SuppressWarnings
   regex:
     disable_engine: true
+
+# Each suppression gives its reason. A null max suppresses the rule for the whole file; a number caps it at today's count, so a new violation still fails the scan
+suppressions:
+  "src/core/classes/Cmdt.cls":
+    - rule_selector: "pmd:AvoidGlobalModifier"
+      max_suppressed_violations: null
+      reason: "Package API that subscriber code calls, so it stays global"
+  "src/core/classes/CmdtTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "Mocked DML and SOQL don't check the running user's access, so the tests don't need System.runAs()"
+  "src/core/classes/DatabaseLayer.cls":
+    - rule_selector: "pmd:AvoidGlobalModifier"
+      max_suppressed_violations: null
+      reason: "Package API that subscriber code calls, so it stays global"
+    - rule_selector: "pmd:PropertyNamingConventions"
+      max_suppressed_violations: 5
+      reason: "Static accessors are named after the classes they return, so callers write DatabaseLayer.Soql like a namespace"
+  "src/core/classes/DatabaseLayerLogger.cls":
+    - rule_selector: "pmd:AvoidDebugStatements"
+      max_suppressed_violations: 2
+      reason: "The debug-only logger writes to the debug log by design"
+  "src/core/classes/DatabaseLayerLoggerTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "Mocked DML and SOQL don't check the running user's access, so the tests don't need System.runAs()"
+  "src/core/classes/DatabaseLayerPlugins.cls":
+    - rule_selector: "pmd:AvoidDebugStatements"
+      max_suppressed_violations: 1
+      reason: "A misconfigured plugin class falls back to no plugin, and the debug log is the only place left to report it"
+    - rule_selector: "pmd:PropertyNamingConventions"
+      max_suppressed_violations: 2
+      reason: "Dml and Soql are named after the plugin type they hold, matching DatabaseLayer.Dml and DatabaseLayer.Soql"
+  "src/core/classes/DatabaseLayerPluginsTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "The results don't depend on the running user's permissions, so the tests don't need System.runAs()"
+  "src/core/classes/DatabaseLayerTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "Mocked DML and SOQL don't check the running user's access, so the tests don't need System.runAs()"
+  "src/core/classes/DatabaseLayerTestUtils.cls":
+    - rule_selector: "pmd:AvoidGlobalModifier"
+      max_suppressed_violations: null
+      reason: "Test helpers that subscriber tests call, so they stay global"
+    - rule_selector: "pmd:FieldNamingConventions"
+      max_suppressed_violations: 2
+      reason: "DmlPluginSpy and SoqlPluginSpy are public, and renaming them would break the tests that read them"
+  "src/core/classes/DatabaseLayerUtils.cls":
+    - rule_selector: "pmd:CognitiveComplexity"
+      max_suppressed_violations: null
+      reason: "Total across many small methods; the most complex scores 1"
+    - rule_selector: "pmd:EmptyStatementBlock"
+      max_suppressed_violations: 1
+      reason: "Private constructor, so only DatabaseLayerUtils creates SObjects"
+    - rule_selector: "pmd:PropertyNamingConventions"
+      max_suppressed_violations: 5
+      reason: "Properties are named after the utilities they hold, so callers write DatabaseLayer.Utils.Schema like a namespace"
+  "src/core/classes/DatabaseLayerUtilsTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "The results don't depend on the running user's permissions, so the tests don't need System.runAs()"
+  "src/core/classes/Dml.cls":
+    - rule_selector: "pmd:AvoidBooleanMethodParameters"
+      max_suppressed_violations: 36
+      reason: "Global overloads mirror Database methods, which take a Boolean allOrNone"
+    - rule_selector: "pmd:AvoidGlobalModifier"
+      max_suppressed_violations: null
+      reason: "Package API that subscriber code calls, so it stays global"
+    - rule_selector: "pmd:CognitiveComplexity"
+      max_suppressed_violations: null
+      reason: "Total across the one-line global overloads; the most complex scores 1"
+    - rule_selector: "pmd:CyclomaticComplexity"
+      max_suppressed_violations: null
+      reason: "Total across the one-line global overloads; the most complex scores 1"
+    - rule_selector: "pmd:EmptyStatementBlock"
+      max_suppressed_violations: 3
+      reason: "The constructor takes DatabaseLayer, so only DatabaseLayer creates one; the empty callbacks are the no-op delete and save defaults"
+    - rule_selector: "pmd:ExcessiveParameterList"
+      max_suppressed_violations: 2
+      reason: "Global doUpsert overloads mirror Database.upsert's records, external ID field, allOrNone, and access level"
+  "src/core/classes/DmlTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "The results don't depend on the running user's permissions, so the tests don't need System.runAs()"
+    - rule_selector: "pmd:CyclomaticComplexity"
+      max_suppressed_violations: null
+      reason: "One test per behavior adds up; the most complex test scores 2"
+    - rule_selector: "pmd:NcssCount"
+      max_suppressed_violations: null
+      reason: "One test per behavior adds up; the longest test has 16 statements"
+  "src/core/classes/Duplicates.cls":
+    - rule_selector: "pmd:AvoidGlobalModifier"
+      max_suppressed_violations: null
+      reason: "Package API that subscriber code calls, so it stays global"
+    - rule_selector: "pmd:EmptyStatementBlock"
+      max_suppressed_violations: 1
+      reason: "The constructor takes DatabaseLayer, so only DatabaseLayer creates one"
+  "src/core/classes/DuplicatesTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "The results don't depend on the running user's permissions, so the tests don't need System.runAs()"
+  "src/core/classes/InvocableDmlConvertLead.cls":
+    - rule_selector: "pmd:EmptyStatementBlock"
+      max_suppressed_violations: 1
+      reason: "Private constructor, so callers go through the invocable method, like Flow does"
+  "src/core/classes/InvocableDmlConvertLeadTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "Only the tests that check sharing or user permissions use System.runAs(); the rest don't depend on the running user"
+  "src/core/classes/InvocableDmlDeleteRecords.cls":
+    - rule_selector: "pmd:EmptyStatementBlock"
+      max_suppressed_violations: 1
+      reason: "Private constructor, so callers go through the invocable method, like Flow does"
+  "src/core/classes/InvocableDmlDeleteRecordsTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "Mocked DML and SOQL don't check the running user's access, so the tests don't need System.runAs()"
+  "src/core/classes/InvocableDmlEmptyRecycleBin.cls":
+    - rule_selector: "pmd:EmptyStatementBlock"
+      max_suppressed_violations: 1
+      reason: "Private constructor, so callers go through the invocable method, like Flow does"
+  "src/core/classes/InvocableDmlEmptyRecycleBinTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "Mocked DML and SOQL don't check the running user's access, so the tests don't need System.runAs()"
+  "src/core/classes/InvocableDmlInsertRecords.cls":
+    - rule_selector: "pmd:EmptyStatementBlock"
+      max_suppressed_violations: 1
+      reason: "Private constructor, so callers go through the invocable method, like Flow does"
+  "src/core/classes/InvocableDmlInsertRecordsTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "Mocked DML and SOQL don't check the running user's access, so the tests don't need System.runAs()"
+  "src/core/classes/InvocableDmlUndeleteRecords.cls":
+    - rule_selector: "pmd:EmptyStatementBlock"
+      max_suppressed_violations: 1
+      reason: "Private constructor, so callers go through the invocable method, like Flow does"
+  "src/core/classes/InvocableDmlUndeleteRecordsTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "Mocked DML and SOQL don't check the running user's access, so the tests don't need System.runAs()"
+  "src/core/classes/InvocableDmlUpdateRecords.cls":
+    - rule_selector: "pmd:EmptyStatementBlock"
+      max_suppressed_violations: 1
+      reason: "Private constructor, so callers go through the invocable method, like Flow does"
+  "src/core/classes/InvocableDmlUpdateRecordsTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "Only the tests that check sharing or user permissions use System.runAs(); the rest don't depend on the running user"
+  "src/core/classes/InvocableDmlUpsertRecords.cls":
+    - rule_selector: "pmd:EmptyStatementBlock"
+      max_suppressed_violations: 1
+      reason: "Private constructor, so callers go through the invocable method, like Flow does"
+  "src/core/classes/InvocableDmlUpsertRecordsTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "Mocked DML and SOQL don't check the running user's access, so the tests don't need System.runAs()"
+  "src/core/classes/InvocableSoql.cls":
+    - rule_selector: "pmd:CognitiveComplexity"
+      max_suppressed_violations: null
+      reason: "Totals for InvocableSoql, Query, and Splitter, across many small methods; the most complex scores 11"
+    - rule_selector: "pmd:CyclomaticComplexity"
+      max_suppressed_violations: null
+      reason: "Totals for Query and Splitter, across many small methods; the most complex scores 9"
+    - rule_selector: "pmd:ExcessivePublicCount"
+      max_suppressed_violations: 1
+      reason: "Input is the Flow action's input, and Flow needs each value slot as a public @InvocableVariable"
+    - rule_selector: "pmd:NcssCount"
+      max_suppressed_violations: null
+      reason: "Total across many small methods and inner classes; the longest method has 9 statements"
+    - rule_selector: "pmd:TooManyFields"
+      max_suppressed_violations: 1
+      reason: "Input is the Flow action's input, and Flow needs each value slot as a public @InvocableVariable"
+  "src/core/classes/InvocableSoqlTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "Only the tests that check sharing or user permissions use System.runAs(); the rest don't depend on the running user"
+    - rule_selector: "pmd:CognitiveComplexity"
+      max_suppressed_violations: null
+      reason: "One test per behavior adds up; the most complex test scores 1"
+    - rule_selector: "pmd:CyclomaticComplexity"
+      max_suppressed_violations: null
+      reason: "One test per behavior adds up; the most complex test scores 2"
+    - rule_selector: "pmd:NcssCount"
+      max_suppressed_violations: null
+      reason: "One test per behavior adds up; the longest test has 36 statements"
+  "src/core/classes/MockCmdt.cls":
+    - rule_selector: "pmd:AvoidGlobalModifier"
+      max_suppressed_violations: null
+      reason: "Mocking API that subscriber tests call, so it stays global"
+  "src/core/classes/MockDml.cls":
+    - rule_selector: "pmd:AvoidBooleanMethodParameters"
+      max_suppressed_violations: 1
+      reason: "The global resetOnRollback property's setter, which PMD counts as a method with a Boolean parameter"
+    - rule_selector: "pmd:AvoidGlobalModifier"
+      max_suppressed_violations: null
+      reason: "Mocking API that subscriber tests call, so it stays global"
+    - rule_selector: "pmd:CognitiveComplexity"
+      max_suppressed_violations: null
+      reason: "Total across many small methods; the most complex scores 3"
+    - rule_selector: "pmd:CyclomaticComplexity"
+      max_suppressed_violations: null
+      reason: "Total across the Request class's small methods; the most complex scores 7"
+    - rule_selector: "pmd:PropertyNamingConventions"
+      max_suppressed_violations: 9
+      reason: "Global histories are upper case, ex: MockDml.INSERTED, since tests read them like constants; MockDatabase is named after its type"
+  "src/core/classes/MockDmlTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "Mocked DML and SOQL don't check the running user's access, so the tests don't need System.runAs()"
+    - rule_selector: "pmd:CyclomaticComplexity"
+      max_suppressed_violations: null
+      reason: "One test per behavior adds up; the most complex test scores 3"
+    - rule_selector: "pmd:NcssCount"
+      max_suppressed_violations: null
+      reason: "One test per behavior adds up; the longest test has 26 statements"
+  "src/core/classes/MockDuplicates.cls":
+    - rule_selector: "pmd:AvoidGlobalModifier"
+      max_suppressed_violations: null
+      reason: "Mocking API that subscriber tests call, so it stays global"
+    - rule_selector: "pmd:CognitiveComplexity"
+      max_suppressed_violations: null
+      reason: "Total across many small methods; the most complex scores 4"
+  "src/core/classes/MockDuplicatesTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "Mocked DML and SOQL don't check the running user's access, so the tests don't need System.runAs()"
+  "src/core/classes/MockErrorTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "The results don't depend on the running user's permissions, so the tests don't need System.runAs()"
+  "src/core/classes/MockPermissions.cls":
+    - rule_selector: "pmd:AvoidGlobalModifier"
+      max_suppressed_violations: null
+      reason: "Mocking API that subscriber tests call, so it stays global"
+  "src/core/classes/MockPermissionsTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "Only the tests that check sharing or user permissions use System.runAs(); the rest don't depend on the running user"
+  "src/core/classes/MockRecord.cls":
+    - rule_selector: "pmd:AvoidGlobalModifier"
+      max_suppressed_violations: null
+      reason: "Mocking API that subscriber tests call, so it stays global"
+    - rule_selector: "pmd:CognitiveComplexity"
+      max_suppressed_violations: null
+      reason: "Total across many small methods; the most complex scores 1"
+    - rule_selector: "pmd:PropertyNamingConventions"
+      max_suppressed_violations: 1
+      reason: "Id matches the SObject field it stands in for"
+  "src/core/classes/MockRecordTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "The results don't depend on the running user's permissions, so the tests don't need System.runAs()"
+  "src/core/classes/MockSoql.cls":
+    - rule_selector: "pmd:AvoidGlobalModifier"
+      max_suppressed_violations: null
+      reason: "Mocking API that subscriber tests call, so it stays global"
+    - rule_selector: "pmd:EmptyStatementBlock"
+      max_suppressed_violations: 1
+      reason: "Private constructor, since callers get StaticResults from setGlobalMock or setMock"
+  "src/core/classes/MockSoqlTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "Mocked DML and SOQL don't check the running user's access, so the tests don't need System.runAs()"
+    - rule_selector: "pmd:CyclomaticComplexity"
+      max_suppressed_violations: null
+      reason: "One test per behavior adds up; the most complex test scores 3"
+  "src/core/classes/Permissions.cls":
+    - rule_selector: "pmd:AvoidGlobalModifier"
+      max_suppressed_violations: null
+      reason: "Package API that subscriber code calls, so it stays global"
+    - rule_selector: "pmd:EmptyStatementBlock"
+      max_suppressed_violations: 1
+      reason: "The constructor takes DatabaseLayer, so only DatabaseLayer creates one"
+  "src/core/classes/PermissionsTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "The results don't depend on the running user's permissions, so the tests don't need System.runAs()"
+  "src/core/classes/Soql.cls":
+    - rule_selector: "pmd:AvoidGlobalModifier"
+      max_suppressed_violations: null
+      reason: "Package API that subscriber code calls, so it stays global"
+    - rule_selector: "pmd:CognitiveComplexity"
+      max_suppressed_violations: null
+      reason: "Totals for Soql, Builder, and WhenClause, across many small global methods; the most complex scores 6"
+    - rule_selector: "pmd:CyclomaticComplexity"
+      max_suppressed_violations: null
+      reason: "Total across Builder's small global methods; the most complex scores 4"
+    - rule_selector: "pmd:ExcessiveParameterList"
+      max_suppressed_violations: 16
+      reason: "Global overloads take one parameter per field or relationship level, up to SOQL's five-level path limit, so callers needn't build a list"
+    - rule_selector: "pmd:NcssCount"
+      max_suppressed_violations: null
+      reason: "Total across many small global methods and inner classes; the longest method has 9 statements"
+    - rule_selector: "pmd:PropertyNamingConventions"
+      max_suppressed_violations: 1
+      reason: "RelativeDate is a global factory that callers read like a type, ex: Soql.RelativeDate"
+  "src/core/classes/SoqlParser.cls":
+    - rule_selector: "pmd:CognitiveComplexity"
+      max_suppressed_violations: null
+      reason: "A recursive-descent parser: the total spans many small parse methods; the most complex scores 13"
+    - rule_selector: "pmd:CyclomaticComplexity"
+      max_suppressed_violations: null
+      reason: "A recursive-descent parser: the total spans many small parse methods; the most complex scores 8"
+  "src/core/classes/SoqlParserTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "Mocked DML and SOQL don't check the running user's access, so the tests don't need System.runAs()"
+    - rule_selector: "pmd:CyclomaticComplexity"
+      max_suppressed_violations: null
+      reason: "One test per behavior adds up; the most complex test scores 2"
+  "src/core/classes/SoqlTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveAsserts"
+      max_suppressed_violations: null
+      reason: "Most tests assert through the validateQuery helper, which PMD doesn't count as an assert"
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "Only the tests that check sharing or user permissions use System.runAs(); the rest don't depend on the running user"
+    - rule_selector: "pmd:CyclomaticComplexity"
+      max_suppressed_violations: null
+      reason: "One test per behavior adds up; the most complex test scores 3"
+    - rule_selector: "pmd:NcssCount"
+      max_suppressed_violations: null
+      reason: "One test per behavior adds up; the longest test has 24 statements"

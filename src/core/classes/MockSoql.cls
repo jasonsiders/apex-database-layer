@@ -1,5 +1,4 @@
 /** @description Returns a simulator's results instead of querying, for one query or for every query */
-@SuppressWarnings('PMD.AvoidGlobalModifier')
 @IsTest
 global class MockSoql extends Soql {
 	// **** CONSTANTS **** //
@@ -418,7 +417,6 @@ global class MockSoql extends Soql {
 		private List<Object> results;
 
 		/** @description Private, since callers get one from the 0-arg setGlobalMock or setMock */
-		@SuppressWarnings('PMD.EmptyStatementBlock')
 		private StaticResults() {
 		}
 

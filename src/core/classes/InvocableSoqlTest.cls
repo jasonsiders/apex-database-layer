@@ -2,7 +2,6 @@
  * @description Tests `InvocableSoql` with sharing, as Flow calls it, with no Apex caller whose sharing it could inherit
  */
 // PMD's class-level CognitiveComplexity counts the inner builders' code again in this class's total
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs,PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.NcssCount')
 @IsTest
 private with sharing class InvocableSoqlTest {
 	/** @description Values for a query without conditions, which binds none */

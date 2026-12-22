@@ -3,6 +3,7 @@
 import argparse
 import collections
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -102,7 +103,7 @@ def define_args():
         The parsed arguments.
     """
     parser = argparse.ArgumentParser(
-        description="Run sf code-analyzer against a target directory"
+        description="Run sf code-analyzer against the given files and directories"
     )
     parser.add_argument(
         "--results-file",
@@ -119,7 +120,13 @@ def define_args():
         help="Path that the formatted .md summary will be saved to",
         default="static_analysis_summary.md",
     )
-    parser.add_argument("--target", help="The directory to scan", default="source/")
+    parser.add_argument(
+        "--target",
+        action="append",
+        dest="targets",
+        help="A file or directory to scan; repeat it to scan several",
+        required=True,
+    )
     parser.add_argument(
         "--threshold",
         help="Defines the severity threshold of violations that are allowed w/out failure",
@@ -150,43 +157,42 @@ def format_location(location):
         location: A location from sf code-analyzer's JSON output.
 
     Returns:
-        The location as path:line:column, with the path relative to the scanned directory.
+        The location as path:line:column, with the path relative to the working directory, ex: the repo root.
     """
-    # Omits everything before the actual working directory
-    relative_path = location.get("file").split("source/", 1)[-1]
-    path = "source/" + relative_path
+    path = os.path.relpath(location.get("file"))
     start_line = location.get("startLine", "?")
     start_column = location.get("startColumn", "?")
     return f"{path}:{start_line}:{start_column}"
 
 
-def run_sfca(target, output="sfca_results.json"):
+def run_sfca(targets, output="sfca_results.json"):
     """Runs sf code-analyzer and reads its violations into the shape the summary uses.
 
     Args:
-        target: The path to scan.
+        targets: The files and directories to scan.
         output: Where sf code-analyzer writes its raw JSON results.
 
     Returns:
         The violations.
     """
-    raw_violations = read_sfca_violations(target, output)
+    raw_violations = read_sfca_violations(targets, output)
     violations = [to_violation(raw_violation) for raw_violation in raw_violations]
     print(f"{len(violations)} sf code-analyzer violations")
     return violations
 
 
-def read_sfca_violations(target, output):
+def read_sfca_violations(targets, output):
     """Runs sf code-analyzer, then reads the violations it wrote.
 
     Args:
-        target: The path to scan.
+        targets: The files and directories to scan.
         output: Where sf code-analyzer writes its raw JSON results.
 
     Returns:
         The violations, as sf code-analyzer reports them.
     """
-    command = ["sf", "code-analyzer", "run", "--output-file", output, "--target", target]
+    target_args = [arg for target in targets for arg in ("--target", target)]
+    command = ["sf", "code-analyzer", "run", "--output-file", output, *target_args]
     command_text = " ".join(command)
     print("Running sf code-analyzer...\n", command_text)
     # sf's own output goes to the job log, so a failure shows its reason
@@ -227,7 +233,7 @@ def scan(args):
     Returns:
         The sorted violations.
     """
-    all_violations = run_sfca(args.target, output=args.sfca_output_file)
+    all_violations = run_sfca(args.targets, output=args.sfca_output_file)
     all_violations.sort(key=lambda violation: violation.get("severity", 5))
     violations_json = json.dumps(all_violations)
     print("🐞 Violations: ", violations_json)

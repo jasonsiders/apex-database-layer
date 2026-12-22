@@ -1,4 +1,3 @@
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class InvocableDmlConvertLeadTest {
 	private static final Integer TEST_SIZE = 200;

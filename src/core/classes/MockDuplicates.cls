@@ -2,7 +2,6 @@
  * @description Simulates duplicate detection, so tests don't depend on the org's duplicate rules
  * Tests build each object type's results, matches, errors, and field differences with a fluent API
  */
-@SuppressWarnings('PMD.AvoidGlobalModifier,PMD.CognitiveComplexity')
 @IsTest
 global class MockDuplicates extends Duplicates {
 	// **** PUBLIC **** //

@@ -1,4 +1,3 @@
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class CmdtTest {
 	private static final SObjectType REAL_CMDT_OBJECT = DatabaseLayerParameter__mdt.SObjectType;

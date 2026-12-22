@@ -1,4 +1,3 @@
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class MockPermissionsTest {
 	private static final String PERMISSION_NAME = 'Some_Permission';

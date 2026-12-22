@@ -2,7 +2,6 @@
  * @description Grants and revokes custom permissions in memory, without permission sets or their assignments
  * The latest call wins: `grant`/`revoke` set one user's state, and `grantToAll`/`revokeFromAll` reset every user's
  */
-@SuppressWarnings('PMD.AvoidGlobalModifier')
 @IsTest
 global class MockPermissions extends Permissions {
 	/** @description Each permission's state for users without a user-specific state, keyed by `toKey` */

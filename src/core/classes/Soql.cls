@@ -2,9 +2,6 @@
  * @description Builds and runs SOQL queries through a fluent builder that tests can mock
  * Plugins can process each query before and after it runs, and when it fails
  */
-@SuppressWarnings(
-	'PMD.AvoidGlobalModifier,PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.ExcessiveClassLength,PMD.ExcessivePublicCount,PMD.NcssCount'
-)
 global inherited sharing virtual class Soql extends Soql.Builder {
 	// **** CONSTANTS **** //
 	/** @description Renders `=` */
@@ -70,7 +67,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	 * @return The factory for those date literals
 	 */
 	// Named like a type so callers write Soql.RelativeDate.last(...): Apex allows no static methods on an inner class
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	global static Soql.RelativeDateFactory RelativeDate {
 		get {
 			return new Soql.RelativeDateFactory();
@@ -665,7 +661,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return This Builder instance for method chaining
 		 */
 		// One parameter per lookup, like Soql.ParentField's constructors, so callers can skip building a list
-		@SuppressWarnings('PMD.ExcessiveParameterList')
 		global Soql.Builder selectAll(
 			SObjectField relationship1,
 			SObjectField relationship2,
@@ -695,7 +690,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return This Builder instance for method chaining
 		 */
 		// One parameter per lookup, like Soql.ParentField's constructors, so callers can skip building a list
-		@SuppressWarnings('PMD.ExcessiveParameterList')
 		global Soql.Builder selectAll(
 			SObjectField relationship1,
 			SObjectField relationship2,
@@ -722,7 +716,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return This Builder instance for method chaining
 		 */
 		// One parameter per lookup, like Soql.ParentField's constructors, so callers can skip building a list
-		@SuppressWarnings('PMD.ExcessiveParameterList')
 		global Soql.Builder selectAll(
 			SObjectField relationship1,
 			SObjectField relationship2,
@@ -865,7 +858,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param field5 Fifth SObjectField to select
 		 * @return This Builder instance for method chaining
 		 */
-		@SuppressWarnings('PMD.ExcessiveParameterList')
 		global Soql.Builder addSelect(
 			SObjectField field1,
 			SObjectField field2,
@@ -884,7 +876,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param field4 Fourth SObjectField to select
 		 * @return This Builder instance for method chaining
 		 */
-		@SuppressWarnings('PMD.ExcessiveParameterList')
 		global Soql.Builder addSelect(
 			SObjectField field1,
 			SObjectField field2,
@@ -950,7 +941,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param field5 Fifth Selectable object to select
 		 * @return This Builder instance for method chaining
 		 */
-		@SuppressWarnings('PMD.ExcessiveParameterList')
 		global Soql.Builder addSelect(
 			Soql.Selectable field1,
 			Soql.Selectable field2,
@@ -969,7 +959,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param field4 Fourth Selectable object to select
 		 * @return This Builder instance for method chaining
 		 */
-		@SuppressWarnings('PMD.ExcessiveParameterList')
 		global Soql.Builder addSelect(
 			Soql.Selectable field1,
 			Soql.Selectable field2,
@@ -2011,7 +2000,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	 * @description A field on a parent object, through its lookups, ex: `Account.Owner.Name`
 	 * SOQL reaches at most 5 relationships away from the queried object
 	 */
-	@SuppressWarnings('PMD.ExcessiveParameterList')
 	global class ParentField implements Soql.Selectable {
 		/** @description Read by Soql.SelectAll, which expands the parent at the end of a chain of lookups */
 		private transient List<SObjectField> fieldChain;
@@ -2703,7 +2691,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param field5 Fifth field name
 		 * @return This TypeOf instance for method chaining
 		 */
-		@SuppressWarnings('PMD.ExcessiveParameterList')
 		global Soql.TypeOf elseSelect(String field1, String field2, String field3, String field4, String field5) {
 			List<String> fieldNames = new List<String>{ field1, field2, field3, field4, field5 };
 			List<String> fields = this.removeBlankFields(fieldNames);
@@ -2718,7 +2705,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param field4 Fourth field name
 		 * @return This TypeOf instance for method chaining
 		 */
-		@SuppressWarnings('PMD.ExcessiveParameterList')
 		global Soql.TypeOf elseSelect(String field1, String field2, String field3, String field4) {
 			return this.elseSelect(field1, field2, field3, field4, null);
 		}
@@ -2830,7 +2816,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param field5 Fifth SObjectField
 		 * @return The parent TypeOf instance for continued chaining
 		 */
-		@SuppressWarnings('PMD.ExcessiveParameterList')
 		global Soql.TypeOf thenSelect(
 			SObjectField field1,
 			SObjectField field2,
@@ -2849,7 +2834,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param field4 Fourth SObjectField
 		 * @return The parent TypeOf instance for continued chaining
 		 */
-		@SuppressWarnings('PMD.ExcessiveParameterList')
 		global Soql.TypeOf thenSelect(
 			SObjectField field1,
 			SObjectField field2,
@@ -2907,7 +2891,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param field5 Fifth Soql.Selectable
 		 * @return The parent TypeOf instance for continued chaining
 		 */
-		@SuppressWarnings('PMD.ExcessiveParameterList')
 		global Soql.TypeOf thenSelect(
 			Soql.Selectable field1,
 			Soql.Selectable field2,
@@ -2926,7 +2909,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param field4 Fourth Soql.Selectable
 		 * @return The parent TypeOf instance for continued chaining
 		 */
-		@SuppressWarnings('PMD.ExcessiveParameterList')
 		global Soql.TypeOf thenSelect(
 			Soql.Selectable field1,
 			Soql.Selectable field2,

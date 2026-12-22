@@ -1,5 +1,4 @@
 /** @description Records DML instead of running it, and fails it on demand, so tests check DML without the database */
-@SuppressWarnings('PMD.AvoidGlobalModifier,PMD.CognitiveComplexity,PMD.CyclomaticComplexity')
 @IsTest
 global class MockDml extends Dml {
 	// **** CONSTANTS **** //
@@ -14,60 +13,51 @@ global class MockDml extends Dml {
 
 	// **** PUBLIC **** //
 	/** @description Every simulated DML operation; eraseAllHistories and rollbacks replace it */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	global static MockDml.Database MockDatabase { get; private set; }
 
 	/** @description Lead conversions in the current MockDatabase */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	global static final MockDml.RecordHistory CONVERTED {
 		get {
 			return MockDml.MockDatabase?.converted;
 		}
 	}
 	/** @description Deletes in the current MockDatabase */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	global static final MockDml.RecordHistory DELETED {
 		get {
 			return MockDml.MockDatabase?.deleted;
 		}
 	}
 	/** @description Inserts in the current MockDatabase */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	global static final MockDml.RecordHistory INSERTED {
 		get {
 			return MockDml.MockDatabase?.inserted;
 		}
 	}
 	/** @description Platform event publishes in the current MockDatabase */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	global static MockDml.PlatformEventHistory PUBLISHED {
 		get {
 			return MockDml.MockDatabase?.published;
 		}
 	}
 	/** @description Recycle bin purges in the current MockDatabase */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	global static final MockDml.RecordHistory PURGED {
 		get {
 			return MockDml.MockDatabase?.purged;
 		}
 	}
 	/** @description Undeletes in the current MockDatabase */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	global static final MockDml.RecordHistory UNDELETED {
 		get {
 			return MockDml.MockDatabase?.undeleted;
 		}
 	}
 	/** @description Updates in the current MockDatabase */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	global static final MockDml.RecordHistory UPDATED {
 		get {
 			return MockDml.MockDatabase?.updated;
 		}
 	}
 	/** @description Upserts in the current MockDatabase */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	global static final MockDml.RecordHistory UPSERTED {
 		get {
 			return MockDml.MockDatabase?.upserted;
@@ -178,7 +168,6 @@ global class MockDml extends Dml {
 		 * @description True by default, so a rollback restores the mock database like a real one
 		 * Set it to false to skip the snapshot each savepoint takes
 		 */
-		@SuppressWarnings('PMD.AvoidBooleanMethodParameters')
 		global Boolean resetOnRollback { get; set; }
 		/** @description History of lead conversion operations */
 		global MockDml.RecordHistory converted { get; private set; }

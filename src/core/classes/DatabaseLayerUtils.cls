@@ -1,6 +1,5 @@
 /** @description Framework helpers, grouped under properties that read like a namespace, ex: Utils.Schema */
 // Inner utilities count toward the class total; no single method scores above 3
-@SuppressWarnings('PMD.CognitiveComplexity')
 public without sharing class DatabaseLayerUtils {
 	// **** CONSTANTS **** //
 	/**
@@ -16,30 +15,24 @@ public without sharing class DatabaseLayerUtils {
 	// **** PUBLIC **** //
 	// Note: These properties do not use traditional naming conventions to support a 'namespace-like' API
 	/** @description Utility for converting System.AccessLevel to and from its name */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	public final DatabaseLayerUtils.AccessLevels AccessLevels { get; private set; }
 	/** @description Utility for managing Schema.ChildRelationship objects */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	public final DatabaseLayerUtils.ChildRelationships ChildRelationships { get; private set; }
 	/**
 	 * @description Checks the transaction's governor limits before an operation spends them
 	 * Tests replace it to fake a spent budget
 	 */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	@TestVisible
 	public DatabaseLayerUtils.Limits Limits { get; private set; }
 	/** @description Utility for describing objects and fields the way SOQL reads them */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	public final DatabaseLayerUtils.Schema Schema { get; private set; }
 	/** @description Utility for working with SObject instances */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	public DatabaseLayerUtils.SObjects SObjects { get; private set; }
 
 	/**
 	 * @description Takes the factory, which only DatabaseLayer has, so callers go through DatabaseLayer.Utils
 	 * @param factory The DatabaseLayer factory instance
 	 */
-	@SuppressWarnings('PMD.EmptyStatementBlock')
 	public DatabaseLayerUtils(DatabaseLayer factory) {
 		this.AccessLevels = new DatabaseLayerUtils.AccessLevels();
 		this.ChildRelationships = new DatabaseLayerUtils.ChildRelationships();
@@ -504,7 +497,6 @@ public without sharing class DatabaseLayerUtils {
 	/** @description Builds SObjects from record Ids, ex: to pass Ids where an API takes records */
 	public class SObjects {
 		/** @description Private, so only this file constructs it */
-		@SuppressWarnings('PMD.EmptyStatementBlock')
 		private SObjects() {
 		}
 

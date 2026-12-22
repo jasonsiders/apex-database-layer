@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CHANGES_DIR: changes
+  CHANGED_FILES: changed-files.txt
   SCRATCH_ORG_DOMAIN: apex-database-layer.com
   GH_TOKEN: ${{ github.token }}
   PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -47,29 +47,39 @@ jobs:
           install-plugins: "true"
 
       - name: Get Changed Files
+        id: changes
         run: |
-          # Ensure this check only runs against changed files in the current PR; not the entire codebase
+          # Scan only the PR's changed files, in place, so code-analyzer.yml's path-keyed suppressions match them.
+          # Deleted files are left out, since Code Analyzer fails on a target that doesn't exist
           set -euo pipefail
-          mkdir "$CHANGES_DIR"
-          sf sgd source delta --generate-delta --from "HEAD^" --to "HEAD" --output-dir "$CHANGES_DIR"/ --source-dir "src/"
+          git diff --name-only --diff-filter=d HEAD^ HEAD -- src/ > "$CHANGED_FILES"
           echo "Changed files:"
-          ls "$CHANGES_DIR"
+          cat "$CHANGED_FILES"
+          if [[ -s "$CHANGED_FILES" ]]; then
+            echo "has-changes=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Scan
         id: scan
+        if: ${{ steps.changes.outputs.has-changes == 'true' }}
         run: |
           # Perform the scanning logic, via a .py script that creates various artifacts:
           export PATH="$HOME/sf/bin:$PATH"
+          TARGETS=()
+          while IFS= read -r file; do
+            TARGETS+=(--target "$file")
+          done < "$CHANGED_FILES"
           python3 .github/scripts/static_analysis.py \
             --results-file "$SCAN_OUTPUTS" \
             --sfca-output-file "$SFCA_RESULTS" \
             --summary-file "$SCAN_SUMMARY" \
-            --target "$CHANGES_DIR" \
+            "${TARGETS[@]}" \
             --threshold 5
           # Save the output variables to be referenced in later steps:
           cat "$SCAN_OUTPUTS" >> $GITHUB_OUTPUT
 
       - name: Summarize
+        if: ${{ steps.changes.outputs.has-changes == 'true' }}
         run: |
           # Add the .md Summary to a PR Review, and the Step Summary;
           SUMMARY=$(cat "$SCAN_SUMMARY")
@@ -77,6 +87,7 @@ jobs:
           gh pr review "$PR_NUMBER" --body "$SUMMARY" --comment
 
       - name: Upload Artifacts
+        if: ${{ steps.changes.outputs.has-changes == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: Raw Results

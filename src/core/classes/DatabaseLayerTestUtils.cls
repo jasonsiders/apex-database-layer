@@ -1,14 +1,11 @@
 /** @description Shared test helpers: plugin spies, parameter mocks, users, and fake governor limits */
-@SuppressWarnings('PMD.AvoidGlobalModifier')
 @IsTest
 global class DatabaseLayerTestUtils {
 	// **** CONSTANTS **** //
 	// Note: These properties do not use traditional naming conventions to support a 'namespace-like' API
 	/** @description Records the calls SamplePlugin's DML hooks receive */
-	@SuppressWarnings('PMD.FieldNamingConventions')
 	public static final PreAndPostProcessorSpy DmlPluginSpy = new PreAndPostProcessorSpy();
 	/** @description Records the calls SamplePlugin's SOQL hooks receive */
-	@SuppressWarnings('PMD.FieldNamingConventions')
 	public static final PreAndPostProcessorSpy SoqlPluginSpy = new PreAndPostProcessorSpy();
 	/** @description Users inserted so far, which keeps each username unique within a run */
 	private static Integer userCount = 0;

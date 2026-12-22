@@ -2,7 +2,6 @@
  * @description Tests for Duplicates wrapper functionality
  * Note: Full integration tests require Datacloud API access and duplicate rules configured in the org
  */
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class DuplicatesTest {
 	private static final String TEST_ACCOUNT_NAME;
@@ -103,7 +102,6 @@ private class DuplicatesTest {
 	 * @description Checks that a wrapper and everything under it match the native Datacloud result it wraps
 	 * @param findResult The wrapper to check
 	 */
-	@SuppressWarnings('PMD.NcssMethodCount,PMD.NcssCount')
 	private static void assertOutputIsCorrect(Duplicates.FindDuplicatesResult findResult) {
 		Datacloud.FindDuplicatesResult nativeFindResult = findResult?.toDatacloudType();
 		Assert.isNotNull(nativeFindResult, 'Missing underlying Datacloud.FindDuplicateResult');

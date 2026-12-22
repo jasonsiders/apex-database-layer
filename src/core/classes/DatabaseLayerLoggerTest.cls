@@ -1,4 +1,3 @@
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class DatabaseLayerLoggerTest {
 	/** @description Counts reads of CountingRequest.readCount, which JSON.serialize makes */
