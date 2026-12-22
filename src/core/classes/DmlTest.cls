@@ -807,7 +807,8 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldNameTheSObjectTypeOfMultipleRecords() {
-		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
+		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
+		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(pluginName);
 		List<Account> accounts = new List<Account>{ new Account(Name = 'Account 1'), new Account(Name = 'Account 2') };
 
 		Test.startTest();

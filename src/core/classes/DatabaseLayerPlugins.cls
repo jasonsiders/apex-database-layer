@@ -2,6 +2,7 @@
  * @description Loads the DML and SOQL plugins that DatabaseLayerParameter__mdt records register
  */
 public class DatabaseLayerPlugins {
+	// **** CONSTANTS **** //
 	/**
 	 * @description The DatabaseLayerParameter__mdt API name that the framework uses to identify a configured DML Plugin
 	 */
@@ -10,6 +11,8 @@ public class DatabaseLayerPlugins {
 	 * @description The DatabaseLayerParameter__mdt API name that the framework uses to identify a configured SOQL Plugin
 	 */
 	private static final String SOQL_PLUGIN_PARAM = 'SoqlPreAndPostProcessor';
+
+	// **** PUBLIC **** //
 	/**
 	 * @description The DML pre and post processor registered by the DmlPreAndPostProcessor parameter, or null
 	 */
@@ -52,8 +55,8 @@ public class DatabaseLayerPlugins {
 			return (className != null) ? Type.forName(className)?.newInstance() : null;
 		} catch (Exception error) {
 			String source = DatabaseLayerPlugins.class.getName();
-			String msg = source + ': Invalid "' + parameterName + '": "' + className + '". Details: ' + error;
-			System.debug(System.LoggingLevel.WARN, msg);
+			String message = source + ': Invalid "' + parameterName + '": "' + className + '". Details: ' + error;
+			System.debug(System.LoggingLevel.WARN, message);
 			return null;
 		}
 	}

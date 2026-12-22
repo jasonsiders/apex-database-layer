@@ -22,10 +22,12 @@ private class DatabaseLayerLoggerTest {
 		Assert.isTrue(isExpectedEntry, 'Wrong message: ' + message);
 		Boolean hasResults = message?.contains('Results:');
 		Assert.isFalse(hasResults, 'Wrote attached results into the message');
-		Assert.areEqual(new List<SObject>{ record }, entry?.get('recordList'), 'Wrong records');
+		List<SObject> expectedRecords = new List<SObject>{ record };
+		Assert.areEqual(expectedRecords, entry?.get('recordList'), 'Wrong records');
 		Assert.isInstanceOfType(entry?.get('databaseResultList'), List<Database.SaveResult>.class, 'Wrong results');
 		Assert.isInstanceOfType(entry?.get('tags'), List<String>.class, 'Older Nebula versions need a List<String>');
-		Assert.areEqual(new List<String>{ 'apex-database-layer' }, entry?.get('tags'), 'Wrong tags');
+		List<String> expectedTags = new List<String>{ 'apex-database-layer' };
+		Assert.areEqual(expectedTags, entry?.get('tags'), 'Wrong tags');
 	}
 
 	@IsTest
@@ -51,7 +53,8 @@ private class DatabaseLayerLoggerTest {
 		FakeCallableLogger nebula = DatabaseLayerLoggerTest.useFakeNebula(true);
 		Test.stopTest();
 
-		for (System.Type origin : new List<System.Type>{ Dml.class, Soql.class, DatabaseLayerLogger.class }) {
+		List<System.Type> origins = new List<System.Type>{ Dml.class, Soql.class, DatabaseLayerLogger.class };
+		for (System.Type origin : origins) {
 			Boolean isIgnored = nebula.ignoredOrigins?.contains(origin);
 			Assert.isTrue(isIgnored, 'Did not ignore ' + origin);
 		}
@@ -77,7 +80,8 @@ private class DatabaseLayerLoggerTest {
 	private static void shouldLogSoqlRecordsToNebula() {
 		FakeCallableLogger nebula = DatabaseLayerLoggerTest.useFakeNebula(true);
 		Lead record = DatabaseLayerLoggerTest.mockLead();
-		MockSoql.setGlobalMock()?.withResults(new List<Lead>{ record });
+		List<Lead> records = new List<Lead>{ record };
+		MockSoql.setGlobalMock()?.withResults(records);
 
 		Test.startTest();
 		DatabaseLayer.Soql.newQuery(Lead.SObjectType)?.query();
@@ -89,7 +93,7 @@ private class DatabaseLayerLoggerTest {
 		Assert.areEqual('FINEST', entry?.get('loggingLevel'), 'Wrong level');
 		Boolean isExpectedEntry = message?.startsWith('SOQL: Processed QUERY');
 		Assert.isTrue(isExpectedEntry, 'Wrong message: ' + message);
-		Assert.areEqual(new List<SObject>{ record }, entry?.get('recordList'), 'Wrong records');
+		Assert.areEqual(records, entry?.get('recordList'), 'Wrong records');
 	}
 
 	@IsTest

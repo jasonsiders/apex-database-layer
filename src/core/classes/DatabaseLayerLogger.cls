@@ -18,6 +18,7 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		this.errorLevel = this.readLevel('LoggerErrorLevel', System.LoggingLevel.ERROR);
 	}
 
+	// **** PUBLIC **** //
 	/**
 	 * @description Logs a DML operation before it runs
 	 * @param request The DML request about to run
@@ -74,13 +75,7 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	public void processPostSoql(Soql.Request request, Object results) {
 		if (this.isEnabled(this.preAndPostLevel)) {
 			DatabaseLayerLogger.LogEntry entry = this.buildSoqlEntry(this.preAndPostLevel, 'Processed', request);
-			List<SObject> records = (results instanceof List<SObject>) ? (List<SObject>) results : null;
-			if (records == null) {
-				// String.valueOf, since cursors and query locators can't be serialized
-				String serializedResults = String.valueOf(results);
-				entry.lines?.add('Results:\n' + serializedResults);
-			}
-			entry.records = records;
+			entry.addQueryResults(results);
 			this.writeEntry(entry);
 		}
 	}
@@ -98,6 +93,7 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		}
 	}
 
+	// **** PROTECTED **** //
 	/**
 	 * @description Writes one entry wherever the logger logs
 	 * @param entry The entry to write
@@ -114,6 +110,7 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		return level != System.LoggingLevel.NONE;
 	}
 
+	// **** PRIVATE **** //
 	/**
 	 * @description Starts an entry for a DML operation, ex: "DML: Processed UPDATE", with its request and records
 	 * @param level The entry's level
@@ -221,6 +218,21 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		}
 
 		/**
+		 * @description Adds a SOQL operation's results to the entry: records as its records, anything else, ex: a
+		 * count, to its message
+		 * @param results The operation's results
+		 */
+		private void addQueryResults(Object results) {
+			if (results instanceof List<SObject>) {
+				this.records = (List<SObject>) results;
+			} else {
+				// String.valueOf, since cursors and query locators can't be serialized
+				String serializedResults = String.valueOf(results);
+				this.lines?.add('Results:\n' + serializedResults);
+			}
+		}
+
+		/**
 		 * @description Adds a serialized value to the entry's message, when there is one
 		 * @param label The value's label, ex: Results
 		 * @param value The value to serialize, or null
@@ -299,10 +311,11 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 			entry?.addSerialized('Results', writtenResults);
 			String message = entry?.toMessage();
 			// Nebula v4.14.10 through v4.15.x read tags as a List<String>
+			List<String> tags = new List<String>{ 'apex-database-layer' };
 			Map<String, Object> arguments = new Map<String, Object>{
 				'loggingLevel' => entry?.level?.name(),
 				'message' => message,
-				'tags' => new List<String>{ 'apex-database-layer' }
+				'tags' => tags
 			};
 			// Nebula throws on a null value for these arguments, so leave each out instead
 			this.putIfPresent(arguments, 'recordList', entry?.records);

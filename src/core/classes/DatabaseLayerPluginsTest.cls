@@ -5,9 +5,10 @@ private class DatabaseLayerPluginsTest {
 	@IsTest
 	private static void shouldInitPluginObjectFromCustomMetadata() {
 		String parameterName = 'DmlPreAndPostProcessor';
+		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
 		DatabaseLayerParameter__mdt mockParam = new DatabaseLayerParameter__mdt(
 			DeveloperName = parameterName,
-			Value__c = DatabaseLayerTestUtils.SamplePlugin.class.getName()
+			Value__c = pluginName
 		);
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(mockParam);
 
