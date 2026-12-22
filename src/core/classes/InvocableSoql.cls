@@ -5,32 +5,32 @@
 @SuppressWarnings('PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.ExcessiveClassLength,PMD.NcssCount')
 public inherited sharing class InvocableSoql {
 	// **** CONSTANTS **** //
-	/** @description Ends a stored field that selects every field of its object, ex: "*" or "Account.Owner.*" **/
+	/** @description Ends a stored field that selects every field of its object, ex: "*" or "Account.Owner.*" */
 	public static final String ALL_FIELDS = '*';
-	/** @description Starts each condition's bind name, ex: `bind0` **/
+	/** @description Starts each condition's bind name, ex: `bind0` */
 	private static final String BIND_PREFIX = 'bind';
-	/** @description Stands in for the WHERE clause in a rendered query; braces can't appear in a field name **/
+	/** @description Stands in for the WHERE clause in a rendered query; braces can't appear in a field name */
 	private static final String WHERE_PLACEHOLDER = '{where}';
 	/**
 	 * @description Only condition numbers, AND, OR, NOT, and parentheses, so custom logic can't add SOQL
 	 * `\d`, not `\d+`: `\d+` in a repeated group backtracks exponentially on long digit runs
 	 */
 	private static final Pattern CUSTOM_LOGIC_PATTERN = Pattern.compile('(?i)^(\\s|\\d|AND|OR|NOT|\\(|\\))*$');
-	/** @description Operators that bind a collection, which SOQL can't bind as null **/
+	/** @description Operators that bind a collection, which SOQL can't bind as null */
 	private static final Set<String> COLLECTION_OPERATORS = new Set<String>{ 'IN', 'NOT_IN' };
-	/** @description SOQL can't bind INCLUDES or EXCLUDES values, so they're literals only **/
+	/** @description SOQL can't bind INCLUDES or EXCLUDES values, so they're literals only */
 	private static final Set<String> LITERAL_OPERATORS = new Set<String>{ 'EXCLUDES', 'INCLUDES' };
-	/** @description The most rows SOQL's OFFSET can skip **/
+	/** @description The most rows SOQL's OFFSET can skip */
 	private static final Integer MAX_OFFSET = 2000;
-	/** @description Ordered as days since this date, so dates compare as numbers **/
+	/** @description Ordered as days since this date, so dates compare as numbers */
 	private static final Date EPOCH = Date.newInstance(1970, 1, 1);
-	/** @description Operators Apex checks by key: whether the field's value is, or isn't, one of the values **/
+	/** @description Operators Apex checks by key: whether the field's value is, or isn't, one of the values */
 	private static final Set<String> KEY_OPERATORS = new Set<String>{ 'EQUALS', 'IN', 'NOT_EQUALS', 'NOT_IN' };
-	/** @description Starts the label Salesforce gives some Feed and History objects when it has none **/
+	/** @description Starts the label Salesforce gives some Feed and History objects when it has none */
 	private static final String MISSING_LABEL_PREFIX = '__MISSING LABEL__';
-	/** @description Matches no variants; shared, so it's never changed **/
+	/** @description Matches no variants; shared, so it's never changed */
 	private static final Set<Integer> NO_POSITIONS = new Set<Integer>{};
-	/** @description Field types Apex orders like SOQL; text follows SOQL's sort order, which Apex can't reproduce **/
+	/** @description Field types Apex orders like SOQL; text follows SOQL's sort order, which Apex can't reproduce */
 	private static final Set<Type> ORDERED_TYPES = new Set<Type>{
 		Date.class,
 		DateTime.class,
@@ -39,18 +39,18 @@ public inherited sharing class InvocableSoql {
 		Long.class,
 		Time.class
 	};
-	/** @description Operators Apex checks against a bound, for `ORDERED_TYPES` only **/
+	/** @description Operators Apex checks against a bound, for `ORDERED_TYPES` only */
 	private static final Set<String> RANGE_OPERATORS = new Set<String>{
 		'GREATER_OR_EQUAL',
 		'GREATER_THAN',
 		'LESS_OR_EQUAL',
 		'LESS_THAN'
 	};
-	/** @description Takes true or false, like Get Records: false finds the records whose field has a value **/
+	/** @description Takes true or false, like Get Records: false finds the records whose field has a value */
 	private static final String NULL_CHECK = 'IS_NULL';
-	/** @description Splits condition logic into numbers, AND, OR, NOT, and parentheses **/
+	/** @description Splits condition logic into numbers, AND, OR, NOT, and parentheses */
 	private static final Pattern TOKEN_PATTERN = Pattern.compile('(?i)\\d+|AND|OR|NOT|\\(|\\)');
-	/** @description Each operator's SOQL token **/
+	/** @description Each operator's SOQL token */
 	private static final Map<String, String> OPERATOR_TOKENS = new Map<String, String>{
 		'CONTAINS' => 'LIKE',
 		'ENDS_WITH' => 'LIKE',
@@ -68,7 +68,7 @@ public inherited sharing class InvocableSoql {
 		'NOT_IN' => 'NOT IN',
 		'STARTS_WITH' => 'LIKE'
 	};
-	/** @description SOQL binds are strictly typed, ex: a Decimal can't bind to an Integer field; the rest are text **/
+	/** @description SOQL binds are strictly typed, ex: a Decimal can't bind to an Integer field; the rest are text */
 	private static final Map<Schema.DisplayType, Type> VALUE_TYPES = new Map<Schema.DisplayType, Type>{
 		Schema.DisplayType.BOOLEAN => Boolean.class,
 		Schema.DisplayType.CURRENCY => Decimal.class,
@@ -82,9 +82,9 @@ public inherited sharing class InvocableSoql {
 		Schema.DisplayType.REFERENCE => Id.class,
 		Schema.DisplayType.TIME => Time.class
 	};
-	/** @description Opts the org into SYSTEM_MODE; off by default, see `InvocableSoql.Planner.addInput` **/
+	/** @description Opts the org into SYSTEM_MODE; off by default, see `InvocableSoql.Planner.addInput` */
 	private static final String SYSTEM_MODE_PARAMETER = 'InvocableSoqlSystemMode';
-	/** @description Opts into SYSTEM_MODE without sharing; off by default, see `InvocableSoql.Batch.runQuery` **/
+	/** @description Opts into SYSTEM_MODE without sharing; off by default, see `InvocableSoql.Batch.runQuery` */
 	private static final String WITHOUT_SHARING_PARAMETER = 'InvocableSoqlSystemModeWithoutSharing';
 
 	// **** PUBLIC **** //
@@ -152,24 +152,24 @@ public inherited sharing class InvocableSoql {
 		return options;
 	}
 
-	/** @description A field the editor offers, with what it needs to build conditions on it **/
+	/** @description A field the editor offers, with what it needs to build conditions on it */
 	public class FieldOption {
-		/** @description The field's API name **/
+		/** @description The field's API name */
 		@AuraEnabled
 		public String apiName;
-		/** @description Conditions can only use filterable fields **/
+		/** @description Conditions can only use filterable fields */
 		@AuraEnabled
 		public Boolean isFilterable;
-		/** @description A lookup to several objects, or one SOQL resolves to Name, ex: WhoId, takes any records **/
+		/** @description A lookup to several objects, or one SOQL resolves to Name, ex: WhoId, takes any records */
 		@AuraEnabled
 		public Boolean isPolymorphic;
-		/** @description ORDER BY can only use sortable fields **/
+		/** @description ORDER BY can only use sortable fields */
 		@AuraEnabled
 		public Boolean isSortable;
-		/** @description Shown beside the API name **/
+		/** @description Shown beside the API name */
 		@AuraEnabled
 		public String label;
-		/** @description Offered as values for picklist conditions; active values only **/
+		/** @description Offered as values for picklist conditions; active values only */
 		@AuraEnabled
 		public List<InvocableSoql.PicklistOption> picklistValues;
 		/**
@@ -178,10 +178,10 @@ public inherited sharing class InvocableSoql {
 		 */
 		@AuraEnabled
 		public String referenceTo;
-		/** @description The lookup's relationship name, ex: "Account" for AccountId; blank for other fields **/
+		/** @description The lookup's relationship name, ex: "Account" for AccountId; blank for other fields */
 		@AuraEnabled
 		public String relationshipName;
-		/** @description A `Schema.DisplayType` name, ex: "PICKLIST", which picks the operators and value type **/
+		/** @description A `Schema.DisplayType` name, ex: "PICKLIST", which picks the operators and value type */
 		@AuraEnabled
 		public String type;
 
@@ -245,12 +245,12 @@ public inherited sharing class InvocableSoql {
 		}
 	}
 
-	/** @description An object the editor offers **/
+	/** @description An object the editor offers */
 	public class ObjectOption {
-		/** @description The object's API name **/
+		/** @description The object's API name */
 		@AuraEnabled
 		public String apiName;
-		/** @description Shown in the list, like Get Records **/
+		/** @description Shown in the list, like Get Records */
 		@AuraEnabled
 		public String label;
 
@@ -277,12 +277,12 @@ public inherited sharing class InvocableSoql {
 		}
 	}
 
-	/** @description A picklist value the editor offers **/
+	/** @description A picklist value the editor offers */
 	public class PicklistOption {
-		/** @description Shown in the list **/
+		/** @description Shown in the list */
 		@AuraEnabled
 		public String label;
-		/** @description Saved in the condition **/
+		/** @description Saved in the condition */
 		@AuraEnabled
 		public String value;
 
@@ -303,14 +303,14 @@ public inherited sharing class InvocableSoql {
 	// Flow can't pass values of any type through one input, so each type needs its own slots
 	@SuppressWarnings('PMD.ExcessivePublicCount,PMD.TooManyFields')
 	public class Input {
-		/** @description Text, not an enum, since Flow can't pass System.AccessLevel **/
+		/** @description Text, not an enum, since Flow can't pass System.AccessLevel */
 		@InvocableVariable(
 			label='Access Level'
 			description='USER_MODE (default) enforces the running user\'s object permissions, field-level security, and sharing rules. SYSTEM_MODE, allowed only when the InvocableSoqlSystemMode Database Layer Parameter is true, ignores object permissions and field-level security; the InvocableSoqlSystemModeWithoutSharing parameter decides whether it ignores sharing rules too.'
 		)
 		public String accessLevel;
 
-		/** @description JSON, read by `InvocableSoql.Query`; the action's editor writes it **/
+		/** @description JSON, read by `InvocableSoql.Query`; the action's editor writes it */
 		@InvocableVariable(
 			label='Query Definition'
 			description='The query to run, as JSON. The action\'s editor writes it.'
@@ -319,31 +319,31 @@ public inherited sharing class InvocableSoql {
 		public String queryDefinition;
 
 		// * Text *
-		/** @description A text value for a condition; the action's editor assigns it **/
+		/** @description A text value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Text 1'
 			description='A text value for a query condition. The action\'s editor assigns it.'
 		)
 		public String text1;
-		/** @description A text value for a condition; the action's editor assigns it **/
+		/** @description A text value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Text 2'
 			description='A text value for a query condition. The action\'s editor assigns it.'
 		)
 		public String text2;
-		/** @description A text value for a condition; the action's editor assigns it **/
+		/** @description A text value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Text 3'
 			description='A text value for a query condition. The action\'s editor assigns it.'
 		)
 		public String text3;
-		/** @description A text value for a condition; the action's editor assigns it **/
+		/** @description A text value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Text 4'
 			description='A text value for a query condition. The action\'s editor assigns it.'
 		)
 		public String text4;
-		/** @description A text value for a condition; the action's editor assigns it **/
+		/** @description A text value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Text 5'
 			description='A text value for a query condition. The action\'s editor assigns it.'
@@ -351,31 +351,31 @@ public inherited sharing class InvocableSoql {
 		public String text5;
 
 		// * Number *
-		/** @description A number value for a condition; the action's editor assigns it **/
+		/** @description A number value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Number 1'
 			description='A number value for a query condition. The action\'s editor assigns it.'
 		)
 		public Decimal number1;
-		/** @description A number value for a condition; the action's editor assigns it **/
+		/** @description A number value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Number 2'
 			description='A number value for a query condition. The action\'s editor assigns it.'
 		)
 		public Decimal number2;
-		/** @description A number value for a condition; the action's editor assigns it **/
+		/** @description A number value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Number 3'
 			description='A number value for a query condition. The action\'s editor assigns it.'
 		)
 		public Decimal number3;
-		/** @description A number value for a condition; the action's editor assigns it **/
+		/** @description A number value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Number 4'
 			description='A number value for a query condition. The action\'s editor assigns it.'
 		)
 		public Decimal number4;
-		/** @description A number value for a condition; the action's editor assigns it **/
+		/** @description A number value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Number 5'
 			description='A number value for a query condition. The action\'s editor assigns it.'
@@ -383,31 +383,31 @@ public inherited sharing class InvocableSoql {
 		public Decimal number5;
 
 		// * Date *
-		/** @description A date value for a condition; the action's editor assigns it **/
+		/** @description A date value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date 1'
 			description='A date value for a query condition. The action\'s editor assigns it.'
 		)
 		public Date date1;
-		/** @description A date value for a condition; the action's editor assigns it **/
+		/** @description A date value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date 2'
 			description='A date value for a query condition. The action\'s editor assigns it.'
 		)
 		public Date date2;
-		/** @description A date value for a condition; the action's editor assigns it **/
+		/** @description A date value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date 3'
 			description='A date value for a query condition. The action\'s editor assigns it.'
 		)
 		public Date date3;
-		/** @description A date value for a condition; the action's editor assigns it **/
+		/** @description A date value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date 4'
 			description='A date value for a query condition. The action\'s editor assigns it.'
 		)
 		public Date date4;
-		/** @description A date value for a condition; the action's editor assigns it **/
+		/** @description A date value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date 5'
 			description='A date value for a query condition. The action\'s editor assigns it.'
@@ -415,31 +415,31 @@ public inherited sharing class InvocableSoql {
 		public Date date5;
 
 		// * Date/Time *
-		/** @description A date/time value for a condition; the action's editor assigns it **/
+		/** @description A date/time value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date/Time 1'
 			description='A date/time value for a query condition. The action\'s editor assigns it.'
 		)
 		public DateTime dateTime1;
-		/** @description A date/time value for a condition; the action's editor assigns it **/
+		/** @description A date/time value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date/Time 2'
 			description='A date/time value for a query condition. The action\'s editor assigns it.'
 		)
 		public DateTime dateTime2;
-		/** @description A date/time value for a condition; the action's editor assigns it **/
+		/** @description A date/time value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date/Time 3'
 			description='A date/time value for a query condition. The action\'s editor assigns it.'
 		)
 		public DateTime dateTime3;
-		/** @description A date/time value for a condition; the action's editor assigns it **/
+		/** @description A date/time value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date/Time 4'
 			description='A date/time value for a query condition. The action\'s editor assigns it.'
 		)
 		public DateTime dateTime4;
-		/** @description A date/time value for a condition; the action's editor assigns it **/
+		/** @description A date/time value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date/Time 5'
 			description='A date/time value for a query condition. The action\'s editor assigns it.'
@@ -447,31 +447,31 @@ public inherited sharing class InvocableSoql {
 		public DateTime dateTime5;
 
 		// * Time *
-		/** @description A time value for a condition; the action's editor assigns it **/
+		/** @description A time value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Time 1'
 			description='A time value for a query condition. The action\'s editor assigns it.'
 		)
 		public Time time1;
-		/** @description A time value for a condition; the action's editor assigns it **/
+		/** @description A time value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Time 2'
 			description='A time value for a query condition. The action\'s editor assigns it.'
 		)
 		public Time time2;
-		/** @description A time value for a condition; the action's editor assigns it **/
+		/** @description A time value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Time 3'
 			description='A time value for a query condition. The action\'s editor assigns it.'
 		)
 		public Time time3;
-		/** @description A time value for a condition; the action's editor assigns it **/
+		/** @description A time value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Time 4'
 			description='A time value for a query condition. The action\'s editor assigns it.'
 		)
 		public Time time4;
-		/** @description A time value for a condition; the action's editor assigns it **/
+		/** @description A time value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Time 5'
 			description='A time value for a query condition. The action\'s editor assigns it.'
@@ -479,31 +479,31 @@ public inherited sharing class InvocableSoql {
 		public Time time5;
 
 		// * Boolean *
-		/** @description A boolean value for a condition; the action's editor assigns it **/
+		/** @description A boolean value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Boolean 1'
 			description='A boolean value for a query condition. The action\'s editor assigns it.'
 		)
 		public Boolean boolean1;
-		/** @description A boolean value for a condition; the action's editor assigns it **/
+		/** @description A boolean value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Boolean 2'
 			description='A boolean value for a query condition. The action\'s editor assigns it.'
 		)
 		public Boolean boolean2;
-		/** @description A boolean value for a condition; the action's editor assigns it **/
+		/** @description A boolean value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Boolean 3'
 			description='A boolean value for a query condition. The action\'s editor assigns it.'
 		)
 		public Boolean boolean3;
-		/** @description A boolean value for a condition; the action's editor assigns it **/
+		/** @description A boolean value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Boolean 4'
 			description='A boolean value for a query condition. The action\'s editor assigns it.'
 		)
 		public Boolean boolean4;
-		/** @description A boolean value for a condition; the action's editor assigns it **/
+		/** @description A boolean value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Boolean 5'
 			description='A boolean value for a query condition. The action\'s editor assigns it.'
@@ -511,31 +511,31 @@ public inherited sharing class InvocableSoql {
 		public Boolean boolean5;
 
 		// * Text Collection *
-		/** @description A collection of text values for a condition; the action's editor assigns it **/
+		/** @description A collection of text values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Text Collection 1'
 			description='A collection of text values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<String> textCollection1;
-		/** @description A collection of text values for a condition; the action's editor assigns it **/
+		/** @description A collection of text values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Text Collection 2'
 			description='A collection of text values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<String> textCollection2;
-		/** @description A collection of text values for a condition; the action's editor assigns it **/
+		/** @description A collection of text values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Text Collection 3'
 			description='A collection of text values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<String> textCollection3;
-		/** @description A collection of text values for a condition; the action's editor assigns it **/
+		/** @description A collection of text values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Text Collection 4'
 			description='A collection of text values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<String> textCollection4;
-		/** @description A collection of text values for a condition; the action's editor assigns it **/
+		/** @description A collection of text values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Text Collection 5'
 			description='A collection of text values for a query condition. The action\'s editor assigns it.'
@@ -543,31 +543,31 @@ public inherited sharing class InvocableSoql {
 		public List<String> textCollection5;
 
 		// * Number Collection *
-		/** @description A collection of number values for a condition; the action's editor assigns it **/
+		/** @description A collection of number values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Number Collection 1'
 			description='A collection of number values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<Decimal> numberCollection1;
-		/** @description A collection of number values for a condition; the action's editor assigns it **/
+		/** @description A collection of number values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Number Collection 2'
 			description='A collection of number values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<Decimal> numberCollection2;
-		/** @description A collection of number values for a condition; the action's editor assigns it **/
+		/** @description A collection of number values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Number Collection 3'
 			description='A collection of number values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<Decimal> numberCollection3;
-		/** @description A collection of number values for a condition; the action's editor assigns it **/
+		/** @description A collection of number values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Number Collection 4'
 			description='A collection of number values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<Decimal> numberCollection4;
-		/** @description A collection of number values for a condition; the action's editor assigns it **/
+		/** @description A collection of number values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Number Collection 5'
 			description='A collection of number values for a query condition. The action\'s editor assigns it.'
@@ -575,31 +575,31 @@ public inherited sharing class InvocableSoql {
 		public List<Decimal> numberCollection5;
 
 		// * Date Collection *
-		/** @description A collection of date values for a condition; the action's editor assigns it **/
+		/** @description A collection of date values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date Collection 1'
 			description='A collection of date values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<Date> dateCollection1;
-		/** @description A collection of date values for a condition; the action's editor assigns it **/
+		/** @description A collection of date values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date Collection 2'
 			description='A collection of date values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<Date> dateCollection2;
-		/** @description A collection of date values for a condition; the action's editor assigns it **/
+		/** @description A collection of date values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date Collection 3'
 			description='A collection of date values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<Date> dateCollection3;
-		/** @description A collection of date values for a condition; the action's editor assigns it **/
+		/** @description A collection of date values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date Collection 4'
 			description='A collection of date values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<Date> dateCollection4;
-		/** @description A collection of date values for a condition; the action's editor assigns it **/
+		/** @description A collection of date values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date Collection 5'
 			description='A collection of date values for a query condition. The action\'s editor assigns it.'
@@ -607,31 +607,31 @@ public inherited sharing class InvocableSoql {
 		public List<Date> dateCollection5;
 
 		// * Date/Time Collection *
-		/** @description A collection of date/time values for a condition; the action's editor assigns it **/
+		/** @description A collection of date/time values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date/Time Collection 1'
 			description='A collection of date/time values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<DateTime> dateTimeCollection1;
-		/** @description A collection of date/time values for a condition; the action's editor assigns it **/
+		/** @description A collection of date/time values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date/Time Collection 2'
 			description='A collection of date/time values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<DateTime> dateTimeCollection2;
-		/** @description A collection of date/time values for a condition; the action's editor assigns it **/
+		/** @description A collection of date/time values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date/Time Collection 3'
 			description='A collection of date/time values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<DateTime> dateTimeCollection3;
-		/** @description A collection of date/time values for a condition; the action's editor assigns it **/
+		/** @description A collection of date/time values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date/Time Collection 4'
 			description='A collection of date/time values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<DateTime> dateTimeCollection4;
-		/** @description A collection of date/time values for a condition; the action's editor assigns it **/
+		/** @description A collection of date/time values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date/Time Collection 5'
 			description='A collection of date/time values for a query condition. The action\'s editor assigns it.'
@@ -639,31 +639,31 @@ public inherited sharing class InvocableSoql {
 		public List<DateTime> dateTimeCollection5;
 
 		// * Record Collection *
-		/** @description Records matched by their IDs for a condition; the action's editor assigns it **/
+		/** @description Records matched by their IDs for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Record Collection 1'
 			description='A collection of records, matched by their IDs for a query condition. The action\'s editor assigns it.'
 		)
 		public List<SObject> recordCollection1;
-		/** @description Records matched by their IDs for a condition; the action's editor assigns it **/
+		/** @description Records matched by their IDs for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Record Collection 2'
 			description='A collection of records, matched by their IDs for a query condition. The action\'s editor assigns it.'
 		)
 		public List<SObject> recordCollection2;
-		/** @description Records matched by their IDs for a condition; the action's editor assigns it **/
+		/** @description Records matched by their IDs for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Record Collection 3'
 			description='A collection of records, matched by their IDs for a query condition. The action\'s editor assigns it.'
 		)
 		public List<SObject> recordCollection3;
-		/** @description Records matched by their IDs for a condition; the action's editor assigns it **/
+		/** @description Records matched by their IDs for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Record Collection 4'
 			description='A collection of records, matched by their IDs for a query condition. The action\'s editor assigns it.'
 		)
 		public List<SObject> recordCollection4;
-		/** @description Records matched by their IDs for a condition; the action's editor assigns it **/
+		/** @description Records matched by their IDs for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Record Collection 5'
 			description='A collection of records, matched by their IDs for a query condition. The action\'s editor assigns it.'
@@ -752,24 +752,24 @@ public inherited sharing class InvocableSoql {
 		}
 	}
 
-	/** @description Single and collection variants of the results, so flows of either shape can use them directly **/
+	/** @description Single and collection variants of the results, so flows of either shape can use them directly */
 	public class Output {
-		/** @description The query as it ran for this interview, since Flow's debug panel can't show binds **/
+		/** @description The query as it ran for this interview, since Flow's debug panel can't show binds */
 		@InvocableVariable(
 			label='Query String'
 			description='The query, with this interview\'s values filled in. For debugging only: the action binds values instead of running this text.'
 		)
 		public String queryString;
 
-		/** @description Lets single-record flows use the record without a collection **/
+		/** @description Lets single-record flows use the record without a collection */
 		@InvocableVariable(label='Record' description='The first record found, or blank if none were found.')
 		public SObject record;
 
-		/** @description Empty, not null, when nothing matches, so flows can loop or count without a null check **/
+		/** @description Empty, not null, when nothing matches, so flows can loop or count without a null check */
 		@InvocableVariable(label='Records' description='The records found, in query order.')
 		public List<SObject> records;
 
-		/** @description Invocable variable classes need an accessible no-arg constructor **/
+		/** @description Invocable variable classes need an accessible no-arg constructor */
 		public Output() {
 			this.records = new List<SObject>{};
 		}
@@ -793,39 +793,39 @@ public inherited sharing class InvocableSoql {
 	 * Builds the query, binding every value, and resolves each interview's values for it
 	 */
 	public class Query {
-		/** @description Filters, combined by `conditionLogic` **/
+		/** @description Filters, combined by `conditionLogic` */
 		public List<InvocableSoql.Condition> conditions;
-		/** @description Blank or AND (default) for all conditions, OR for any, or custom, ex: "1 AND (2 OR 3)" **/
+		/** @description Blank or AND (default) for all conditions, OR for any, or custom, ex: "1 AND (2 OR 3)" */
 		public String conditionLogic;
 		/**
 		 * @description Field API names to select, including parent fields, ex: "Account.Owner.Name"
 		 * Id is implied, except on objects that reject it, ex: UserRecordAccess
 		 */
 		public List<String> fields;
-		/** @description The object to query, ex: "Contact" **/
+		/** @description The object to query, ex: "Contact" */
 		public String objectApiName;
-		/** @description ORDER BY fields, in order **/
+		/** @description ORDER BY fields, in order */
 		public List<InvocableSoql.SortOrder> orderBy;
-		/** @description LIMIT, when set **/
+		/** @description LIMIT, when set */
 		public Integer rowLimit;
-		/** @description OFFSET, when set **/
+		/** @description OFFSET, when set */
 		public Integer rowOffset;
-		/** @description A `Soql.Usage` name, ex: ALL_ROWS or FOR_UPDATE; SOQL allows one at a time **/
+		/** @description A `Soql.Usage` name, ex: ALL_ROWS or FOR_UPDATE; SOQL allows one at a time */
 		public String usage;
 
-		/** @description Each condition's field, in order, for coercing values and splitting merged results **/
+		/** @description Each condition's field, in order, for coercing values and splitting merged results */
 		private transient List<DescribeFieldResult> conditionFields;
-		/** @description Each condition's field path, split once, since a merged query reads it from every row **/
+		/** @description Each condition's field path, split once, since a merged query reads it from every row */
 		private transient List<List<String>> conditionPaths;
-		/** @description The condition logic by condition number, validated once, which each WHERE clause renders **/
+		/** @description The condition logic by condition number, validated once, which each WHERE clause renders */
 		private transient InvocableSoql.ConditionLogic logic;
-		/** @description The condition logic, parsed once, which a merged query checks for each variant **/
+		/** @description The condition logic, parsed once, which a merged query checks for each variant */
 		private transient InvocableSoql.LogicNode logicTree;
-		/** @description The queried object's describe, read once, which also checks its name **/
+		/** @description The queried object's describe, read once, which also checks its name */
 		private transient DescribeSObjectResult objectDescribe;
-		/** @description Expanded SELECT clauses by access level, since user mode omits fields the user can't read **/
+		/** @description Expanded SELECT clauses by access level, since user mode omits fields the user can't read */
 		private transient Map<System.AccessLevel, Set<String>> selectClausesByAccessLevel;
-		/** @description The rendered query by access level, with `WHERE_PLACEHOLDER` for each variant's WHERE **/
+		/** @description The rendered query by access level, with `WHERE_PLACEHOLDER` for each variant's WHERE */
 		private transient Map<System.AccessLevel, String> queryTemplatesByAccessLevel;
 
 		/**
@@ -1461,19 +1461,19 @@ public inherited sharing class InvocableSoql {
 		}
 	}
 
-	/** @description A filter on one field **/
+	/** @description A filter on one field */
 	public class Condition {
-		/** @description A date literal, ex: "LAST_N_DAYS:30", used instead of a value **/
+		/** @description A date literal, ex: "LAST_N_DAYS:30", used instead of a value */
 		public String dateLiteral;
-		/** @description The field API name, including parent fields, ex: "Account.Name" **/
+		/** @description The field API name, including parent fields, ex: "Account.Name" */
 		public String field;
-		/** @description A key of `OPERATOR_TOKENS`, ex: EQUALS **/
+		/** @description A key of `OPERATOR_TOKENS`, ex: EQUALS */
 		public String operator;
-		/** @description The slot holding the value, ex: "text1", when it comes from a flow resource **/
+		/** @description The slot holding the value, ex: "text1", when it comes from a flow resource */
 		public String slot;
-		/** @description A static value, as text, when it doesn't come from a slot **/
+		/** @description A static value, as text, when it doesn't come from a slot */
 		public String value;
-		/** @description Static values, for IN, NOT_IN, INCLUDES, and EXCLUDES **/
+		/** @description Static values, for IN, NOT_IN, INCLUDES, and EXCLUDES */
 		public List<String> values;
 
 		/**
@@ -1561,13 +1561,13 @@ public inherited sharing class InvocableSoql {
 		}
 	}
 
-	/** @description An ORDER BY field **/
+	/** @description An ORDER BY field */
 	public class SortOrder {
-		/** @description ASCENDING (default) or DESCENDING **/
+		/** @description ASCENDING (default) or DESCENDING */
 		public String direction;
-		/** @description The field API name, including parent fields **/
+		/** @description The field API name, including parent fields */
 		public String field;
-		/** @description NULLS_FIRST or NULLS_LAST; blank is SOQL's default, NULLS_FIRST, which Get Records uses **/
+		/** @description NULLS_FIRST or NULLS_LAST; blank is SOQL's default, NULLS_FIRST, which Get Records uses */
 		public String nullOrder;
 
 		/**
@@ -1613,7 +1613,7 @@ public inherited sharing class InvocableSoql {
 	 * Dates format directly, not via a DateTime, which would shift them a day in time zones ahead of GMT
 	 */
 	private class Literal {
-		/** @description The value, or collection of values, to render **/
+		/** @description The value, or collection of values, to render */
 		private Object value;
 
 		/**
@@ -1670,9 +1670,9 @@ public inherited sharing class InvocableSoql {
 		}
 	}
 
-	/** @description Converts flow values and the editor's text to a field's type, since SOQL binds are typed **/
+	/** @description Converts flow values and the editor's text to a field's type, since SOQL binds are typed */
 	private class ValueCoercer {
-		/** @description The field's Apex type, which a SOQL bind must match **/
+		/** @description The field's Apex type, which a SOQL bind must match */
 		private Type valueType;
 
 		/**
@@ -1795,7 +1795,7 @@ public inherited sharing class InvocableSoql {
 		}
 	}
 
-	/** @description Renders as `WHERE_PLACEHOLDER`, so a rendered query can take each variant's WHERE clause **/
+	/** @description Renders as `WHERE_PLACEHOLDER`, so a rendered query can take each variant's WHERE clause */
 	private class Placeholder implements Soql.Criteria {
 		/**
 		 * @description Renders the placeholder
@@ -1811,13 +1811,13 @@ public inherited sharing class InvocableSoql {
 	 * `Soql.ConditionalLogic` only joins with one of AND or OR, so custom logic needs its own criteria
 	 */
 	private class Filter implements Soql.Criteria {
-		/** @description Whether to render values in place of binds, for the debug string **/
+		/** @description Whether to render values in place of binds, for the debug string */
 		private Boolean isLiteral;
-		/** @description Conditions a merged query leaves out, by index, for the split to apply **/
+		/** @description Conditions a merged query leaves out, by index, for the split to apply */
 		private Set<Integer> omitted = new Set<Integer>{};
-		/** @description The query whose conditions render **/
+		/** @description The query whose conditions render */
 		private InvocableSoql.Query query;
-		/** @description One value per condition, by index **/
+		/** @description One value per condition, by index */
 		private List<Object> values;
 
 		/**
@@ -1917,7 +1917,7 @@ public inherited sharing class InvocableSoql {
 	 * Identical interviews share a query, and the rest a merged one; see `InvocableSoql.Splitter`
 	 */
 	private class Planner {
-		/** @description Interviews that share a query definition and access level, by both **/
+		/** @description Interviews that share a query definition and access level, by both */
 		private Map<String, InvocableSoql.Batch> batches = new Map<String, InvocableSoql.Batch>{};
 
 		/**
@@ -1979,13 +1979,13 @@ public inherited sharing class InvocableSoql {
 		}
 	}
 
-	/** @description Interviews with the same query and access level, which can share queries **/
+	/** @description Interviews with the same query and access level, which can share queries */
 	private class Batch {
-		/** @description The access level every interview in the batch queries in **/
+		/** @description The access level every interview in the batch queries in */
 		private System.AccessLevel accessLevel;
-		/** @description The query every interview in the batch shares, parsed once **/
+		/** @description The query every interview in the batch shares, parsed once */
 		private InvocableSoql.Query query;
-		/** @description Each distinct set of values, by its JSON **/
+		/** @description Each distinct set of values, by its JSON */
 		private Map<String, InvocableSoql.Variant> variants = new Map<String, InvocableSoql.Variant>{};
 
 		/**
@@ -2074,13 +2074,13 @@ public inherited sharing class InvocableSoql {
 	 */
 	@TestVisible
 	private class LikePattern {
-		/** @description Whether the pattern starts with a wildcard, ex: `%abc` **/
+		/** @description Whether the pattern starts with a wildcard, ex: `%abc` */
 		private Boolean isLeading;
-		/** @description Whether Apex can match it, with no wildcards but at either end **/
+		/** @description Whether Apex can match it, with no wildcards but at either end */
 		private Boolean isSimple;
-		/** @description Whether the pattern ends with a wildcard, ex: `abc%` **/
+		/** @description Whether the pattern ends with a wildcard, ex: `abc%` */
 		private Boolean isTrailing;
-		/** @description The literal text, as a key, so each row is only compared, not normalized again **/
+		/** @description The literal text, as a key, so each row is only compared, not normalized again */
 		private String key;
 
 		/**
@@ -2154,15 +2154,15 @@ public inherited sharing class InvocableSoql {
 	 */
 	@TestVisible
 	private class LikePatternIndex {
-		/** @description Patterns without wildcards, ex: `abc`, by key **/
+		/** @description Patterns without wildcards, ex: `abc`, by key */
 		private Map<String, Set<Integer>> exact = new Map<String, Set<Integer>>{};
-		/** @description Patterns like `abc%`, by key, by key length **/
+		/** @description Patterns like `abc%`, by key, by key length */
 		private Map<Integer, Map<String, Set<Integer>>> prefixes = new Map<Integer, Map<String, Set<Integer>>>{};
-		/** @description Patterns like `%abc%`, by key, by key length **/
+		/** @description Patterns like `%abc%`, by key, by key length */
 		private Map<Integer, Map<String, Set<Integer>>> substrings = new Map<Integer, Map<String, Set<Integer>>>{};
-		/** @description Each distinct `%abc%` key, to test a long value against when that's less work than lookups **/
+		/** @description Each distinct `%abc%` key, to test a long value against when that's less work than lookups */
 		private List<String> substringKeys = new List<String>{};
-		/** @description Patterns like `%abc`, by key, by key length **/
+		/** @description Patterns like `%abc`, by key, by key length */
 		private Map<Integer, Map<String, Set<Integer>>> suffixes = new Map<Integer, Map<String, Set<Integer>>>{};
 
 		/**
@@ -2307,7 +2307,7 @@ public inherited sharing class InvocableSoql {
 		}
 	}
 
-	/** @description Runs queries without sharing, which `Soql` inherits, since it's `inherited sharing` **/
+	/** @description Runs queries without sharing, which `Soql` inherits, since it's `inherited sharing` */
 	private without sharing class SystemModeRunner {
 		/**
 		 * @description Runs the query
@@ -2329,26 +2329,26 @@ public inherited sharing class InvocableSoql {
 		 * Matches that hold every variant share this set
 		 */
 		private Set<Integer> allPositions = new Set<Integer>{};
-		/** @description The rows each variant keeps, OFFSET plus LIMIT; null without a limit **/
+		/** @description The rows each variant keeps, OFFSET plus LIMIT; null without a limit */
 		private Integer capacity;
-		/** @description Conditions Apex checks, by index: those not in a part of the logic the query guarantees **/
+		/** @description Conditions Apex checks, by index: those not in a part of the logic the query guarantees */
 		private Set<Integer> checkedIndexes = new Set<Integer>{};
-		/** @description Conditions the merged query leaves out, ex: each interview's `Id != {!$Record.Id}` **/
+		/** @description Conditions the merged query leaves out, ex: each interview's `Id != {!$Record.Id}` */
 		private Set<Integer> droppedIndexes = new Set<Integer>{};
 		/**
 		 * @description Each condition's checker, listed once, since `Map.values()` builds a new list on each call
 		 * Per row, that copy cost CPU in proportion to everything the checkers hold
 		 */
 		private List<InvocableSoql.ConditionMatcher> matchers = new List<InvocableSoql.ConditionMatcher>{};
-		/** @description A checker for each condition Apex checks, by index **/
+		/** @description A checker for each condition Apex checks, by index */
 		private Map<Integer, InvocableSoql.ConditionMatcher> matchersByIndex = new Map<Integer, InvocableSoql.ConditionMatcher>{};
-		/** @description The query every merged variant shares **/
+		/** @description The query every merged variant shares */
 		private InvocableSoql.Query query;
-		/** @description Conditions every row must pass, those joined to the rest only by AND, by index **/
+		/** @description Conditions every row must pass, those joined to the rest only by AND, by index */
 		private Set<Integer> requiredIndexes = new Set<Integer>{};
-		/** @description Conditions in the logic whose values differ between variants, by index **/
+		/** @description Conditions in the logic whose values differ between variants, by index */
 		private Set<Integer> varyingIndexes = new Set<Integer>{};
-		/** @description The variants the merged query serves, by position; fewer than two when none can merge **/
+		/** @description The variants the merged query serves, by position; fewer than two when none can merge */
 		private List<InvocableSoql.Variant> variants = new List<InvocableSoql.Variant>{};
 
 		/**
@@ -2443,7 +2443,7 @@ public inherited sharing class InvocableSoql {
 			}
 		}
 
-		/** @description Gives each variant an empty list of records, which marks it as served **/
+		/** @description Gives each variant an empty list of records, which marks it as served */
 		private void clearRecords() {
 			for (InvocableSoql.Variant variant : this.variants) {
 				variant.records = new List<SObject>{};
@@ -2462,7 +2462,7 @@ public inherited sharing class InvocableSoql {
 			}
 		}
 
-		/** @description Applies OFFSET and LIMIT to each variant's rows **/
+		/** @description Applies OFFSET and LIMIT to each variant's rows */
 		private void pageVariants() {
 			for (InvocableSoql.Variant variant : this.variants) {
 				variant.records = this.query?.page(variant?.records);
@@ -2672,14 +2672,14 @@ public inherited sharing class InvocableSoql {
 			return isCheckable;
 		}
 
-		/** @description Opens every merged variant, until it has the rows it keeps **/
+		/** @description Opens every merged variant, until it has the rows it keeps */
 		private void initPositions() {
 			for (Integer position = 0; position < this.variants?.size(); position++) {
 				this.allPositions?.add(position);
 			}
 		}
 
-		/** @description Builds a checker for each condition Apex checks, noting the varying ones the query drops **/
+		/** @description Builds a checker for each condition Apex checks, noting the varying ones the query drops */
 		private void initMatchers() {
 			for (Integer index : this.checkedIndexes) {
 				InvocableSoql.ConditionMatcher matcher = this.initMatcher(index);
@@ -2887,11 +2887,11 @@ public inherited sharing class InvocableSoql {
 		}
 	}
 
-	/** @description Condition logic by number, ex: "1 AND (2 OR NOT 3)", split into its tokens once **/
+	/** @description Condition logic by number, ex: "1 AND (2 OR NOT 3)", split into its tokens once */
 	private class ConditionLogic {
-		/** @description The logic, which custom logic checks against `CUSTOM_LOGIC_PATTERN` **/
+		/** @description The logic, which custom logic checks against `CUSTOM_LOGIC_PATTERN` */
 		private String text;
-		/** @description Numbers, AND, OR, NOT, and parentheses, upper-cased, in order **/
+		/** @description Numbers, AND, OR, NOT, and parentheses, upper-cased, in order */
 		private List<String> tokens;
 
 		/**
@@ -2988,21 +2988,21 @@ public inherited sharing class InvocableSoql {
 		}
 	}
 
-	/** @description A part of the condition logic: a condition, or an AND, OR, or NOT of other parts **/
+	/** @description A part of the condition logic: a condition, or an AND, OR, or NOT of other parts */
 	private class LogicNode {
-		/** @description The parts an AND, OR, or NOT joins; empty for a condition **/
+		/** @description The parts an AND, OR, or NOT joins; empty for a condition */
 		private List<InvocableSoql.LogicNode> children = new List<InvocableSoql.LogicNode>{};
-		/** @description For an AND with varying conditions, the part a merged query's rows are looked up by **/
+		/** @description For an AND with varying conditions, the part a merged query's rows are looked up by */
 		private InvocableSoql.LogicNode driver;
-		/** @description The condition's index, for a condition **/
+		/** @description The condition's index, for a condition */
 		private Integer index;
-		/** @description Whether the merged query guarantees every row passes it, so Apex needn't check it **/
+		/** @description Whether the merged query guarantees every row passes it, so Apex needn't check it */
 		private Boolean isSkipped = false;
-		/** @description Whether it holds no varying conditions, so it passes for every variant or none **/
+		/** @description Whether it holds no varying conditions, so it passes for every variant or none */
 		private Boolean isUniform = true;
-		/** @description AND, OR, or NOT; blank for a condition **/
+		/** @description AND, OR, or NOT; blank for a condition */
 		private String operator;
-		/** @description For an AND with varying conditions, the varying parts besides its driver **/
+		/** @description For an AND with varying conditions, the varying parts besides its driver */
 		private List<InvocableSoql.LogicNode> others = new List<InvocableSoql.LogicNode>{};
 
 		/**
@@ -3021,11 +3021,11 @@ public inherited sharing class InvocableSoql {
 	 * Rejects AND and OR side by side without parentheses, like SOQL, so precedence never matters
 	 */
 	private class LogicParser {
-		/** @description The index of the next token to read **/
+		/** @description The index of the next token to read */
 		private Integer position = 0;
-		/** @description The logic, for the error message **/
+		/** @description The logic, for the error message */
 		private String text;
-		/** @description The logic's tokens, in order **/
+		/** @description The logic's tokens, in order */
 		private List<String> tokens = new List<String>{};
 
 		/**
@@ -3112,10 +3112,10 @@ public inherited sharing class InvocableSoql {
 		}
 	}
 
-	/** @description Reduces values to what Apex compares them by, the way SOQL compares them **/
+	/** @description Reduces values to what Apex compares them by, the way SOQL compares them */
 	@TestVisible
 	private class ValueComparer {
-		/** @description Whether text keeps its case, as on case-sensitive fields **/
+		/** @description Whether text keeps its case, as on case-sensitive fields */
 		private Boolean isCaseSensitive;
 
 		/**
@@ -3170,21 +3170,21 @@ public inherited sharing class InvocableSoql {
 	 * Holds no reference back to the splitter, so what it reaches doesn't grow as the split collects rows
 	 */
 	private abstract class ConditionMatcher {
-		/** @description Keys and orders values as SOQL compares them on the condition's field **/
+		/** @description Keys and orders values as SOQL compares them on the condition's field */
 		protected InvocableSoql.ValueComparer comparer;
-		/** @description The condition's index, by which the query reads its operator and each row's value **/
+		/** @description The condition's index, by which the query reads its operator and each row's value */
 		protected Integer index;
-		/** @description Whether the merged query leaves the condition out when its values vary **/
+		/** @description Whether the merged query leaves the condition out when its values vary */
 		protected Boolean isDropped = false;
-		/** @description Whether a lookup finds few variants, so an AND can check the rest for just those **/
+		/** @description Whether a lookup finds few variants, so an AND can check the rest for just those */
 		protected Boolean isSelective = false;
-		/** @description The variants still short of the rows they keep, by position **/
+		/** @description The variants still short of the rows they keep, by position */
 		protected Set<Integer> openPositions = new Set<Integer>{};
-		/** @description The query, which reads each row's value for the condition **/
+		/** @description The query, which reads each row's value for the condition */
 		protected InvocableSoql.Query query;
-		/** @description The current row's value for the condition's field **/
+		/** @description The current row's value for the condition's field */
 		protected Object rowValue;
-		/** @description Each variant's value for the condition, by position **/
+		/** @description Each variant's value for the condition, by position */
 		protected List<Object> values;
 
 		/**
@@ -3266,7 +3266,7 @@ public inherited sharing class InvocableSoql {
 			return isList ? (List<Object>) value : new List<Object>{ value };
 		}
 
-		/** @description Opens every variant, until it has the rows it keeps **/
+		/** @description Opens every variant, until it has the rows it keeps */
 		private void openAllPositions() {
 			for (Integer position = 0; position < this.values?.size(); position++) {
 				this.openPositions?.add(position);
@@ -3274,13 +3274,13 @@ public inherited sharing class InvocableSoql {
 		}
 	}
 
-	/** @description Checks Equals, In, Not Equals, and Not In by key, so a row's key looks up its variants **/
+	/** @description Checks Equals, In, Not Equals, and Not In by key, so a row's key looks up its variants */
 	private class KeyMatcher extends InvocableSoql.ConditionMatcher {
-		/** @description Not Equals and Not In match the variants without the row's key **/
+		/** @description Not Equals and Not In match the variants without the row's key */
 		private Boolean isNegated;
-		/** @description Each key's variants **/
+		/** @description Each key's variants */
 		private Map<String, Set<Integer>> positionsByKey = new Map<String, Set<Integer>>{};
-		/** @description The variants with the current row's key, looked up once for every check of the row **/
+		/** @description The variants with the current row's key, looked up once for every check of the row */
 		private Set<Integer> rowPositions;
 
 		/**
@@ -3298,7 +3298,7 @@ public inherited sharing class InvocableSoql {
 			this.addVariants();
 		}
 
-		/** @description Indexes every variant's values **/
+		/** @description Indexes every variant's values */
 		private void addVariants() {
 			for (Integer position = 0; position < this.values?.size(); position++) {
 				this.addVariant(position);
@@ -3391,11 +3391,11 @@ public inherited sharing class InvocableSoql {
 		}
 	}
 
-	/** @description Checks Is Null: whether the field is blank, for true, or has a value, for false **/
+	/** @description Checks Is Null: whether the field is blank, for true, or has a value, for false */
 	private class NullCheckMatcher extends InvocableSoql.ConditionMatcher {
-		/** @description The variants whose check is true, which find blank fields **/
+		/** @description The variants whose check is true, which find blank fields */
 		private Set<Integer> blankPositions = new Set<Integer>{};
-		/** @description The variants whose check is false, which find filled fields **/
+		/** @description The variants whose check is false, which find filled fields */
 		private Set<Integer> filledPositions = new Set<Integer>{};
 
 		/**
@@ -3437,7 +3437,7 @@ public inherited sharing class InvocableSoql {
 			return this.values?.get(position) == (this.rowValue == null);
 		}
 
-		/** @description Sorts each variant into blank or filled by its check, which is always true or false **/
+		/** @description Sorts each variant into blank or filled by its check, which is always true or false */
 		private void groupVariants() {
 			for (Integer position = 0; position < this.values?.size(); position++) {
 				Boolean isNullCheck = (Boolean) this.values?.get(position);
@@ -3447,13 +3447,13 @@ public inherited sharing class InvocableSoql {
 		}
 	}
 
-	/** @description Checks Starts With, Ends With, Contains, and simple Like patterns **/
+	/** @description Checks Starts With, Ends With, Contains, and simple Like patterns */
 	private class PatternMatcher extends InvocableSoql.ConditionMatcher {
-		/** @description Each variant's pattern, indexed so the row's key looks up its matches **/
+		/** @description Each variant's pattern, indexed so the row's key looks up its matches */
 		private InvocableSoql.LikePatternIndex patternIndex = new InvocableSoql.LikePatternIndex();
-		/** @description Each variant's pattern, by position **/
+		/** @description Each variant's pattern, by position */
 		private List<InvocableSoql.LikePattern> patterns = new List<InvocableSoql.LikePattern>{};
-		/** @description The current row's value as a key, computed once for every check of the row **/
+		/** @description The current row's value as a key, computed once for every check of the row */
 		private String rowKey;
 
 		/**
@@ -3494,7 +3494,7 @@ public inherited sharing class InvocableSoql {
 			return this.patterns?.get(position)?.matches(this.rowKey);
 		}
 
-		/** @description Parses and indexes each variant's pattern **/
+		/** @description Parses and indexes each variant's pattern */
 		private void addPatterns() {
 			for (Integer position = 0; position < this.values?.size(); position++) {
 				String value = (String) this.values?.get(position);
@@ -3505,19 +3505,19 @@ public inherited sharing class InvocableSoql {
 		}
 	}
 
-	/** @description Checks Greater Than, Less Than, and their Or Equal forms on numbers, dates, and times **/
+	/** @description Checks Greater Than, Less Than, and their Or Equal forms on numbers, dates, and times */
 	private class RangeMatcher extends InvocableSoql.ConditionMatcher {
-		/** @description Each variant's bound, by position **/
+		/** @description Each variant's bound, by position */
 		private List<InvocableSoql.RangeBound> bounds = new List<InvocableSoql.RangeBound>{};
-		/** @description Whether a value equal to the bound passes, as for Greater or Equal **/
+		/** @description Whether a value equal to the bound passes, as for Greater or Equal */
 		private Boolean isInclusive;
-		/** @description Whether values above the bound pass, as for Greater Than **/
+		/** @description Whether values above the bound pass, as for Greater Than */
 		private Boolean isUpward;
-		/** @description Each variant's bound, loosest first, so a row passes a run of them from the start **/
+		/** @description Each variant's bound, loosest first, so a row passes a run of them from the start */
 		private List<InvocableSoql.RangeBound> loosestFirst = new List<InvocableSoql.RangeBound>{};
-		/** @description The current row's value as an ordinal, computed once for every check of the row **/
+		/** @description The current row's value as an ordinal, computed once for every check of the row */
 		private Decimal rowOrdinal;
-		/** @description The variants without a bound, which SOQL passes every row for, even a blank field **/
+		/** @description The variants without a bound, which SOQL passes every row for, even a blank field */
 		private Set<Integer> unbounded = new Set<Integer>{};
 
 		/**
@@ -3613,7 +3613,7 @@ public inherited sharing class InvocableSoql {
 			return (this.rowOrdinal == bound) ? this.isInclusive : (this.rowOrdinal > bound) == this.isUpward;
 		}
 
-		/** @description Adds each variant's bound **/
+		/** @description Adds each variant's bound */
 		private void addBounds() {
 			// Greater Than's loosest bound is its lowest, and Less Than's its highest
 			Integer direction = this.isUpward ? 1 : -1;
@@ -3640,13 +3640,13 @@ public inherited sharing class InvocableSoql {
 		}
 	}
 
-	/** @description A variant's range bound, sorted loosest first **/
+	/** @description A variant's range bound, sorted loosest first */
 	private class RangeBound implements Comparable {
-		/** @description 1 to sort lowest first, or -1 for highest first **/
+		/** @description 1 to sort lowest first, or -1 for highest first */
 		private Integer direction;
-		/** @description The bound, per `InvocableSoql.ValueComparer.toOrdinal`; null when blank **/
+		/** @description The bound, per `InvocableSoql.ValueComparer.toOrdinal`; null when blank */
 		private Decimal ordinal;
-		/** @description Its variant's position **/
+		/** @description Its variant's position */
 		private Integer position;
 
 		/**
@@ -3674,15 +3674,15 @@ public inherited sharing class InvocableSoql {
 		}
 	}
 
-	/** @description A distinct set of values in a batch: the interviews that share it share its query and rows **/
+	/** @description A distinct set of values in a batch: the interviews that share it share its query and rows */
 	private class Variant {
-		/** @description The variant's query with its values, rendered once for all its interviews **/
+		/** @description The variant's query with its values, rendered once for all its interviews */
 		private String queryString;
-		/** @description Null until a query fills it, so the batch can tell which variants still need one **/
+		/** @description Null until a query fills it, so the batch can tell which variants still need one */
 		private List<SObject> records;
-		/** @description Each value as JSON, to tell variants apart and find the conditions that differ **/
+		/** @description Each value as JSON, to tell variants apart and find the conditions that differ */
 		private List<String> valueKeys;
-		/** @description One value per condition, ready to bind **/
+		/** @description One value per condition, ready to bind */
 		private List<Object> values;
 
 		/**

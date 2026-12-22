@@ -5,9 +5,9 @@
 @SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs,PMD.CognitiveComplexity,PMD.CyclomaticComplexity,PMD.NcssCount')
 @IsTest
 private with sharing class InvocableSoqlTest {
-	/** @description Values for a query without conditions, which binds none **/
+	/** @description Values for a query without conditions, which binds none */
 	private static final List<Object> NO_VALUES = new List<Object>{};
-	/** @description Titles a user might type, ex: text1 = {!$Record.Title} **/
+	/** @description Titles a user might type, ex: text1 = {!$Record.Title} */
 	private static final List<String> TITLES = new List<String>{
 		'acme corp',
 		'ACME Corp',
@@ -2623,9 +2623,9 @@ private with sharing class InvocableSoqlTest {
 		return InvocableSoqlTest.mockRows(accounts);
 	}
 
-	/** @description Builds a query definition as the action's editor saves it, and the inputs Flow passes for it **/
+	/** @description Builds a query definition as the action's editor saves it, and the inputs Flow passes for it */
 	private class QueryBuilder {
-		/** @description The definition being built **/
+		/** @description The definition being built */
 		private InvocableSoql.Query query;
 
 		/**
@@ -2892,7 +2892,7 @@ private with sharing class InvocableSoqlTest {
 	 * Flow's trigger batch size of contacts, spread across accounts, with every tenth contact on none
 	 */
 	private class TriggerBatch {
-		/** @description The batch's contacts, in the order Flow sends them **/
+		/** @description The batch's contacts, in the order Flow sends them */
 		private List<Contact> contacts;
 
 		/**
@@ -2976,11 +2976,11 @@ private with sharing class InvocableSoqlTest {
 		}
 	}
 
-	/** @description Answers every query with the same rows, recording each so tests can check how it was built **/
+	/** @description Answers every query with the same rows, recording each so tests can check how it was built */
 	private class QuerySpy implements MockSoql.Simulator {
-		/** @description Each query the action ran, in order **/
+		/** @description Each query the action ran, in order */
 		private List<Soql> queries = new List<Soql>{};
-		/** @description The rows every query returns **/
+		/** @description The rows every query returns */
 		private List<SObject> rows;
 
 		/**
