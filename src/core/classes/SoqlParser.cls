@@ -14,66 +14,80 @@ public class SoqlParser {
 	/** @description Shared ValueParser instance for converting raw SOQL value tokens to Apex types */
 	private static final SoqlParser.ValueParser VALUE_PARSER = new SoqlParser.ValueParser();
 	/** @description SOQL keyword string for the ALL ROWS clause */
-	// prettier-ignore
-	private static final String ALL_ROWS_KEYWORD { get { return 'ALL ROWS'; } }
+	private static final String ALL_ROWS_KEYWORD = 'ALL ROWS';
 	/** @description SOQL keyword string for the FOR clause */
-	// prettier-ignore
-	private static final String FOR_KEYWORD { get { return 'FOR'; } }
+	private static final String FOR_KEYWORD = 'FOR';
 	/** @description SOQL keyword string for the FROM clause */
-	// prettier-ignore
-	private static final String FROM_KEYWORD { get { return 'FROM'; } }
+	private static final String FROM_KEYWORD = 'FROM';
 	/** @description SOQL keyword string for the GROUP BY clause */
-	// prettier-ignore
-	private static final String GROUP_BY_KEYWORD { get { return 'GROUP BY'; } }
+	private static final String GROUP_BY_KEYWORD = 'GROUP BY';
 	/** @description SOQL keyword string for the HAVING clause */
-	// prettier-ignore
-	private static final String HAVING_KEYWORD { get { return 'HAVING'; } }
+	private static final String HAVING_KEYWORD = 'HAVING';
 	/** @description SOQL keyword string for the LIMIT clause */
-	// prettier-ignore
-	private static final String LIMIT_KEYWORD { get { return 'LIMIT'; } }
+	private static final String LIMIT_KEYWORD = 'LIMIT';
 	/** @description SOQL keyword string for the OFFSET clause */
-	// prettier-ignore
-	private static final String OFFSET_KEYWORD { get { return 'OFFSET'; } }
+	private static final String OFFSET_KEYWORD = 'OFFSET';
 	/** @description SOQL keyword string for the ORDER BY clause */
-	// prettier-ignore
-	private static final String ORDER_BY_KEYWORD { get { return 'ORDER BY'; } }
+	private static final String ORDER_BY_KEYWORD = 'ORDER BY';
 	/** @description SOQL keyword string for the SELECT clause */
-	// prettier-ignore
-	private static final String SELECT_KEYWORD { get { return 'SELECT'; } }
+	private static final String SELECT_KEYWORD = 'SELECT';
 	/** @description SOQL keyword string for the USING SCOPE clause */
-	// prettier-ignore
-	private static final String USING_SCOPE_KEYWORD { get { return 'USING SCOPE'; } }
+	private static final String USING_SCOPE_KEYWORD = 'USING SCOPE';
 	/** @description SOQL keyword string for the WHERE clause */
-	// prettier-ignore
-	private static final String WHERE_KEYWORD { get { return 'WHERE'; } }
+	private static final String WHERE_KEYWORD = 'WHERE';
 	/** @description SOQL keyword string for the WITH clause */
-	// prettier-ignore
-	private static final String WITH_KEYWORD { get { return 'WITH'; } }
+	private static final String WITH_KEYWORD = 'WITH';
 	/** @description Maximum integer value, used as a sentinel for keyword position comparisons */
-	// prettier-ignore
-	private static final Integer MAX_INT { get { return 2147483647; } }
+	private static final Integer MAX_INT = 2147483647;
 	/** @description Ordered list of all recognized SOQL keywords used for clause position detection */
-	// prettier-ignore
-	private static final List<String> ALL_KEYWORDS {
-		get {
-			ALL_KEYWORDS = ALL_KEYWORDS ?? new List<String>{
-				SELECT_KEYWORD,
-				FROM_KEYWORD,
-				WHERE_KEYWORD,
-				GROUP_BY_KEYWORD,
-				HAVING_KEYWORD,
-				ORDER_BY_KEYWORD,
-				LIMIT_KEYWORD,
-				OFFSET_KEYWORD,
-				USING_SCOPE_KEYWORD,
-				WITH_KEYWORD,
-				FOR_KEYWORD,
-				ALL_ROWS_KEYWORD
-			};
-			return ALL_KEYWORDS;
-		}
-		private set;
-	}
+	private static final List<String> ALL_KEYWORDS = new List<String>{
+		SELECT_KEYWORD,
+		FROM_KEYWORD,
+		WHERE_KEYWORD,
+		GROUP_BY_KEYWORD,
+		HAVING_KEYWORD,
+		ORDER_BY_KEYWORD,
+		LIMIT_KEYWORD,
+		OFFSET_KEYWORD,
+		USING_SCOPE_KEYWORD,
+		WITH_KEYWORD,
+		FOR_KEYWORD,
+		ALL_ROWS_KEYWORD
+	};
+	/** @description SOQL operator symbols in matching order: longer and multi-word tokens first, so `NOT IN` isn't read as `IN` */
+	private static final List<String> OPERATOR_PRECEDENCE = new List<String>{
+		'NOT IN',
+		'NOT LIKE',
+		'!=',
+		'>=',
+		'<=',
+		'>',
+		'<',
+		'=',
+		'IN',
+		'LIKE'
+	};
+	/** @description Maps each non-LIKE operator symbol to its {@link Soql.Operator}; LIKE patterns resolve separately */
+	private static final Map<String, Soql.Operator> OPERATORS_BY_SYMBOL = new Map<String, Soql.Operator>{
+		'!=' => Soql.NOT_EQUALS,
+		'<' => Soql.LESS_THAN,
+		'<=' => Soql.LESS_OR_EQUAL,
+		'=' => Soql.EQUALS,
+		'>' => Soql.GREATER_THAN,
+		'>=' => Soql.GREATER_OR_EQUAL,
+		'IN' => Soql.IN_COLLECTION,
+		'NOT IN' => Soql.NOT_IN_COLLECTION
+	};
+	/** @description Character code of a single quote, which opens and closes string literals */
+	private static final Integer SINGLE_QUOTE = '\''.charAt(0);
+	/** @description Character code of a backslash, which escapes the character after it */
+	private static final Integer BACKSLASH = '\\'.charAt(0);
+	/** @description Character code of an opening parenthesis */
+	private static final Integer OPEN_PAREN = '('.charAt(0);
+	/** @description Character code of a closing parenthesis */
+	private static final Integer CLOSE_PAREN = ')'.charAt(0);
+	/** @description Character code of a space, the only separator keyword and operator matching accepts around a token */
+	private static final Integer SPACE = ' '.charAt(0);
 	/**
 	 * @description Parses a SOQL query string and applies the parsed clauses to the given builder
 	 * @param builder The {@link Soql.Builder} to populate with parsed clauses
@@ -157,11 +171,7 @@ public class SoqlParser {
 	 * @return The character index at which the current clause ends
 	 */
 	private Integer getClauseEndPos(SoqlParser.ParseContext ctx, String nextKeyword) {
-		if (nextKeyword == null) {
-			return ctx?.queryString?.length();
-		}
-		Integer nextPos = ctx?.positions?.get(nextKeyword);
-		return nextPos != null ? nextPos : ctx?.queryString?.length();
+		return ctx?.positions?.get(nextKeyword) ?? ctx?.queryString?.length();
 	}
 
 	/**
@@ -210,9 +220,6 @@ public class SoqlParser {
 	 */
 	private String getNextKeyword(Map<String, Integer> positions, String currentKeyword) {
 		Integer currentPos = positions?.get(currentKeyword);
-		if (currentPos == null) {
-			return null;
-		}
 		String nextKeyword = null;
 		Integer nextPos = MAX_INT;
 		for (String keyword : ALL_KEYWORDS) {
@@ -259,6 +266,27 @@ public class SoqlParser {
 	}
 
 	/**
+	 * @description Returns true if {@code index} falls outside {@code str} or on a space, so a keyword or operator
+	 * token next to it stands alone rather than being part of a longer word
+	 * @param str The string to inspect
+	 * @param index The character index just before or just after a candidate token
+	 * @return True if the index is a token boundary
+	 */
+	private static Boolean isTokenBoundary(String str, Integer index) {
+		return index < 0 || index >= str.length() || str.charAt(index) == SPACE;
+	}
+
+	/**
+	 * @description Combines parsed criteria under one logic type; a single criteria needs no wrapper.
+	 * @param parts The parsed criteria, in query order
+	 * @param type The logic type joining them, ex: ALL_CONDITIONS for AND
+	 * @return The single criteria, or a {@link Soql.ConditionalLogic} holding all of them
+	 */
+	private Soql.Criteria joinCriteria(List<Soql.Criteria> parts, Soql.LogicType type) {
+		return parts.size() == 1 ? parts[0] : new Soql.ConditionalLogic().setLogicType(type).addCondition(parts);
+	}
+
+	/**
 	 * @description Sets the ALL ROWS clause on the builder.
 	 * @param builder The {@link Soql.Builder} to modify
 	 */
@@ -282,17 +310,12 @@ public class SoqlParser {
 	 * @return A single {@link Soql.Condition} or a {@link Soql.ConditionalLogic} with ALL_CONDITIONS
 	 */
 	private Soql.Criteria parseAndExpr(String str) {
-		List<String> andParts = this.splitTopLevelKeyword(str, ' AND ');
-		if (andParts.size() == 1) {
-			String andPart = andParts?.get(0);
-			return this.parseFactor(andPart);
-		}
-		Soql.ConditionalLogic logic = new Soql.ConditionalLogic()?.setLogicType(Soql.LogicType.ALL_CONDITIONS);
-		for (String part : andParts) {
+		List<Soql.Criteria> factors = new List<Soql.Criteria>();
+		for (String part : this.splitTopLevelKeyword(str, ' AND ')) {
 			Soql.Criteria factor = this.parseFactor(part);
-			logic?.addCondition(factor);
+			factors.add(factor);
 		}
-		return logic;
+		return this.joinCriteria(factors, Soql.LogicType.ALL_CONDITIONS);
 	}
 
 	/**
@@ -303,7 +326,7 @@ public class SoqlParser {
 	 */
 	@TestVisible
 	private Soql.Condition parseCondition(String str) {
-		for (String op : OPERATORS?.precedence()) {
+		for (String op : OPERATOR_PRECEDENCE) {
 			Integer opPos = OPERATORS?.findPosition(str, op);
 			if (opPos >= 0) {
 				String fieldName = str?.substring(0, opPos)?.trim();
@@ -311,7 +334,7 @@ public class SoqlParser {
 				if (op == 'LIKE' || op == 'NOT LIKE') {
 					return this.parseLikeCondition(fieldName, op, rawValue);
 				}
-				Soql.Operator operator = OPERATORS?.resolve(op);
+				Soql.Operator operator = OPERATORS_BY_SYMBOL.get(op);
 				Object value = this.parseValue(rawValue);
 				return new Soql.Condition(fieldName, operator, value);
 			}
@@ -363,13 +386,9 @@ public class SoqlParser {
 	 */
 	private Soql.ConditionalLogic parseCriteriaLogic(String str) {
 		Soql.Criteria criteria = this.parseExpr(str);
-		if (criteria instanceof Soql.Condition) {
-			Soql.Condition condition = (Soql.Condition) criteria;
-			Soql.ConditionalLogic logic = new Soql.ConditionalLogic();
-			logic?.addCondition(condition);
-			return logic;
-		}
-		return (Soql.ConditionalLogic) criteria;
+		return criteria instanceof Soql.Condition
+			? new Soql.ConditionalLogic().addCondition(criteria)
+			: (Soql.ConditionalLogic) criteria;
 	}
 
 	/**
@@ -378,18 +397,12 @@ public class SoqlParser {
 	 * @return A {@link Soql.Criteria} tree
 	 */
 	private Soql.Criteria parseExpr(String str) {
-		List<String> orParts = this.splitTopLevelKeyword(str, ' OR ');
-		if (orParts.size() == 1) {
-			String orPart = orParts?.get(0);
-			return this.parseAndExpr(orPart);
-		}
-		Soql.ConditionalLogic logic = new Soql.ConditionalLogic();
-		logic?.setLogicType(Soql.LogicType.ANY_CONDITIONS);
-		for (String part : orParts) {
+		List<Soql.Criteria> andExprs = new List<Soql.Criteria>();
+		for (String part : this.splitTopLevelKeyword(str, ' OR ')) {
 			Soql.Criteria andExpr = this.parseAndExpr(part);
-			logic?.addCondition(andExpr);
+			andExprs.add(andExpr);
 		}
-		return logic;
+		return this.joinCriteria(andExprs, Soql.LogicType.ANY_CONDITIONS);
 	}
 
 	/**
@@ -403,11 +416,18 @@ public class SoqlParser {
 		Integer lastIndex = (trimmed?.length() ?? 0) - 1;
 		Integer closeParen = this.findMatchingParen(trimmed, 0);
 		Boolean isWrapped = trimmed?.startsWith('(') == true && closeParen == lastIndex;
-		if (isWrapped) {
-			String body = trimmed?.substring(1, trimmed?.length() - 1)?.trim();
-			return this.parseExpr(body);
-		}
-		return this.parseCondition(trimmed);
+		return isWrapped ? this.parseParenthesizedExpr(trimmed) : this.parseCondition(trimmed);
+	}
+
+	/**
+	 * @description Parses a sub-expression wrapped in parentheses, ex: {@code (A = 1 OR B = 2)}, by parsing what is
+	 * between them.
+	 * @param wrapped The sub-expression, including its outer parentheses
+	 * @return A {@link Soql.Criteria} tree
+	 */
+	private Soql.Criteria parseParenthesizedExpr(String wrapped) {
+		String body = wrapped?.substring(1, wrapped?.length() - 1)?.trim();
+		return this.parseExpr(body);
 	}
 
 	/**
@@ -609,20 +629,15 @@ public class SoqlParser {
 	 * @return The position immediately after the last delimiter found, or 0 if none
 	 */
 	private Integer findParts(String str, String delimiter, List<String> parts) {
-		Integer parenDepth = 0;
-		Boolean inString = false;
+		SoqlParser.TopLevelTracker tracker = new SoqlParser.TopLevelTracker();
 		Integer lastPos = 0;
 		for (Integer i = 0; i <= str.length() - delimiter.length(); i++) {
-			String character = str.substring(i, i + 1);
-			if (QUOTES?.isUnescapedQuote(str, i)) {
-				inString = (inString == false);
-			} else if (inString == false) {
-				parenDepth += character == '(' ? 1 : character == ')' ? -1 : 0;
-				if (parenDepth == 0 && this.isDelimiterAt(str, i, delimiter)) {
-					parts.add(str.substring(lastPos, i));
-					lastPos = i + delimiter.length();
-					i = lastPos - 1;
-				}
+			if (tracker.trackCharacter(str, i) && this.isDelimiterAt(str, i, delimiter)) {
+				String part = str.substring(lastPos, i);
+				parts.add(part);
+				lastPos = i + delimiter.length();
+				// Skipping the delimiter's characters leaves the tracker correct: no delimiter has a quote or paren
+				i = lastPos - 1;
 			}
 		}
 		return lastPos;
@@ -656,38 +671,9 @@ public class SoqlParser {
 
 	// **** INNER **** //
 	/**
-	 * @description Maps SOQL operator symbols to their {@link Soql.Operator} enum values,
-	 * ordered by precedence (multi-word and longer tokens first to prevent partial matches).
+	 * @description Finds top-level SOQL operator tokens, ex: {@code !=} or {@code NOT IN}, in a condition expression.
 	 */
 	private class OperatorLexer {
-		/**
-		 * @description Returns SOQL operator symbols ordered by matching precedence, longest first
-		 * @return An ordered list of operator symbol strings
-		 */
-		private List<String> precedence() {
-			// prettier-ignore
-			return new List<String>{ 'NOT IN', 'NOT LIKE', '!=', '>=', '<=', '>', '<', '=', 'IN', 'LIKE' };
-		}
-
-		/**
-		 * @description Resolves an operator symbol string to its {@link Soql.Operator} enum value
-		 * @param symbol The operator symbol (e.g. {@code !=}, {@code IN}, {@code LIKE})
-		 * @return The corresponding {@link Soql.Operator}, or null if unrecognized
-		 */
-		private Soql.Operator resolve(String symbol) {
-			// prettier-ignore
-			return new Map<String, Soql.Operator>{
-				'!=' => Soql.NOT_EQUALS,
-				'<' => Soql.LESS_THAN,
-				'<=' => Soql.LESS_OR_EQUAL,
-				'=' => Soql.EQUALS,
-				'>' => Soql.GREATER_THAN,
-				'>=' => Soql.GREATER_OR_EQUAL,
-				'IN' => Soql.IN_COLLECTION,
-				'NOT IN' => Soql.NOT_IN_COLLECTION
-			}.get(symbol);
-		}
-
 		/**
 		 * @description Finds the character index of the first top-level occurrence of {@code operator}
 		 * in {@code str}, skipping occurrences inside parentheses or string literals
@@ -696,20 +682,14 @@ public class SoqlParser {
 		 * @return The index of the operator, or -1 if not found
 		 */
 		private Integer findPosition(String str, String operator) {
-			Integer parenDepth = 0;
-			Boolean inString = false;
-			for (Integer i = 0; i <= str.length() - operator.length(); i++) {
-				String character = str.substring(i, i + 1);
-				if (QUOTES?.isUnescapedQuote(str, i)) {
-					inString = (inString == false);
-				} else if (inString == false) {
-					parenDepth += character == '(' ? 1 : character == ')' ? -1 : 0;
-					if (parenDepth == 0 && this.isOperatorAt(str, i, operator)) {
-						return i;
-					}
+			SoqlParser.TopLevelTracker tracker = new SoqlParser.TopLevelTracker();
+			Integer position = -1;
+			for (Integer i = 0; position < 0 && i <= str.length() - operator.length(); i++) {
+				if (tracker.trackCharacter(str, i) && this.isOperatorAt(str, i, operator)) {
+					position = i;
 				}
 			}
-			return -1;
+			return position;
 		}
 
 		/**
@@ -721,13 +701,14 @@ public class SoqlParser {
 		 * @return True if the operator matches at this position with valid word boundaries
 		 */
 		private Boolean isOperatorAt(String str, Integer i, String operator) {
-			return str.substring(i, i + operator.length()).toUpperCase() == operator &&
-				this.isAtWordBoundary(str, i, operator);
+			return this.isAtWordBoundary(str, i, operator) &&
+				str.substring(i, i + operator.length()).toUpperCase() == operator;
 		}
 
 		/**
 		 * @description Returns true if the substring at position {@code i} is surrounded by spaces
-		 * or string boundaries, ensuring it is a standalone operator token
+		 * or string boundaries, ensuring it is a standalone operator token; an opening parenthesis may also
+		 * follow, ex: {@code IN(}
 		 * @param str The expression string
 		 * @param i The start index of the potential operator match
 		 * @param operator The operator symbol being tested
@@ -735,9 +716,8 @@ public class SoqlParser {
 		 */
 		private Boolean isAtWordBoundary(String str, Integer i, String operator) {
 			Integer afterPos = i + operator.length();
-			Boolean beforeOk = (i == 0 || str.substring(i - 1, i) == ' ');
-			String afterChar = afterPos < str.length() ? str.substring(afterPos, afterPos + 1) : '';
-			return beforeOk && (afterPos >= str.length() || afterChar == ' ' || afterChar == '(');
+			Boolean isAfterOk = SoqlParser.isTokenBoundary(str, afterPos) || str.charAt(afterPos) == OPEN_PAREN;
+			return SoqlParser.isTokenBoundary(str, i - 1) && isAfterOk;
 		}
 	}
 
@@ -774,7 +754,7 @@ public class SoqlParser {
 		 * @return True if the character is {@code '} and follows an even number of backslashes, which escape each other
 		 */
 		private Boolean isUnescapedQuote(String str, Integer i) {
-			Boolean isQuote = str.substring(i, i + 1) == '\'';
+			Boolean isQuote = str.charAt(i) == SINGLE_QUOTE;
 			return isQuote && this.hasEvenBackslashesBefore(str, i);
 		}
 
@@ -787,7 +767,7 @@ public class SoqlParser {
 		 */
 		private Boolean hasEvenBackslashesBefore(String str, Integer i) {
 			Integer start = i;
-			while (start > 0 && str.substring(start - 1, start) == '\\') {
+			while (start > 0 && str.charAt(start - 1) == BACKSLASH) {
 				start--;
 			}
 			return Math.mod(i - start, 2) == 0;
@@ -805,57 +785,40 @@ public class SoqlParser {
 		private final String rawQuery;
 		/** @description Uppercase version of the query string, used for case-insensitive keyword matching */
 		private final String upperQuery;
-		/** @description Tracks whether the scanner is currently inside a string literal */
-		private Boolean inString;
-		/** @description Tracks the current parenthesis nesting depth */
-		private Integer parenDepth;
+		/** @description Tracks whether each character sits inside a string literal or parentheses */
+		private final SoqlParser.TopLevelTracker tracker;
 
 		/**
 		 * @description Constructs a SoqlParser.Scanner for the given query string.
 		 * @param queryString The SOQL query string to scan
 		 */
 		private Scanner(String queryString) {
-			this.inString = false;
-			this.parenDepth = 0;
 			this.positions = new Map<String, Integer>();
 			this.rawQuery = queryString;
+			this.tracker = new SoqlParser.TopLevelTracker();
 			this.upperQuery = queryString?.toUpperCase() ?? '';
 		}
 
 		/**
 		 * @description Walks the query and returns a map of keyword to character position.
-		 * SELECT is always recorded at position 0; all other keywords are detected at top level only.
+		 * SELECT is always recorded at position 0; all other keywords are detected at top level only, and only where
+		 * a keyword could start: the beginning of the query or just after a space.
 		 * @return The keyword position map
 		 */
 		private Map<String, Integer> scan() {
 			for (Integer i = 0; i < this.upperQuery.length(); i++) {
-				this.processChar(i);
+				Boolean isTopLevel = this.tracker.trackCharacter(this.rawQuery, i);
+				if (isTopLevel && SoqlParser.isTokenBoundary(this.upperQuery, i - 1)) {
+					this.tryRecordAllKeywords(i);
+				}
 			}
 			this.positions?.put(SELECT_KEYWORD, 0);
 			return this.positions;
 		}
 
 		/**
-		 * @description Processes a single character: toggles string mode on unescaped quotes,
-		 * tracks paren depth, and attempts to record keyword positions at top level.
-		 * @param i The character index to process
-		 */
-		private void processChar(Integer i) {
-			String character = this.rawQuery.substring(i, i + 1);
-			if (QUOTES?.isUnescapedQuote(this.rawQuery, i)) {
-				this.inString = (this.inString == false);
-			} else if (character == '(' && this.inString == false) {
-				this.parenDepth++;
-			} else if (character == ')' && this.inString == false) {
-				this.parenDepth--;
-			} else if (this.parenDepth == 0 && this.inString == false) {
-				this.tryRecordAllKeywords(i);
-			}
-		}
-
-		/**
 		 * @description Attempts to match and record every non-SELECT keyword at position {@code i}.
-		 * @param i The character index to test
+		 * @param i The character index to test, already known to follow a word boundary
 		 */
 		private void tryRecordAllKeywords(Integer i) {
 			for (String keyword : ALL_KEYWORDS) {
@@ -866,22 +829,49 @@ public class SoqlParser {
 		}
 
 		/**
-		 * @description Records {@code keyword} at position {@code i} if the query text matches it
-		 * there with valid surrounding word boundaries, and it has not already been recorded.
+		 * @description Records {@code keyword} at position {@code i} if it has not already been recorded and the
+		 * query text matches it there, followed by a word boundary. The cheap checks run before the substring.
 		 * @param keyword The keyword to attempt to match
-		 * @param i The character index to test
+		 * @param i The character index to test, already known to follow a word boundary
 		 */
 		private void tryRecordKeyword(String keyword, Integer i) {
 			Integer endIndex = i + keyword.length();
-			if (endIndex > this.upperQuery.length() || this.upperQuery.substring(i, endIndex) != keyword) {
-				return;
-			}
-			Boolean beforeOk = (i == 0 || this.upperQuery.substring(i - 1, i) == ' ');
-			Boolean afterOk = (endIndex >= this.upperQuery.length() ||
-			this.upperQuery.substring(endIndex, endIndex + 1) == ' ');
-			if (beforeOk && afterOk && this.positions?.containsKey(keyword) == false) {
+			Boolean isCandidate =
+				this.positions?.containsKey(keyword) == false &&
+				endIndex <= this.upperQuery.length() &&
+				SoqlParser.isTokenBoundary(this.upperQuery, endIndex);
+			if (isCandidate && this.upperQuery.substring(i, endIndex) == keyword) {
 				this.positions?.put(keyword, i);
 			}
+		}
+	}
+
+	/**
+	 * @description Tracks string-literal and parenthesis state while a caller walks a SOQL string one character at a
+	 * time, so the caller can tell whether a character sits at the top level.
+	 */
+	private class TopLevelTracker {
+		/** @description Whether the walk is currently inside a string literal */
+		private Boolean inString = false;
+		/** @description The current parenthesis nesting depth */
+		private Integer parenDepth = 0;
+
+		/**
+		 * @description Updates the state for the character at {@code index}: an unescaped quote toggles string mode,
+		 * and a parenthesis outside a string changes the depth.
+		 * @param str The string being walked
+		 * @param index The character index to visit
+		 * @return True if the character is not a quote and sits outside string literals and parentheses
+		 */
+		private Boolean trackCharacter(String str, Integer index) {
+			Boolean isQuote = QUOTES?.isUnescapedQuote(str, index);
+			if (isQuote) {
+				this.inString = (this.inString == false);
+			} else if (this.inString == false) {
+				Integer character = str.charAt(index);
+				this.parenDepth += character == OPEN_PAREN ? 1 : character == CLOSE_PAREN ? -1 : 0;
+			}
+			return isQuote == false && this.inString == false && this.parenDepth == 0;
 		}
 	}
 

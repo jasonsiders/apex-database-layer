@@ -6,6 +6,7 @@ import {
 	findItem,
 	getChildSections,
 	getRootSections,
+	GLOBAL_CONSTANT_PREFIX,
 	isAssignable,
 	parseInput,
 	parsePath,
@@ -14,7 +15,6 @@ import {
 	resolveItem
 } from "c/flowResourceMenu";
 
-const GLOBAL_CONSTANT_PREFIX = "$GlobalConstant.";
 // The text each typed input takes as a literal of its type; anything else is text. Dates also need a real day,
 // which isCalendarDate checks
 const LITERAL_PATTERNS = {
@@ -607,9 +607,7 @@ export default class FlowResourcePicker extends LightningElement {
 		} else {
 			this._refreshSelection();
 		}
-		this._isDirty = false;
-		this._isEditing = false;
-		this._close();
+		this._endEditing();
 	}
 
 	/**
@@ -650,6 +648,15 @@ export default class FlowResourcePicker extends LightningElement {
 				: { name: this.name, value, valueDataType };
 			this.dispatchEvent(new CustomEvent("change", { detail }));
 		}
+	}
+
+	/**
+	 * @description Ends typing and closes the menu, once the value is saved or restored.
+	 */
+	_endEditing() {
+		this._isDirty = false;
+		this._isEditing = false;
+		this._close();
 	}
 
 	/**
@@ -850,9 +857,7 @@ export default class FlowResourcePicker extends LightningElement {
 			const valueDataType = toValueDataType(item);
 			this._emitChange(item.value, valueDataType, item);
 		}
-		this._isDirty = false;
-		this._isEditing = false;
-		this._close();
+		this._endEditing();
 	}
 
 	/**

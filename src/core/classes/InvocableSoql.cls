@@ -125,8 +125,7 @@ public inherited sharing class InvocableSoql {
 	 */
 	@AuraEnabled
 	public static Boolean isSystemModeWithoutSharing() {
-		String parameter = DatabaseLayer.Utils?.getParameter(InvocableSoql.WITHOUT_SHARING_PARAMETER);
-		return parameter == 'true';
+		return DatabaseLayer.Utils?.isParameterEnabled(InvocableSoql.WITHOUT_SHARING_PARAMETER) == true;
 	}
 
 	/**
@@ -147,6 +146,30 @@ public inherited sharing class InvocableSoql {
 			}
 		}
 		return options;
+	}
+
+	// **** PRIVATE **** //
+	/**
+	 * @description How a logic token changes the parenthesis depth
+	 * @param token A condition number, AND, OR, NOT, or a parenthesis
+	 * @return 1 for an opening parenthesis, -1 for a closing one, and 0 for anything else
+	 */
+	private static Integer getDepthChange(String token) {
+		Integer opening = (token == '(') ? 1 : 0;
+		return (token == ')') ? -1 : opening;
+	}
+
+	/**
+	 * @description Lists the condition numbers for a number of conditions
+	 * @param conditionCount The number of conditions
+	 * @return The numbers from 1 to the number of conditions
+	 */
+	private static List<Integer> listConditionNumbers(Integer conditionCount) {
+		List<Integer> conditionNumbers = new List<Integer>{};
+		for (Integer conditionNumber = 1; conditionNumber <= conditionCount; conditionNumber++) {
+			conditionNumbers?.add(conditionNumber);
+		}
+		return conditionNumbers;
 	}
 
 	// **** INNER **** //
@@ -1303,15 +1326,11 @@ public inherited sharing class InvocableSoql {
 		 */
 		private InvocableSoql.ConditionLogic initLogic() {
 			String logic = this.getLogicName();
-			List<String> numbers = new List<String>{};
-			for (Integer index = 1; index <= this.conditions?.size(); index++) {
-				String conditionNumber = String.valueOf(index);
-				numbers?.add(conditionNumber);
-			}
+			Integer conditionCount = this.conditions?.size();
+			List<Integer> numbers = InvocableSoql.listConditionNumbers(conditionCount);
 			Boolean isPreset = logic == 'AND' || logic == 'OR';
 			String expanded = isPreset ? String.join(numbers, ' ' + logic + ' ') : logic;
 			InvocableSoql.ConditionLogic conditionLogic = new InvocableSoql.ConditionLogic(expanded);
-			Integer conditionCount = this.conditions?.size();
 			if (isPreset == false && conditionLogic?.isValid(conditionCount) == false) {
 				throw new IllegalArgumentException('Invalid condition logic: ' + this.conditionLogic);
 			}
@@ -1750,8 +1769,7 @@ public inherited sharing class InvocableSoql {
 			List<Integer> openNots = new List<Integer>{};
 			InvocableSoql.ConditionLogic logic = this.query?.logic;
 			for (String token : logic?.tokens) {
-				depth += (token == '(') ? 1 : 0;
-				depth -= (token == ')') ? 1 : 0;
+				depth += InvocableSoql.getDepthChange(token);
 				String rendered = this.renderToken(token);
 				output = this.appendToken(output, rendered);
 				Boolean isOperandEnd = token == ')' || token?.isNumeric() == true;
@@ -2087,19 +2105,31 @@ public inherited sharing class InvocableSoql {
 			Set<Integer> positions = new Set<Integer>{};
 			this.addMatches(positions, this.exact, key ?? '');
 			if (key != null) {
-				for (Integer length : this.prefixes?.keySet()) {
-					Map<String, Set<Integer>> keyed = this.prefixes?.get(length);
-					String prefix = key?.left(length);
-					this.addMatches(positions, keyed, prefix);
-				}
-				for (Integer length : this.suffixes?.keySet()) {
-					Map<String, Set<Integer>> keyed = this.suffixes?.get(length);
-					String suffix = key?.right(length);
-					this.addMatches(positions, keyed, suffix);
-				}
+				this.matchAffixes(positions, this.prefixes, key, true);
+				this.matchAffixes(positions, this.suffixes, key, false);
 				this.matchSubstrings(positions, key);
 			}
 			return positions;
+		}
+
+		/**
+		 * @description Looks up the value's prefix, or suffix, of each pattern length
+		 * @param positions The matches so far, which receive these
+		 * @param byLength Prefix or suffix patterns, by key, by key length
+		 * @param key A field value's key
+		 * @param isPrefix Whether to look up the value's start, rather than its end
+		 */
+		private void matchAffixes(
+			Set<Integer> positions,
+			Map<Integer, Map<String, Set<Integer>>> byLength,
+			String key,
+			Boolean isPrefix
+		) {
+			for (Integer length : byLength?.keySet()) {
+				Map<String, Set<Integer>> keyed = byLength?.get(length);
+				String affix = isPrefix ? key?.left(length) : key?.right(length);
+				this.addMatches(positions, keyed, affix);
+			}
 		}
 
 		/**
@@ -2712,10 +2742,8 @@ public inherited sharing class InvocableSoql {
 		 */
 		private Boolean namesConditions(Integer conditionCount) {
 			Set<Integer> named = this.findConditionNumbers();
-			Set<Integer> conditionNumbers = new Set<Integer>{};
-			for (Integer conditionNumber = 1; conditionNumber <= conditionCount; conditionNumber++) {
-				conditionNumbers?.add(conditionNumber);
-			}
+			List<Integer> numbers = InvocableSoql.listConditionNumbers(conditionCount);
+			Set<Integer> conditionNumbers = new Set<Integer>(numbers);
 			return named?.equals(conditionNumbers) == true;
 		}
 
@@ -2742,8 +2770,7 @@ public inherited sharing class InvocableSoql {
 			Integer depth = 0;
 			Boolean hasOr = false;
 			for (String token : this.tokens) {
-				depth += (token == '(') ? 1 : 0;
-				depth -= (token == ')') ? 1 : 0;
+				depth += InvocableSoql.getDepthChange(token);
 				hasOr = hasOr || (token == 'OR' && depth == 0);
 			}
 			return hasOr;
@@ -2761,8 +2788,7 @@ public inherited sharing class InvocableSoql {
 			Boolean isValid = true;
 			for (String token : this.tokens) {
 				Boolean isOperand = token == 'NOT' || token == '(' || token?.isNumeric() == true;
-				depth += (token == '(') ? 1 : 0;
-				depth -= (token == ')') ? 1 : 0;
+				depth += InvocableSoql.getDepthChange(token);
 				isValid = isValid && isOperand == isOperandNext && depth >= 0;
 				isOperandNext = token == 'AND' || token == 'OR' || token == 'NOT' || token == '(';
 			}
@@ -2838,7 +2864,7 @@ public inherited sharing class InvocableSoql {
 				if (joinedOperator != operator) {
 					throw new IllegalArgumentException('Invalid condition logic: ' + this.text);
 				}
-				if (joined?.operator != operator) {
+				if (joined == null) {
 					joined = new InvocableSoql.LogicNode(operator, null);
 					joined?.children?.add(result);
 					result = joined;
@@ -3087,9 +3113,21 @@ public inherited sharing class InvocableSoql {
 		 * @return Their positions
 		 */
 		public override Set<Integer> match() {
-			Set<Integer> others = this.isNegated ? this.openPositions?.clone() : null;
-			others?.removeAll(this.rowPositions);
-			return others ?? this.rowPositions;
+			return this.isNegated ? this.findOthers() : this.rowPositions;
+		}
+
+		/**
+		 * @description Finds the open variants without the row's key, for Not Equals and Not In. Most rows hold none of
+		 * the variants' keys, so those get the open variants as is, rather than a copy per row
+		 * @return Their positions
+		 */
+		private Set<Integer> findOthers() {
+			Set<Integer> others = this.openPositions;
+			if (this.rowPositions?.isEmpty() == false) {
+				others = this.openPositions?.clone();
+				others?.removeAll(this.rowPositions);
+			}
+			return others;
 		}
 
 		/**

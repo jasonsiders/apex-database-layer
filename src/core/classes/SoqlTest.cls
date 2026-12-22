@@ -124,14 +124,12 @@ private class SoqlTest {
 		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
 
 		Test.startTest();
-		Exception caughtError;
 		try {
 			// Negative parameters are not allowed!
 			soql?.getCursor()?.fetch(0, -1);
 			Assert.fail('Did not throw a Soql.InvalidParameterValueException for batch fetch params');
 		} catch (Soql.InvalidParameterValueException error) {
 			// As expected...
-			caughtError = error;
 		}
 		Test.stopTest();
 	}
@@ -2343,13 +2341,11 @@ private class SoqlTest {
 
 		Test.startTest();
 		// Subquery is never an instance of Soql!
-		Exception caughtError;
 		try {
 			builder?.toSoql();
 			Assert.fail('Did not throw a System.TypeException');
 		} catch (System.TypeException error) {
 			// As expected...
-			caughtError = error;
 		}
 		Test.stopTest();
 	}
@@ -2519,14 +2515,12 @@ private class SoqlTest {
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
 
 		Test.startTest();
-		Exception caughtError;
 		try {
 			// Can't query w/a null FROM object:
 			DatabaseLayer.Soql.newQuery((SObjectType) null)?.toSoql()?.query();
 			Assert.fail('Did not throw an Exception');
 		} catch (Exception error) {
 			// As expected...
-			caughtError = error;
 		}
 		Test.stopTest();
 

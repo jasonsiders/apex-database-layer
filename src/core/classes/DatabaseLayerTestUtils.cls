@@ -17,16 +17,23 @@ global class DatabaseLayerTestUtils {
 	 * @param className The fully-qualified Apex class name to use for both DML and SOQL pre/post processing
 	 */
 	global static void initDmlAndSoqlPlugins(String className) {
-		DatabaseLayerParameter__mdt dmlParam = new DatabaseLayerParameter__mdt(
-			DeveloperName = 'DmlPreAndPostProcessor',
-			Value__c = className
-		);
-		DatabaseLayerParameter__mdt soqlParam = new DatabaseLayerParameter__mdt(
-			DeveloperName = 'SoqlPreAndPostProcessor',
-			Value__c = className
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(dmlParam)?.add(soqlParam);
+		DatabaseLayerTestUtils.mockParameter('DmlPreAndPostProcessor', className);
+		DatabaseLayerTestUtils.mockParameter('SoqlPreAndPostProcessor', className);
 		DatabaseLayer.Plugins.init();
+	}
+
+	/**
+	 * @description Adds a DatabaseLayerParameter__mdt record to the mock, alongside any already mocked. Does not
+	 * re-initialize plugins, so callers that need the parameter applied call `DatabaseLayer.Plugins.init()` themselves
+	 * @param developerName The parameter's DeveloperName, ex: `SoqlQuoteAllStrings`
+	 * @param value The parameter's value, ex: `true`
+	 */
+	public static void mockParameter(String developerName, String value) {
+		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
+			DeveloperName = developerName,
+			Value__c = value
+		);
+		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
 	}
 
 	/**
@@ -89,11 +96,7 @@ global class DatabaseLayerTestUtils {
 	 * @param value The parameter's value, ex: `true`
 	 */
 	private static void mockQuoteAllStrings(String value) {
-		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
-			DeveloperName = 'SoqlQuoteAllStrings',
-			Value__c = value
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
+		DatabaseLayerTestUtils.mockParameter('SoqlQuoteAllStrings', value);
 		DatabaseLayer.Plugins.init();
 	}
 

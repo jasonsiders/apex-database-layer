@@ -3,7 +3,7 @@
  * parents' fields through its relationships, as deep as SOQL allows.
  */
 import getFields from "@salesforce/apex/InvocableSoql.getFields";
-import { initSection, parsePath } from "c/flowResourceMenu";
+import { initSection, joinPath, parsePath } from "c/flowResourceMenu";
 
 // SOQL rejects a seventh relationship: "cannot query foreign key relationships more than 5 levels away from the root"
 const MAX_RELATIONSHIPS = 6;
@@ -195,20 +195,6 @@ function findSharedLabels(fields) {
 		labels.add(field.label);
 	});
 	return shared;
-}
-
-/**
- * @description Extends a parent's path by one step
- * @param {Object} parent The drilled-into relationship's option, or null at the top
- * @param {String} name The step's API name
- * @param {String} label The step's label
- * @returns {Object} `{ value, pathLabel, trailLabels }`, ex: `Account.Name`, `Account ID > Account Name`, and
- * each step's label
- */
-function joinPath(parent, name, label) {
-	const trailLabels = [...(parent?.trailLabels ?? []), label];
-	const value = parent ? `${parent.value}.${name}` : name;
-	return { value, pathLabel: trailLabels.join(" > "), trailLabels };
 }
 
 /**

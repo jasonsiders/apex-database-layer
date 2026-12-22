@@ -1,7 +1,14 @@
 import { api, wire } from "lwc";
 import getObjects from "@salesforce/apex/InvocableSoql.getObjects";
 import isSystemModeWithoutSharing from "@salesforce/apex/InvocableSoql.isSystemModeWithoutSharing";
-import { DATE_LITERAL_PATTERN, REFERENCE, REQUIRED_ERROR, compareLabels, toBooleanConstant } from "c/flowResourceMenu";
+import {
+	DATE_LITERAL_PATTERN,
+	GLOBAL_CONSTANTS,
+	REFERENCE,
+	REQUIRED_ERROR,
+	compareLabels,
+	toBooleanConstant
+} from "c/flowResourceMenu";
 import FlowPropertyEditor, { ACCESS_LEVELS, NONE_OPTION } from "c/flowPropertyEditor";
 import { resolveField } from "c/soqlFieldMenu";
 import {
@@ -10,8 +17,7 @@ import {
 	SLOT_COUNT,
 	SLOT_PREFIXES,
 	dropCoveredFields,
-	hasMixedOperators,
-	isWellFormed,
+	isValidLogic,
 	parseDefinition,
 	toKind,
 	toSlotNames,
@@ -107,11 +113,8 @@ const FLOW_TYPES = {
 };
 // Flow saves Boolean and blank literals as global constants; the definition holds their text. A Map, since typed text
 // like "toString" would read an inherited property of an object
-const GLOBAL_CONSTANT_VALUES = new Map([
-	["$GlobalConstant.EmptyString", ""],
-	["$GlobalConstant.False", "false"],
-	["$GlobalConstant.True", "true"]
-]);
+const GLOBAL_CONSTANT_ENTRIES = GLOBAL_CONSTANTS.map((constant) => [constant.value, constant.text]);
+const GLOBAL_CONSTANT_VALUES = new Map(GLOBAL_CONSTANT_ENTRIES);
 const LOGIC_OPTIONS = [
 	{ label: "All Conditions Are Met (AND)", value: "AND" },
 	{ label: "Any Condition Is Met (OR)", value: "OR" },
@@ -162,6 +165,13 @@ const USAGES = [
 	{ label: "All Rows (include deleted and archived records)", value: "ALL_ROWS" },
 	{ label: "For Update (lock the records for this transaction)", value: "FOR_UPDATE" }
 ];
+/**
+ * @description Copies a list without one of its items
+ * @param {Array} items The list
+ * @param {Number} index The position of the item to leave out
+ * @returns {Array} The other items, in order
+ */
+const removeItem = (items, index) => items.filter((_, position) => position !== index);
 
 /**
  * @description Custom Property Editor for `SOQL: Get Record(s)` (`InvocableSoql`). Mirrors Flow Builder's Get Records:
@@ -527,7 +537,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			return number === removed ? "?" : String(number > removed ? number - 1 : number);
 		};
 		const logic = this._definition.conditionLogic;
-		const conditions = this._definition.conditions.filter((_, position) => position !== index);
+		const conditions = removeItem(this._definition.conditions, index);
 		const conditionLogic = this.isCustomLogic ? logic.replace(/\d+/g, renumber) : logic;
 		this._updateDefinition({ conditions, conditionLogic });
 	}
@@ -538,7 +548,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 */
 	handleRemoveField(event) {
 		const index = Number(event.target.dataset.index);
-		const fields = this._definition.fields.filter((_, position) => position !== index);
+		const fields = removeItem(this._definition.fields, index);
 		this._updateDefinition({ fields });
 	}
 
@@ -548,7 +558,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 */
 	handleRemoveSort(event) {
 		const index = Number(event.target.dataset.index);
-		const orderBy = this._definition.orderBy.filter((_, position) => position !== index);
+		const orderBy = removeItem(this._definition.orderBy, index);
 		this._updateDefinition({ orderBy });
 	}
 
@@ -606,9 +616,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 * @returns {String} The slot's name, or null when all of them are taken
 	 */
 	_findFreeSlot(prefix, index) {
-		const used = this._definition.conditions
-			.filter((condition, position) => position !== index)
-			.map((condition) => condition.slot);
+		const used = removeItem(this._definition.conditions, index).map((condition) => condition.slot);
 		return toSlotNames(prefix).find((name) => !used.includes(name)) ?? null;
 	}
 
@@ -619,7 +627,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 * @returns {Array} Id and the other rows' fields, with null for rows not yet picked
 	 */
 	_findOtherFields(index) {
-		const otherFields = this._definition.fields.filter((_, position) => position !== index);
+		const otherFields = removeItem(this._definition.fields, index);
 		return ["Id", ...otherFields];
 	}
 
@@ -953,13 +961,8 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	 */
 	_validateLogic() {
 		const logic = this._definition.conditionLogic ?? "";
-		const numbers = new Set((logic.match(/\d+/g) ?? []).map(Number));
-		const expected = this._definition.conditions.map((condition, index) => index + 1);
-		// \d, not \d+: the group repeats anyway, and \d+ in a repeated group backtracks exponentially on long digit runs
-		const isValidText = /^(\s|\d|AND|OR|NOT|\(|\))*$/i.test(logic);
-		const isExact = numbers.size === expected.length && expected.every((number) => numbers.has(number));
-		const isGrouped = !hasMixedOperators(logic);
-		const isValid = !this.isCustomLogic || (isValidText && isWellFormed(logic) && isExact && isGrouped);
+		const conditionCount = this._definition.conditions.length;
+		const isValid = !this.isCustomLogic || isValidLogic(logic, conditionCount);
 		return isValid
 			? null
 			: { key: "conditionLogic", errorString: "Enter valid condition logic, ex: 1 AND (2 OR 3)." };

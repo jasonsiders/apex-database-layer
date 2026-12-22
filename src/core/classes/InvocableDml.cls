@@ -192,8 +192,8 @@ public abstract inherited sharing class InvocableDml {
 		 */
 		public Boolean isWithoutSharing() {
 			// The parameter first, so orgs that don't opt in never parse an access level that Empty Recycle Bin ignores
-			String parameter = DatabaseLayer.Utils?.getParameter(InvocableDml.WITHOUT_SHARING_PARAMETER);
-			return parameter == 'true' && this.getAccessLevel() == System.AccessLevel.SYSTEM_MODE;
+			Boolean isOptedIn = DatabaseLayer.Utils?.isParameterEnabled(InvocableDml.WITHOUT_SHARING_PARAMETER) == true;
+			return isOptedIn && this.getAccessLevel() == System.AccessLevel.SYSTEM_MODE;
 		}
 
 		/**

@@ -109,6 +109,33 @@ export function isWellFormed(logic) {
 }
 
 /**
+ * @description Whether SOQL takes custom logic: only condition numbers, AND, OR, NOT, and parentheses, well formed,
+ * naming each condition exactly, since a condition the logic leaves out doesn't apply, with AND and OR in separate
+ * parentheses
+ * @param {String} logic The custom logic
+ * @param {Number} conditionCount How many conditions the query has
+ * @returns {Boolean} True if valid
+ */
+export function isValidLogic(logic, conditionCount) {
+	// \d, not \d+: the group repeats anyway, and \d+ in a repeated group backtracks exponentially on long digit runs
+	const isValidText = /^(\s|\d|AND|OR|NOT|\(|\))*$/i.test(logic);
+	return isValidText && isWellFormed(logic) && namesEachCondition(logic, conditionCount) && !hasMixedOperators(logic);
+}
+
+/**
+ * @description Whether custom logic names conditions 1 through the last, each at least once, and no others
+ * @param {String} logic The custom logic
+ * @param {Number} conditionCount How many conditions the query has
+ * @returns {Boolean} True if the logic's numbers are exactly the conditions'
+ */
+function namesEachCondition(logic, conditionCount) {
+	const numbers = (logic.match(/\d+/g) ?? []).map(Number);
+	const named = new Set(numbers);
+	const expected = Array.from({ length: conditionCount }, (_, index) => index + 1);
+	return named.size === conditionCount && expected.every((number) => named.has(number));
+}
+
+/**
  * @description The field whose type a condition's value takes: a boolean for Is Null, else the condition's field
  * @param {Object} field The condition's field
  * @param {String} operator The condition's operator
@@ -138,7 +165,6 @@ export function parseDefinition(json) {
 		parsed = JSON.parse(json || "{}");
 	} catch {
 		// A definition edited by hand into invalid JSON starts over, rather than breaking the editor
-		parsed = {};
 	}
 	// The editor shows Id in its fixed first row, and the query always selects it
 	const fields = (parsed.fields ?? []).filter((field) => field !== "Id");

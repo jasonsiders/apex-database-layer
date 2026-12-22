@@ -166,18 +166,15 @@ private class DatabaseLayerUtilsTest {
 	private static void shouldReturnMockedMetadata() {
 		// To force your test to use a specific DatabaseLayerParameter__mdt record, add it to the mock:
 		String parameterName = 'Test_123';
-		DatabaseLayerParameter__mdt mockParam = new DatabaseLayerParameter__mdt(
-			DeveloperName = parameterName,
-			Value__c = 'TestValue'
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(mockParam);
+		String parameterValue = 'TestValue';
+		DatabaseLayerTestUtils.mockParameter(parameterName, parameterValue);
 
 		Test.startTest();
 		String result = DatabaseLayer.Utils.getParameter(parameterName);
 		Assert.areEqual(0, Limits.getQueries(), 'Should not retrieve CMDT via SOQL');
 		Test.stopTest();
 
-		Assert.areEqual(mockParam?.Value__c, result, 'Wrong parameter value');
+		Assert.areEqual(parameterValue, result, 'Wrong parameter value');
 	}
 
 	@IsTest

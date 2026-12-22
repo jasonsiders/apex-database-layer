@@ -18,9 +18,7 @@ private class MockDmlTest {
 		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>();
 		for (Integer i = 0; i < TEST_SIZE; i++) {
 			Lead lead = (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
-			Database.LeadConvert leadToConvert = new Database.LeadConvert();
-			leadToConvert?.setLeadId(lead?.Id);
-			leadToConvert?.setConvertedStatus(convertedStatus);
+			Database.LeadConvert leadToConvert = MockDmlTest.initLeadConvert(lead?.Id, convertedStatus);
 			leadsToConvert?.add(leadToConvert);
 		}
 
@@ -54,9 +52,7 @@ private class MockDmlTest {
 	@IsTest
 	private static void shouldMockConvertWithNoOpportunity() {
 		Lead lead = (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
-		Database.LeadConvert leadToConvert = new Database.LeadConvert();
-		leadToConvert?.setConvertedStatus('Foo');
-		leadToConvert?.setLeadId(lead?.Id);
+		Database.LeadConvert leadToConvert = MockDmlTest.initLeadConvert(lead?.Id, 'Foo');
 		leadToConvert?.setDoNotCreateOpportunity(true);
 
 		Test.startTest();
@@ -75,10 +71,8 @@ private class MockDmlTest {
 		for (Integer i = 0; i < TEST_SIZE; i++) {
 			Lead lead = (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
 			leads?.put(lead?.Id, lead);
-			Database.LeadConvert leadToConvert = new Database.LeadConvert();
-			leadToConvert?.setLeadId(lead?.Id);
+			Database.LeadConvert leadToConvert = MockDmlTest.initLeadConvert(lead?.Id, 'Foo!');
 			leadToConvert?.setAccountId(account?.Id);
-			leadToConvert?.setConvertedStatus('Foo!');
 			leadsToConvert?.add(leadToConvert);
 		}
 
@@ -108,21 +102,17 @@ private class MockDmlTest {
 	private static void shouldThrowExceptionIfMissingLeadIdOnConvert() {
 		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>();
 		for (Integer i = 0; i < TEST_SIZE; i++) {
-			Lead lead = (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
-			Database.LeadConvert leadToConvert = new Database.LeadConvert();
 			// ! Missing lead id -- will cause an error
-			leadToConvert?.setConvertedStatus('Foo!');
+			Database.LeadConvert leadToConvert = MockDmlTest.initLeadConvert(null, 'Foo!');
 			leadsToConvert?.add(leadToConvert);
 		}
 
 		Test.startTest();
-		Exception caughtError;
 		try {
 			DatabaseLayer.Dml?.doConvert(leadsToConvert);
 			Assert.fail('An error was not thrown for missing Lead Id');
 		} catch (System.DmlException error) {
 			// As expected...
-			caughtError = error;
 		} finally {
 			Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		}
@@ -134,20 +124,17 @@ private class MockDmlTest {
 		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>();
 		for (Integer i = 0; i < TEST_SIZE; i++) {
 			Lead lead = (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
-			Database.LeadConvert leadToConvert = new Database.LeadConvert();
-			leadToConvert?.setLeadId(lead?.Id);
 			// ! Missing converted status -- will cause an error
+			Database.LeadConvert leadToConvert = MockDmlTest.initLeadConvert(lead?.Id, null);
 			leadsToConvert?.add(leadToConvert);
 		}
 
 		Test.startTest();
-		Exception caughtError;
 		try {
 			DatabaseLayer.Dml?.doConvert(leadsToConvert);
 			Assert.fail('An error was not thrown for missing converted status');
 		} catch (System.DmlException error) {
 			// As expected...
-			caughtError = error;
 		} finally {
 			Assert.areEqual(0, Limits.getDmlStatements(), 'Performed actual DML');
 		}
@@ -156,14 +143,11 @@ private class MockDmlTest {
 
 	@IsTest
 	private static void shouldThrowExceptionIfErrorInjectedOnConvert() {
-		DatabaseLayer.useMockDml();
 		MockDml.shouldFail();
 		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>();
 		for (Integer i = 0; i < TEST_SIZE; i++) {
 			Lead lead = (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
-			Database.LeadConvert leadToConvert = new Database.LeadConvert();
-			leadToConvert?.setLeadId(lead?.Id);
-			leadToConvert?.setConvertedStatus('Some Status');
+			Database.LeadConvert leadToConvert = MockDmlTest.initLeadConvert(lead?.Id, 'Some Status');
 			leadsToConvert?.add(leadToConvert);
 		}
 
@@ -184,12 +168,9 @@ private class MockDmlTest {
 		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>();
 		for (Integer i = 0; i < TEST_SIZE; i++) {
 			Lead lead = (Lead) new MockRecord(Lead.SObjectType)?.withId()?.toSObject();
-			Database.LeadConvert leadToConvert = new Database.LeadConvert();
-			leadToConvert?.setLeadId(lead?.Id);
-			leadToConvert?.setConvertedStatus('Some Status');
+			Database.LeadConvert leadToConvert = MockDmlTest.initLeadConvert(lead?.Id, 'Some Status');
 			leadsToConvert?.add(leadToConvert);
 		}
-		DatabaseLayer.useMockDml();
 		MockDml.shouldFail();
 
 		Test.startTest();
@@ -284,7 +265,6 @@ private class MockDmlTest {
 	@IsTest
 	private static void shouldThrowExceptionIfErrorOnDelete() {
 		List<Lead> leads = MockDmlTest.initRecords(Lead.SObjectType, true);
-		DatabaseLayer.useMockDml();
 		MockDml.shouldFail();
 
 		Test.startTest();
@@ -302,7 +282,6 @@ private class MockDmlTest {
 	@IsTest
 	private static void shouldFailSilentlyIfErrorAndNotAllOrNoneOnDelete() {
 		List<Lead> leads = MockDmlTest.initRecords(Lead.SObjectType, true);
-		DatabaseLayer.useMockDml();
 		MockDml.shouldFail();
 
 		Test.startTest();
@@ -384,7 +363,6 @@ private class MockDmlTest {
 	@IsTest
 	private static void shouldThrowExceptionIfErrorOnInsert() {
 		List<Lead> leads = MockDmlTest.initRecords(Lead.SObjectType);
-		DatabaseLayer.useMockDml();
 		MockDml.shouldFail();
 
 		Test.startTest();
@@ -402,7 +380,6 @@ private class MockDmlTest {
 	@IsTest
 	private static void shouldFailSilentlyIfErrorAndNotAllOrNoneOnInsert() {
 		List<Lead> leads = MockDmlTest.initRecords(Lead.SObjectType);
-		DatabaseLayer.useMockDml();
 		MockDml.shouldFail();
 
 		Test.startTest();
@@ -442,7 +419,6 @@ private class MockDmlTest {
 	@IsTest
 	private static void shouldThrowExceptionIfErrorOnPublish() {
 		List<BatchApexErrorEvent> events = MockDmlTest.initRecords(BatchApexErrorEvent.SObjectType);
-		DatabaseLayer.useMockDml();
 		MockDml.shouldFail();
 
 		Test.startTest();
@@ -460,7 +436,6 @@ private class MockDmlTest {
 	@IsTest
 	private static void shouldFailSilentlyIfErrorOnPublish() {
 		List<BatchApexErrorEvent> events = MockDmlTest.initRecords(BatchApexErrorEvent.SObjectType);
-		DatabaseLayer.useMockDml();
 		MockDml.shouldFail();
 
 		Test.startTest();
@@ -503,7 +478,6 @@ private class MockDmlTest {
 
 	@IsTest
 	private static void shouldThrowExceptionIfErrorOnUndelete() {
-		DatabaseLayer.useMockDml();
 		MockDml.shouldFail();
 		List<Lead> leads = MockDmlTest.initRecords(Lead.SObjectType, true);
 
@@ -522,7 +496,6 @@ private class MockDmlTest {
 	@IsTest
 	private static void shouldFailSilentlyIfErrorAndNotAllOrNoneOnUndelete() {
 		List<Lead> leads = MockDmlTest.initRecords(Lead.SObjectType, true);
-		DatabaseLayer.useMockDml();
 		MockDml.shouldFail();
 
 		Test.startTest();
@@ -603,7 +576,6 @@ private class MockDmlTest {
 
 	@IsTest
 	private static void shouldThrowExceptionIfErrorOnUpdate() {
-		DatabaseLayer.useMockDml();
 		MockDml.shouldFail();
 		List<Lead> leads = MockDmlTest.initRecords(Lead.SObjectType, true);
 
@@ -621,7 +593,6 @@ private class MockDmlTest {
 
 	@IsTest
 	private static void shouldFailSilentlyIfErrorAndNotAllOrNoneOnUpdate() {
-		DatabaseLayer.useMockDml();
 		MockDml.shouldFail();
 		List<Lead> leads = MockDmlTest.initRecords(Lead.SObjectType, true);
 
@@ -661,7 +632,6 @@ private class MockDmlTest {
 
 	@IsTest
 	private static void shouldThrowExceptionIfErrorOnUpsert() {
-		DatabaseLayer.useMockDml();
 		MockDml.shouldFail();
 		List<Lead> leads = MockDmlTest.initRecords(Lead.SObjectType, true);
 
@@ -679,7 +649,6 @@ private class MockDmlTest {
 
 	@IsTest
 	private static void shouldFailSilentlyIfErrorAndNotAllOrNoneOnUpsert() {
-		DatabaseLayer.useMockDml();
 		MockDml.shouldFail();
 		List<Lead> leads = MockDmlTest.initRecords(Lead.SObjectType, true);
 
@@ -730,11 +699,9 @@ private class MockDmlTest {
 			Dml.Operation.DO_UPDATE,
 			Account.SObjectType
 		);
-		DatabaseLayer.useMockDml();
 		MockDml.shouldFailIf(failure);
 
 		Test.startTest();
-		Exception caughtError;
 		// Inserts should succeed
 		try {
 			DatabaseLayer.Dml.doInsert(accounts);
@@ -747,7 +714,6 @@ private class MockDmlTest {
 			Assert.fail('Did not throw an error');
 		} catch (System.DmlException error) {
 			// As expected...
-			caughtError = error;
 		}
 		Test.stopTest();
 	}
@@ -756,18 +722,15 @@ private class MockDmlTest {
 	private static void shouldClearFailures() {
 		// The MockDml class provides a way to clear failures from an object
 		List<Lead> leads = MockDmlTest.initRecords(Lead.SObjectType, true);
-		DatabaseLayer.useMockDml();
 		MockDml.shouldFail();
 
 		Test.startTest();
 		// Since the DML object has a failure, it will throw an error when run:
-		Exception caughtError;
 		try {
 			DatabaseLayer.Dml?.doUpdate(leads);
 			Assert.fail('Did not throw an error');
 		} catch (System.DmlException error) {
 			// As expected...
-			caughtError = error;
 		}
 
 		// Now clear the failure and try again - an error should NOT be thrown
@@ -963,14 +926,12 @@ private class MockDmlTest {
 		MockDml.shouldFail();
 
 		Test.startTest();
-		Exception caughtError;
 		try {
 			// Updates will fail, since there isn't an Id set:
 			DatabaseLayer.Dml.doUpdate(accounts);
 			Assert.fail('Did not throw a System.DmlException');
 		} catch (System.DmlException error) {
 			// As expected...
-			caughtError = error;
 		}
 		Test.stopTest();
 
@@ -1042,6 +1003,19 @@ private class MockDmlTest {
 	}
 
 	// **** HELPER **** //
+	/**
+	 * @description Builds a lead conversion for a lead
+	 * @param leadId The lead's Id, or null to build a conversion that is missing one
+	 * @param convertedStatus The converted status, or null to build a conversion that is missing one
+	 * @return The lead conversion
+	 */
+	private static Database.LeadConvert initLeadConvert(Id leadId, String convertedStatus) {
+		Database.LeadConvert leadToConvert = new Database.LeadConvert();
+		leadToConvert?.setLeadId(leadId);
+		leadToConvert?.setConvertedStatus(convertedStatus);
+		return leadToConvert;
+	}
+
 	private static List<SObject> initRecords(SObjectType objectType, Boolean withId) {
 		List<SObject> records = new List<SObject>();
 		for (Integer i = 0; i < TEST_SIZE; i++) {

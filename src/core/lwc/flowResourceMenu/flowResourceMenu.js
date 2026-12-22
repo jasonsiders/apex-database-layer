@@ -204,10 +204,13 @@ const SCOPES = new WeakMap();
 // Each target's listed values as a set, since every menu item checks them, ex: thousands of objects
 const LISTED_VALUES = new WeakMap();
 
-const GLOBAL_CONSTANTS = [
-	{ value: "$GlobalConstant.False", label: "False", dataType: "Boolean" },
-	{ value: "$GlobalConstant.True", label: "True", dataType: "Boolean" },
-	{ value: "$GlobalConstant.EmptyString", label: "Blank Value (Empty String)", dataType: "String" }
+// Starts every global constant Flow Builder saves, ex: `$GlobalConstant.True`
+export const GLOBAL_CONSTANT_PREFIX = "$GlobalConstant.";
+// Flow Builder's global constants, each with the text a SOQL query definition saves in its place
+export const GLOBAL_CONSTANTS = [
+	{ value: `${GLOBAL_CONSTANT_PREFIX}False`, label: "False", dataType: "Boolean", text: "false" },
+	{ value: `${GLOBAL_CONSTANT_PREFIX}True`, label: "True", dataType: "Boolean", text: "true" },
+	{ value: `${GLOBAL_CONSTANT_PREFIX}EmptyString`, label: "Blank Value (Empty String)", dataType: "String", text: "" }
 ];
 
 /**
@@ -308,15 +311,9 @@ export function parseInput(text) {
 	const isComplete = isReference && trimmed.endsWith("}");
 	const body = isReference ? trimmed.slice(2) : trimmed;
 	const path = isComplete ? body.slice(0, -1) : body;
-	const lastDot = isReference ? path.lastIndexOf(".") : -1;
-	const parentEnd = Math.max(lastDot, 0);
-	return {
-		isReference,
-		isComplete,
-		path,
-		parentPath: path.slice(0, parentEnd),
-		searchTerm: path.slice(lastDot + 1)
-	};
+	// Plain text searches the top of the menu for all of it, dots included
+	const segments = isReference ? splitPath(path) : { parentPath: "", searchTerm: path };
+	return { isReference, isComplete, path, ...segments };
 }
 
 /**
@@ -327,15 +324,24 @@ export function parseInput(text) {
  */
 export function parsePath(text) {
 	const path = text?.trim() ?? "";
-	const lastDot = path.lastIndexOf(".");
 	const hasPath = path !== "";
-	return {
-		isReference: hasPath,
-		isComplete: hasPath && !path.endsWith("."),
-		path,
-		parentPath: path.slice(0, Math.max(lastDot, 0)),
-		searchTerm: path.slice(lastDot + 1)
-	};
+	const segments = splitPath(path);
+	return { isReference: hasPath, isComplete: hasPath && !path.endsWith("."), path, ...segments };
+}
+
+/**
+ * @description Extends a parent's path by one step.
+ * @param {Object} parent The drilled-into item or option, or null at the top
+ * @param {String} name The step's API name
+ * @param {String} label The step's label
+ * @returns {Object} `{ value, pathLabel, trailLabels }`, ex: `Account.Name`, `Account ID > Account Name`, and the
+ * parent's `trailLabels`, if any, then this step's label
+ */
+export function joinPath(parent, name, label) {
+	const value = parent ? `${parent.value}.${name}` : name;
+	const pathLabel = parent ? `${parent.pathLabel} > ${label}` : label;
+	const trailLabels = [...(parent?.trailLabels ?? []), label];
+	return { value, pathLabel, trailLabels };
 }
 
 /**
@@ -534,6 +540,15 @@ function initActionItems(builderContext, context, scope) {
 }
 
 /**
+ * @description Builds a global constant's item, without the text only SOQL query definitions save.
+ * @param {Object} constant The global constant's definition
+ * @returns {Object} The global constant's item
+ */
+function initConstantItem(constant) {
+	return initItem({ value: constant.value, label: constant.label, dataType: constant.dataType });
+}
+
+/**
  * @description Builds an item for an object field.
  * @param {Object} field The field's describe
  * @param {Object} parent The record the field belongs to
@@ -541,8 +556,8 @@ function initActionItems(builderContext, context, scope) {
  */
 function initFieldItem(field, parent) {
 	const dataType = FLOW_TYPES_BY_FIELD_TYPE[field.dataType] ?? "String";
-	const value = `${parent.value}.${field.apiName}`;
-	return initItem({ value, label: field.label, pathLabel: `${parent.pathLabel} > ${field.label}`, dataType });
+	const { value, pathLabel } = joinPath(parent, field.apiName, field.label);
+	return initItem({ value, label: field.label, pathLabel, dataType });
 }
 
 /**
@@ -591,15 +606,12 @@ function initFilterItem(filter, source, context) {
  * @returns {Object} `{ label, items }`
  */
 function initGlobal(global) {
+	const parent = initGlobalItem(global);
 	const items = Object.entries(global.fields).flatMap(([dataType, names]) =>
-		names.map((name) =>
-			initItem({
-				value: `${global.value}.${name}`,
-				label: name,
-				pathLabel: `${global.value} > ${name}`,
-				dataType
-			})
-		)
+		names.map((name) => {
+			const { value, pathLabel } = joinPath(parent, name, name);
+			return initItem({ value, label: name, pathLabel, dataType });
+		})
 	);
 	return { label: global.label, items };
 }
@@ -685,10 +697,12 @@ function initOutputItems(action, context) {
 	return outputs
 		.map((output) => {
 			const dataType = FLOW_TYPES_BY_OUTPUT_TYPE[output.dataType] ?? "String";
+			const label = output.label ?? output.name;
+			const { value, pathLabel } = joinPath(action, output.name, label);
 			return initItem({
-				value: `${action.value}.${output.name}`,
-				label: output.label ?? output.name,
-				pathLabel: `${action.pathLabel} > ${output.label ?? output.name}`,
+				value,
+				label,
+				pathLabel,
 				dataType,
 				objectType: output.sobjectType,
 				isCollection: output.maxOccurs > 1
@@ -721,10 +735,11 @@ function initPicklistItem(picklistValue) {
  * @returns {Object} The relationship's item
  */
 function initRelationshipItem(field, parent) {
+	const { value, pathLabel } = joinPath(parent, field.relationshipName, field.label);
 	return initItem({
-		value: `${parent.value}.${field.relationshipName}`,
+		value,
 		label: field.label,
-		pathLabel: `${parent.pathLabel} > ${field.label}`,
+		pathLabel,
 		dataType: SOBJECT,
 		// shortcut: polymorphic lookups (ex: Owner on Case) drill into their first type; list each type if users ask
 		objectType: field.referenceToInfos[0].apiName
@@ -758,7 +773,7 @@ function initResourceSections(context) {
 	const simpleVariables = variables.filter((item) => item.dataType !== SOBJECT);
 	const stages = (builderContext.stages ?? []).map(initStageItem);
 	const textTemplates = (builderContext.textTemplates ?? []).map(initTextTemplateItem);
-	const globalConstants = GLOBAL_CONSTANTS.map((constant) => initItem(constant));
+	const globalConstants = GLOBAL_CONSTANTS.map(initConstantItem);
 	const globalVariables = GLOBAL_VARIABLES.map(initGlobalItem);
 	return [
 		// Flow Builder divides quick resources from the rest of the menu
@@ -833,6 +848,17 @@ function initVariableItem(variable) {
 		objectType: variable.objectType,
 		isCollection: Boolean(variable.isCollection)
 	});
+}
+
+/**
+ * @description Splits a dotted path at its last dot, ex: `accountVar.Na` into `accountVar` and `Na`.
+ * @param {String} path The path
+ * @returns {Object} `{ parentPath, searchTerm }`, where a path without a dot has no parent and is all search term
+ */
+function splitPath(path) {
+	const lastDot = path.lastIndexOf(".");
+	const parentEnd = Math.max(lastDot, 0);
+	return { parentPath: path.slice(0, parentEnd), searchTerm: path.slice(lastDot + 1) };
 }
 
 /**

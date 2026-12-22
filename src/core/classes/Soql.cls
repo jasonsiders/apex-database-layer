@@ -20,7 +20,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 	global static final Operator CONTAINS = new Soql.ContainsOperator('LIKE');
 	global static final Operator NOT_CONTAINS = new Soql.ContainsOperator('NOT LIKE');
 	// Other constants
-	private static final Soql.LogicType DEFAULT_LOGIC_TYPE = Soql.LogicType.ALL_CONDITIONS;
 	// A bare bind name, ex: `:name`, which SoqlQuoteAllStrings leaves unquoted; an Apex name starts with a letter
 	private static final Pattern BIND_NAME = Pattern.compile(':[A-Za-z]\\w*');
 	private static final String ID_REFERENCE = 'Id';
@@ -152,9 +151,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		try {
 			this.setRowLimit(1);
 			List<SObject> results = this.query();
-			return results?.isEmpty() == false ? results?.get(0) : null;
-		} catch (Exception error) {
-			throw error;
+			return results?.isEmpty() == false ? results.get(0) : null;
 		} finally {
 			// Restore the caller's limit even when the query fails, ex: on a caught DatabaseLayer.LimitException
 			this.setRowLimit(originalLimit);
@@ -1738,8 +1735,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return True when the org opts in through the `SoqlQuoteAllStrings` parameter
 		 */
 		private Boolean quotesAllStrings() {
-			String parameter = DatabaseLayer.Utils?.getParameter(Soql.QUOTE_ALL_STRINGS_PARAMETER);
-			return parameter == 'true';
+			return DatabaseLayer.Utils?.isParameterEnabled(Soql.QUOTE_ALL_STRINGS_PARAMETER) == true;
 		}
 
 		/**
@@ -2184,29 +2180,18 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param fields List of fields in the relationship chain
 		 */
 		private void computeReferences(List<SObjectField> fields) {
-			// Generate the references to the parent field based on the ordered chain:
 			List<String> components = new List<String>();
-			String targetFieldRelationshipName;
-			Integer size = fields?.size();
-			Integer lastIndex = size - 1;
-			for (Integer i = 0; i < size; i++) {
-				SObjectField field = fields?.get(i);
+			for (SObjectField field : fields) {
 				String relationshipName = field?.getDescribe()?.getRelationshipName();
-				if (i < lastIndex) {
-					components?.add(relationshipName);
-				} else {
-					// Final field in the chain:
-					String targetFieldApiName = field?.toString();
-					components?.add(targetFieldApiName);
-					targetFieldRelationshipName = relationshipName;
-				}
+				components?.add(relationshipName);
 			}
-			// Compute the compound field's API name
-			this.fieldReference = String.join(components, '.');
-			// Compute the compound field's relationship name
-			components?.remove(lastIndex);
-			components?.add(targetFieldRelationshipName);
 			this.relationshipReference = String.join(components, '.');
+			// The API name ends in the target field itself, not its relationship
+			Integer lastIndex = fields?.size() - 1;
+			SObjectField targetField = fields?.get(lastIndex);
+			String targetFieldApiName = targetField?.toString();
+			components?.set(lastIndex, targetFieldApiName);
+			this.fieldReference = String.join(components, '.');
 		}
 	}
 
@@ -2401,17 +2386,25 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return The result of the query operation
 		 */
 		protected Object performQueryOperation() {
-			if (this.operation == Soql.Operation.AGGREGATE_QUERY) {
-				return this.doAggregateQuery();
-			} else if (this.operation == Soql.Operation.COUNT_QUERY) {
-				return this.doCountQuery();
-			} else if (this.operation == Soql.Operation.GET_CURSOR) {
-				return this.doGetCursor();
-			} else if (this.operation == Soql.Operation.GET_QUERY_LOCATOR) {
-				return this.doGetQueryLocator();
-			} else {
-				return this.doQuery();
+			Object results;
+			switch on this.operation {
+				when AGGREGATE_QUERY {
+					results = this.doAggregateQuery();
+				}
+				when COUNT_QUERY {
+					results = this.doCountQuery();
+				}
+				when GET_CURSOR {
+					results = this.doGetCursor();
+				}
+				when GET_QUERY_LOCATOR {
+					results = this.doGetQueryLocator();
+				}
+				when else {
+					results = this.doQuery();
+				}
 			}
+			return results;
 		}
 
 		/**
@@ -2797,9 +2790,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param direction The sort direction (ASCENDING or DESCENDING)
 		 */
 		global SortOrder(List<SObjectField> fields, Soql.SortDirection direction) {
-			for (SObjectField field : fields) {
-				this.fieldNames?.add(field?.toString());
-			}
+			this.addFieldNames(fields);
 			this.direction = direction;
 		}
 
@@ -2818,9 +2809,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param direction The sort direction (ASCENDING or DESCENDING)
 		 */
 		global SortOrder(List<Soql.ParentField> fields, Soql.SortDirection direction) {
-			for (Soql.ParentField field : fields) {
-				this.fieldNames?.add(field?.toString());
-			}
+			this.addFieldNames(fields);
 			this.direction = direction;
 		}
 
@@ -2854,6 +2843,17 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 
 		private String getNullOrder() {
 			return this.nullOrder?.name()?.replace('_', ' ');
+		}
+
+		/**
+		 * @description Adds each field's name to the fields to sort by, including null for a null field
+		 * @param fields SObjectFields or parent fields to sort by
+		 */
+		private void addFieldNames(List<Object> fields) {
+			for (Object field : fields) {
+				String fieldName = String.valueOf(field);
+				this.fieldNames?.add(fieldName);
+			}
 		}
 	}
 
@@ -3035,7 +3035,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			for (String whenClause : this.whenClauses) {
 				parts.add(whenClause);
 			}
-			if (this.elseFields != null && !this.elseFields.isEmpty()) {
+			if (this.elseFields?.isEmpty() == false) {
 				String fields = String.join(this.elseFields, ', ');
 				parts.add('ELSE ' + fields);
 			}
@@ -3077,14 +3077,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return The parent TypeOf instance for continued chaining
 		 */
 		global Soql.TypeOf thenSelect(List<SObjectField> fields) {
-			List<String> fieldNames = new List<String>();
-			for (SObjectField field : fields) {
-				if (field != null) {
-					fieldNames.add(field?.toString());
-				}
-			}
-			this.parent?.addWhenClause(this.objectType, fieldNames);
-			return this.parent;
+			return this.selectFields(fields);
 		}
 
 		/**
@@ -3161,14 +3154,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @return The parent TypeOf instance for continued chaining
 		 */
 		global Soql.TypeOf thenSelect(List<Soql.Selectable> fields) {
-			List<String> fieldNames = new List<String>();
-			for (Soql.Selectable field : fields) {
-				if (field != null) {
-					fieldNames.add(field?.toString());
-				}
-			}
-			this.parent?.addWhenClause(this.objectType, fieldNames);
-			return this.parent;
+			return this.selectFields(fields);
 		}
 
 		/**
@@ -3237,6 +3223,23 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 */
 		global Soql.TypeOf thenSelect(Soql.Selectable field) {
 			return this.thenSelect(field, null);
+		}
+
+		/**
+		 * @description Adds this WHEN clause to the parent with each field's name, skipping null fields
+		 * @param fields SObjectFields or Soql.Selectables to select
+		 * @return The parent TypeOf instance for continued chaining
+		 */
+		private Soql.TypeOf selectFields(List<Object> fields) {
+			List<String> fieldNames = new List<String>();
+			for (Object field : fields) {
+				if (field != null) {
+					String fieldName = String.valueOf(field);
+					fieldNames.add(fieldName);
+				}
+			}
+			this.parent?.addWhenClause(this.objectType, fieldNames);
+			return this.parent;
 		}
 	}
 }

@@ -57,7 +57,7 @@ private class MockPermissionsTest {
 
 	@IsTest
 	private static void shouldGrantToUserRunningCode() {
-		User testUser = MockPermissionsTest.insertUser();
+		User testUser = DatabaseLayerTestUtils.insertUser('Standard User');
 		Boolean testUserResult;
 
 		Test.startTest();
@@ -86,7 +86,7 @@ private class MockPermissionsTest {
 
 	@IsTest
 	private static void shouldGrantToAllUsers() {
-		User testUser = MockPermissionsTest.insertUser();
+		User testUser = DatabaseLayerTestUtils.insertUser('Standard User');
 		Boolean testUserResult;
 
 		Test.startTest();
@@ -212,24 +212,5 @@ private class MockPermissionsTest {
 
 		Boolean result = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
 		Assert.isFalse(result, 'Used a mock grant');
-	}
-
-	// **** HELPER **** //
-	private static User insertUser() {
-		// System.runAs requires a user that exists in the database
-		String username = 'mock-permissions-' + Crypto.getRandomInteger() + '@apex-database-layer.com';
-		User testUser = new User(
-			Alias = 'mockperm',
-			Email = username,
-			EmailEncodingKey = 'UTF-8',
-			LanguageLocaleKey = 'en_US',
-			LastName = 'MockPermissionsTest',
-			LocaleSidKey = 'en_US',
-			ProfileId = UserInfo.getProfileId(),
-			TimeZoneSidKey = 'America/Chicago',
-			Username = username
-		);
-		insert testUser;
-		return testUser;
 	}
 }

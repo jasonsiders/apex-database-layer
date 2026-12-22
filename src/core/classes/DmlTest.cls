@@ -1128,14 +1128,12 @@ private class DmlTest {
 		Account account = DmlTest.initAccount();
 
 		Test.startTest();
-		Exception caughtError;
 		try {
 			// Updates will fail, since there isn't an Id set:
 			DatabaseLayer.Dml.doUpdate(account);
 			Assert.fail('Did not throw a System.DmlException');
 		} catch (System.DmlException error) {
 			// As expected...
-			caughtError = error;
 		}
 		Test.stopTest();
 
@@ -1255,11 +1253,6 @@ private class DmlTest {
 
 	private static Account initAccount() {
 		return new Account(Name = 'Robinson Industries');
-	}
-
-	private static List<Account> initAccountList() {
-		Account account = DmlTest.initAccount();
-		return new List<Account>{ account };
 	}
 
 	private static Database.LeadConvert initLeadConvert(Lead lead) {

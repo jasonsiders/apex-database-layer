@@ -1758,22 +1758,31 @@ global inherited sharing virtual class Dml {
 		protected List<Object> doDml() {
 			// Perform the correct DML method based on the Dml.Operation
 			List<Object> results;
-			if (this.operation == Dml.Operation.DO_CONVERT) {
-				results = this.doConvert();
-			} else if (this.operation == Dml.Operation.DO_DELETE) {
-				results = this.doDelete();
-			} else if (this.operation == Dml.Operation.DO_INSERT) {
-				results = this.doInsert();
-			} else if (this.operation == Dml.Operation.DO_PUBLISH) {
-				results = this.doPublish();
-			} else if (this.operation == Dml.Operation.DO_PURGE) {
-				results = this.emptyRecycleBin();
-			} else if (this.operation == Dml.Operation.DO_UNDELETE) {
-				results = this.doUndelete();
-			} else if (this.operation == Dml.Operation.DO_UPDATE) {
-				results = this.doUpdate();
-			} else if (this.operation == Dml.Operation.DO_UPSERT) {
-				results = this.doUpsert();
+			switch on this.operation {
+				when DO_CONVERT {
+					results = this.doConvert();
+				}
+				when DO_DELETE {
+					results = this.doDelete();
+				}
+				when DO_INSERT {
+					results = this.doInsert();
+				}
+				when DO_PUBLISH {
+					results = this.doPublish();
+				}
+				when DO_PURGE {
+					results = this.emptyRecycleBin();
+				}
+				when DO_UNDELETE {
+					results = this.doUndelete();
+				}
+				when DO_UPDATE {
+					results = this.doUpdate();
+				}
+				when DO_UPSERT {
+					results = this.doUpsert();
+				}
 			}
 			return results;
 		}

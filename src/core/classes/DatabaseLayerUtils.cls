@@ -72,6 +72,15 @@ public without sharing class DatabaseLayerUtils {
 	}
 
 	/**
+	 * @description Parameters that opt an org in to a behavior are on only when set to "true"
+	 * @param developerName The parameter's DeveloperName
+	 * @return True when the parameter's value is "true"
+	 */
+	public Boolean isParameterEnabled(String developerName) {
+		return this.getParameter(developerName) == 'true';
+	}
+
+	/**
 	 * @description Date literals are rendered as-is, since SOQL can't bind them, so only SOQL's own literals pass
 	 * @param value The text to check, ex: LAST_N_DAYS:7
 	 * @return True when the value is a SOQL date literal
@@ -322,6 +331,8 @@ public without sharing class DatabaseLayerUtils {
 	public class Schema {
 		/** @description Each object's lookups by relationship name, since indexing them describes every field **/
 		private final Map<String, Map<String, SObjectField>> lookupsByObject;
+		/** @description Each object's describe by lower-cased name, since query building describes each path step **/
+		private final Map<String, DescribeSObjectResult> objectsByName;
 		/** @description The object SOQL resolves a name-pointing lookup to, ex: Case.Owner **/
 		private final String polymorphicEntity;
 		/** @description Objects SOQL resolves their name-pointing lookups to, ex: ObjectPermissions.Parent **/
@@ -332,6 +343,7 @@ public without sharing class DatabaseLayerUtils {
 		 */
 		private Schema() {
 			this.lookupsByObject = new Map<String, Map<String, SObjectField>>{};
+			this.objectsByName = new Map<String, DescribeSObjectResult>{};
 			this.polymorphicEntity = 'Name';
 			this.selfResolvingEntities = new Set<String>{ 'LegalEntity', 'PermissionSet' };
 		}
@@ -353,12 +365,25 @@ public without sharing class DatabaseLayerUtils {
 		}
 
 		/**
-		 * @description Describes an object, DEFERRED so its fields are only described once read
+		 * @description Describes an object, once per object per transaction
 		 * @param objectApiName The object's API name
 		 * @return The object's describe
 		 * @throws System.InvalidParameterValueException When the object doesn't exist
 		 */
 		public DescribeSObjectResult describeObject(String objectApiName) {
+			String key = objectApiName?.toLowerCase();
+			DescribeSObjectResult objectDescribe = this.objectsByName?.get(key) ?? this.describeByName(objectApiName);
+			this.objectsByName?.put(key, objectDescribe);
+			return objectDescribe;
+		}
+
+		/**
+		 * @description Describes an object, DEFERRED so its fields are only described once read
+		 * @param objectApiName The object's API name
+		 * @return The object's describe
+		 * @throws System.InvalidParameterValueException When the object doesn't exist
+		 */
+		private DescribeSObjectResult describeByName(String objectApiName) {
 			List<String> objectApiNames = new List<String>{ objectApiName };
 			// This class's name hides the Schema namespace's methods
 			List<DescribeSObjectResult> objects = System.Schema.describeSObjects(

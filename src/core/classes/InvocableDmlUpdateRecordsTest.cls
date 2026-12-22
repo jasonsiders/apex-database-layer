@@ -97,11 +97,7 @@ private class InvocableDmlUpdateRecordsTest {
 
 	@IsTest
 	private static void shouldApplySharingWhenParameterIsFalse() {
-		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
-			DeveloperName = 'InvocableDmlSystemModeWithoutSharing',
-			Value__c = 'false'
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemModeWithoutSharing', 'false');
 		DatabaseLayer.Plugins.init();
 		InvocableDml.Input input = new InvocableDml.Input();
 		input.accessLevel = 'SYSTEM_MODE';
@@ -115,11 +111,7 @@ private class InvocableDmlUpdateRecordsTest {
 
 	@IsTest
 	private static void shouldIgnoreSharingInSystemModeWhenConfigured() {
-		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
-			DeveloperName = 'InvocableDmlSystemModeWithoutSharing',
-			Value__c = 'true'
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemModeWithoutSharing', 'true');
 		DatabaseLayer.Plugins.init();
 		InvocableDml.Input input = InvocableDmlUpdateRecordsTest.initHiddenTaskInput();
 		User viewer = DatabaseLayerTestUtils.insertUser('Standard User');

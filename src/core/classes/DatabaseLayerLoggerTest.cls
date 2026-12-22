@@ -262,15 +262,8 @@ private class DatabaseLayerLoggerTest {
 	 * @param errorLevel The LoggerErrorLevel value
 	 */
 	private static void mockLogLevels(String preAndPostLevel, String errorLevel) {
-		DatabaseLayerParameter__mdt preAndPostParam = new DatabaseLayerParameter__mdt(
-			DeveloperName = 'LoggerPreAndPostLevel',
-			Value__c = preAndPostLevel
-		);
-		DatabaseLayerParameter__mdt errorParam = new DatabaseLayerParameter__mdt(
-			DeveloperName = 'LoggerErrorLevel',
-			Value__c = errorLevel
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(preAndPostParam)?.add(errorParam);
+		DatabaseLayerTestUtils.mockParameter('LoggerPreAndPostLevel', preAndPostLevel);
+		DatabaseLayerTestUtils.mockParameter('LoggerErrorLevel', errorLevel);
 	}
 
 	/**

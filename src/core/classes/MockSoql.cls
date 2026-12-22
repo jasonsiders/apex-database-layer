@@ -157,17 +157,22 @@ global class MockSoql extends Soql {
 			);
 		}
 
+		/**
+		 * @description Retrieves a portion of the provided objects, starting at the "first" index.
+		 * Similar to slice() in JS, except the second parameter specifies the number of elements to return, not the ending index
+		 * @param input The objects to retrieve from
+		 * @param first The index of the first object to retrieve
+		 * @param numElements The maximum number of objects to retrieve
+		 * @return The retrieved objects, in a list of the same type as the input, or null if the input is null
+		 */
 		private List<Object> slice(List<Object> input, Integer first, Integer numElements) {
-			// Retrieves a portion of the provided objects, starting at the "first" index, until the list size matches the numElements
-			// Similar to slice() in JS, except the second parameter specifies the number of elements to return, not the ending index
+			// Clearing a clone keeps the input's runtime list type (ex., List<Account>)
 			List<Object> results = input?.clone();
-			// Remove any elements that precede the starting index:
-			for (Integer i = 0; i < first; i++) {
-				results?.remove(0);
-			}
-			// Remove any elements after the ending index:
-			while (results?.size() > numElements) {
-				results?.remove(numElements);
+			results?.clear();
+			Integer inputSize = input?.size() ?? 0;
+			Integer endIndex = Math.min(first + numElements, inputSize);
+			for (Integer i = first; i < endIndex; i++) {
+				results?.add(input[i]);
 			}
 			return results;
 		}

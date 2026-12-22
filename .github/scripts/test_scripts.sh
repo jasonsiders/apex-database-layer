@@ -83,19 +83,33 @@ commit_all() {
   git -c user.name=test -c user.email=test@example.com commit --quiet --message "$1"
 }
 
+# Creates a bare origin with core at 4.2.2 on main, and a clone of it in ./clone:
+init_origin() {
+  git init --quiet --bare origin.git
+  git clone --quiet origin.git clone 2> /dev/null
+  (
+    cd clone
+    git checkout --quiet -b main
+    write_project 4.2.2.NEXT core
+    commit_all "Initial"
+    git push --quiet origin main
+  )
+}
+
+# Records core version 4.2.3 from the current clone, writing outputs to the given file:
+run_record_version() {
+  PATH="$REPO_ROOT/node_modules/.bin:$PATH" PACKAGE=core VERSION_NUMBER=4.2.3.NEXT VERSION_NAME=v4.2.3 \
+    GITHUB_OUTPUT="$1" bash "$SCRIPTS_DIR/record_version.sh" > /dev/null 2>&1
+}
+
 # Records a version after other runs moved main, keeping their changes:
 test_record_version() {
   local work built release_sha project
   work=$(mktemp -d)
   (
     cd "$work"
-    git init --quiet --bare origin.git
-    git clone --quiet origin.git clone 2> /dev/null
+    init_origin
     cd clone
-    git checkout --quiet -b main
-    write_project 4.2.2.NEXT core
-    commit_all "Initial"
-    git push --quiet origin main
     built=$(git rev-parse HEAD)
     # Another job records the plugin's version on main after this job's checkout:
     write_project 4.2.2.NEXT core '{"plugin@1.0.1-1": "04tPLUGIN"}'
@@ -109,8 +123,7 @@ test_record_version() {
     git reset --quiet --hard "$built"
     # This job's `sf package version create` added its alias to the packaged commit's sfdx-project.json:
     write_project 4.2.3.NEXT core '{"core@4.2.3-1": "04tCORE"}'
-    PATH="$REPO_ROOT/node_modules/.bin:$PATH" PACKAGE=core VERSION_NUMBER=4.2.3.NEXT VERSION_NAME=v4.2.3 \
-      GITHUB_OUTPUT="$work/out" bash "$SCRIPTS_DIR/record_version.sh" > /dev/null 2>&1
+    run_record_version "$work/out"
     project=$(git --git-dir=../origin.git show main:sfdx-project.json)
     release_sha=$(sed -n 's/^release-sha=//p' "$work/out")
     assert_equal "later push's higher core version kept" "5.0.0.NEXT" "$(jq -r '.packageDirectories[0].versionNumber' <<< "$project")"
@@ -129,16 +142,10 @@ test_record_version_on_unmoved_main() {
   work=$(mktemp -d)
   (
     cd "$work"
-    git init --quiet --bare origin.git
-    git clone --quiet origin.git clone 2> /dev/null
+    init_origin
     cd clone
-    git checkout --quiet -b main
-    write_project 4.2.2.NEXT core
-    commit_all "Initial"
-    git push --quiet origin main
     write_project 4.2.3.NEXT core '{"core@4.2.3-1": "04tCORE"}'
-    PATH="$REPO_ROOT/node_modules/.bin:$PATH" PACKAGE=core VERSION_NUMBER=4.2.3.NEXT VERSION_NAME=v4.2.3 \
-      GITHUB_OUTPUT="$work/out" bash "$SCRIPTS_DIR/record_version.sh" > /dev/null 2>&1
+    run_record_version "$work/out"
     project=$(git --git-dir=../origin.git show main:sfdx-project.json)
     main_sha=$(git --git-dir=../origin.git rev-parse main)
     assert_equal "core version recorded" "4.2.3.NEXT" "$(jq -r '.packageDirectories[0].versionNumber' <<< "$project")"

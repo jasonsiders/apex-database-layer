@@ -17,7 +17,7 @@ global inherited sharing class Cmdt {
 	 * @param factory The DatabaseLayer factory to use for SOQL operations
 	 */
 	public Cmdt(DatabaseLayer factory) {
-		Cmdt.soqlProvider = Cmdt.soqlProvider ?? new Cmdt.SoqlProvider(factory);
+		Cmdt.soqlProvider = Cmdt.soqlProvider ?? new Cmdt.RealSoqlProvider(factory);
 	}
 
 	/**
@@ -86,7 +86,7 @@ global inherited sharing class Cmdt {
 		 * @return A Soql query builder instance
 		 */
 		protected virtual Soql buildQuery() {
-			Soql query = Cmdt.SoqlProvider.newQuery(this.objectType)
+			Soql query = Cmdt.soqlProvider.newQuery(this.objectType)
 				?.setAccessLevel(System.AccessLevel.SYSTEM_MODE)
 				?.toSoql();
 			this.selectAllFieldsExceptLongText(query);
@@ -147,16 +147,13 @@ global inherited sharing class Cmdt {
 	 * @description Custom SoqlProvider that will always return a real (not mock) Soql object
 	 * This enables CMDT operations to use real Soql, even when MockSoql is used elsewhere
 	 */
-	private class SoqlProvider extends DatabaseLayer.SoqlProvider {
-		private DatabaseLayer factory;
-
+	private class RealSoqlProvider extends DatabaseLayer.SoqlProvider {
 		/**
-		 * @description Constructor for SoqlProvider that ensures real SOQL operations
+		 * @description Constructor for RealSoqlProvider; the parent constructor already disables mocks
 		 * @param factory The DatabaseLayer factory to use for SOQL operations
 		 */
-		private SoqlProvider(DatabaseLayer factory) {
+		private RealSoqlProvider(DatabaseLayer factory) {
 			super(factory);
-			this.useMocks = false;
 		}
 	}
 }

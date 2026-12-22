@@ -68,10 +68,8 @@ public inherited sharing class InvocableDmlUpsertRecords extends InvocableDml {
 		String fieldName = settings?.externalIdField?.trim();
 		if (String.isNotBlank(fieldName)) {
 			SObjectType objectType = records?.get(0)?.getSObjectType();
-			Map<String, SObjectField> fields = objectType
-				?.getDescribe(SObjectDescribeOptions.DEFERRED)
-				?.fields
-				?.getMap();
+			DescribeSObjectResult objectDescribe = DatabaseLayer.Utils.Schema.describeObject(objectType);
+			Map<String, SObjectField> fields = objectDescribe?.fields?.getMap();
 			field = fields?.get(fieldName);
 			if (field == null) {
 				throw new IllegalArgumentException('Invalid external ID field for ' + objectType + ': ' + fieldName);

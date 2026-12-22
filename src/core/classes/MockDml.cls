@@ -420,73 +420,44 @@ global class MockDml extends Dml {
 		}
 
 		protected override List<Database.DeleteResult> doDelete() {
-			List<MockDml.Result> mockResults = new List<MockDml.Result>();
-			for (SObject record : this.records) {
-				MockDml.Result result = this.generateMockResult(MockDml.DELETED, record, this.allOrNone);
-				mockResults?.add(result);
-			}
+			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.DELETED, this.allOrNone);
 			List<Database.DeleteResult> results = this.toDeleteResults(mockResults);
 			this.runDeleteCallbackIfAsync(results);
 			return results;
 		}
 
 		protected override List<Database.SaveResult> doInsert() {
-			List<MockDml.Result> mockResults = new List<MockDml.Result>();
-			for (SObject record : this.records) {
-				MockDml.Result result = this.generateMockResult(MockDml.INSERTED, record, this.options?.OptAllOrNone);
-				mockResults?.add(result);
-			}
+			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.INSERTED, this.options?.OptAllOrNone);
 			List<Database.SaveResult> results = this.toSaveResults(mockResults);
 			this.runSaveCallbackIfAsync(results);
 			return results;
 		}
 
 		protected override List<Database.SaveResult> doPublish() {
-			// Ensure the callback is set; if null, use the default value
-			List<MockDml.Result> mockResults = new List<MockDml.Result>();
-			for (SObject event : this.records) {
-				// Note: EventBus.publish() always runs in allOrNone=false context
-				MockDml.Result result = this.generateMockResult(MockDml.PUBLISHED, event, false);
-				mockResults?.add(result);
-			}
+			// Note: EventBus.publish() always runs in allOrNone=false context
+			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.PUBLISHED, false);
 			return this.toSaveResults(mockResults);
 		}
 
 		protected override List<Database.UndeleteResult> doUndelete() {
-			List<MockDml.Result> mockResults = new List<MockDml.Result>();
-			for (SObject record : records) {
-				MockDml.Result result = this.generateMockResult(MockDml.UNDELETED, record, allOrNone);
-				mockResults?.add(result);
-			}
+			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.UNDELETED, this.allOrNone);
 			return this.toUndeleteResults(mockResults);
 		}
 
 		protected override List<Database.SaveResult> doUpdate() {
-			List<MockDml.Result> mockResults = new List<MockDml.Result>();
-			for (SObject record : this.records) {
-				MockDml.Result result = this.generateMockResult(MockDml.UPDATED, record, this.options?.OptAllOrNone);
-				mockResults?.add(result);
-			}
+			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.UPDATED, this.options?.OptAllOrNone);
 			List<Database.SaveResult> results = this.toSaveResults(mockResults);
 			this.runSaveCallbackIfAsync(results);
 			return results;
 		}
 
 		protected override List<Database.UpsertResult> doUpsert() {
-			List<MockDml.Result> mockResults = new List<MockDml.Result>();
-			for (SObject record : this.records) {
-				MockDml.Result result = this.generateMockResult(MockDml.UPSERTED, record, this.allOrNone);
-				mockResults?.add(result);
-			}
+			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.UPSERTED, this.allOrNone);
 			return this.toUpsertResults(mockResults);
 		}
 
 		protected override List<Database.EmptyRecycleBinResult> emptyRecycleBin() {
-			List<MockDml.Result> mockResults = new List<MockDml.Result>();
-			for (SObject record : this.records) {
-				MockDml.Result result = this.generateMockResult(MockDml.PURGED, record, true);
-				mockResults?.add(result);
-			}
+			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.PURGED, true);
 			return this.toEmptyRecycleBinResults(mockResults);
 		}
 
@@ -514,6 +485,22 @@ global class MockDml extends Dml {
 				// Return a MockDml.Result w/errors
 				return history?.handleDmlError(record, error, allOrNone);
 			}
+		}
+
+		/**
+		 * @description Simulates the current operation against each of the request's records.
+		 * @param history The MockDml.History that registers the simulated operation
+		 * @param allOrNone Whether a failed record should throw a DmlException instead of returning a failed result
+		 * @return A MockDml.Result for each record, in the same order as the records
+		 * @throws System.DmlException If allOrNone is true and any record fails
+		 */
+		private List<MockDml.Result> generateMockResults(MockDml.History history, Boolean allOrNone) {
+			List<MockDml.Result> mockResults = new List<MockDml.Result>();
+			for (SObject record : this.records) {
+				MockDml.Result result = this.generateMockResult(history, record, allOrNone);
+				mockResults?.add(result);
+			}
+			return mockResults;
 		}
 
 		private MockDml.LeadConvertResult generateMockResult(Database.LeadConvert leadToConvert, Boolean allOrNone) {
