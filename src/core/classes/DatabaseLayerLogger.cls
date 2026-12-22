@@ -24,9 +24,7 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 */
 	public void processPreDml(Dml.Request request) {
 		if (this.isEnabled(this.preAndPostLevel)) {
-			List<String> lines = this.describeDml('Processing', request);
-			DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.preAndPostLevel, lines);
-			entry.records = request?.records;
+			DatabaseLayerLogger.LogEntry entry = this.buildDmlEntry(this.preAndPostLevel, 'Processing', request);
 			this.writeEntry(entry);
 		}
 	}
@@ -38,9 +36,7 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 */
 	public void processPostDml(Dml.Request request, List<Object> databaseResults) {
 		if (this.isEnabled(this.preAndPostLevel)) {
-			List<String> lines = this.describeDml('Processed', request);
-			DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.preAndPostLevel, lines);
-			entry.records = request?.records;
+			DatabaseLayerLogger.LogEntry entry = this.buildDmlEntry(this.preAndPostLevel, 'Processed', request);
 			entry.databaseResults = databaseResults;
 			this.writeEntry(entry);
 		}
@@ -53,11 +49,8 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 */
 	public void processDmlError(Dml.Request request, Exception error) {
 		if (this.isEnabled(this.errorLevel)) {
-			List<String> lines = this.describeDml('Error processing', request);
-			lines?.add(error?.toString());
-			DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.errorLevel, lines);
-			entry.records = request?.records;
-			entry.error = error;
+			DatabaseLayerLogger.LogEntry entry = this.buildDmlEntry(this.errorLevel, 'Error processing', request);
+			entry.addError(error);
 			this.writeEntry(entry);
 		}
 	}
@@ -68,8 +61,7 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 */
 	public void processPreSoql(Soql.Request request) {
 		if (this.isEnabled(this.preAndPostLevel)) {
-			List<String> lines = this.describeSoql('Processing', request);
-			DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.preAndPostLevel, lines);
+			DatabaseLayerLogger.LogEntry entry = this.buildSoqlEntry(this.preAndPostLevel, 'Processing', request);
 			this.writeEntry(entry);
 		}
 	}
@@ -81,14 +73,13 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 */
 	public void processPostSoql(Soql.Request request, Object results) {
 		if (this.isEnabled(this.preAndPostLevel)) {
-			List<String> lines = this.describeSoql('Processed', request);
+			DatabaseLayerLogger.LogEntry entry = this.buildSoqlEntry(this.preAndPostLevel, 'Processed', request);
 			List<SObject> records = (results instanceof List<SObject>) ? (List<SObject>) results : null;
 			if (records == null) {
 				// String.valueOf, since cursors and query locators can't be serialized
 				String serializedResults = String.valueOf(results);
-				lines?.add('Results:\n' + serializedResults);
+				entry.lines?.add('Results:\n' + serializedResults);
 			}
-			DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.preAndPostLevel, lines);
 			entry.records = records;
 			this.writeEntry(entry);
 		}
@@ -101,10 +92,8 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 */
 	public void processSoqlError(Soql.Request request, Exception error) {
 		if (this.isEnabled(this.errorLevel)) {
-			List<String> lines = this.describeSoql('Error processing', request);
-			lines?.add(error?.toString());
-			DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(this.errorLevel, lines);
-			entry.error = error;
+			DatabaseLayerLogger.LogEntry entry = this.buildSoqlEntry(this.errorLevel, 'Error processing', request);
+			entry.addError(error);
 			this.writeEntry(entry);
 		}
 	}
@@ -126,25 +115,37 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	}
 
 	/**
-	 * @description Describes a DML operation, ex: "DML: Processed UPDATE", and its request
+	 * @description Starts an entry for a DML operation, ex: "DML: Processed UPDATE", with its request and records
+	 * @param level The entry's level
 	 * @param action What is happening to the operation, ex: Processed
 	 * @param request The DML request
-	 * @return The parts of the entry's message
+	 * @return The entry
 	 */
-	private List<String> describeDml(String action, Dml.Request request) {
+	private DatabaseLayerLogger.LogEntry buildDmlEntry(System.LoggingLevel level, String action, Dml.Request request) {
 		String operationName = request?.operation?.name()?.removeStart('DO_');
 		String serializedRequest = JSON.serialize(request);
-		return new List<String>{ 'DML: ' + action + ' ' + operationName, 'Request:\n' + serializedRequest };
+		String header = 'DML: ' + action + ' ' + operationName;
+		List<String> lines = new List<String>{ header, 'Request:\n' + serializedRequest };
+		DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(level, lines);
+		entry.records = request?.records;
+		return entry;
 	}
 
 	/**
-	 * @description Describes a SOQL operation, ex: "SOQL: Processed QUERY", and its query
+	 * @description Starts an entry for a SOQL operation, ex: "SOQL: Processed QUERY", with its query
+	 * @param level The entry's level
 	 * @param action What is happening to the operation, ex: Processed
 	 * @param request The SOQL request
-	 * @return The parts of the entry's message
+	 * @return The entry
 	 */
-	private List<String> describeSoql(String action, Soql.Request request) {
-		return new List<String>{ 'SOQL: ' + action + ' ' + request?.operation, request?.queryString };
+	private DatabaseLayerLogger.LogEntry buildSoqlEntry(
+		System.LoggingLevel level,
+		String action,
+		Soql.Request request
+	) {
+		String header = 'SOQL: ' + action + ' ' + request?.operation;
+		List<String> lines = new List<String>{ header, request?.queryString };
+		return new DatabaseLayerLogger.LogEntry(level, lines);
 	}
 
 	/**
@@ -207,6 +208,16 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		private LogEntry(System.LoggingLevel level, List<String> lines) {
 			this.level = level;
 			this.lines = lines;
+		}
+
+		/**
+		 * @description Adds a failed operation's exception to the entry, and to its message
+		 * @param error The exception the operation threw
+		 */
+		private void addError(Exception error) {
+			String errorMessage = error?.toString();
+			this.lines?.add(errorMessage);
+			this.error = error;
 		}
 
 		/**
@@ -307,7 +318,7 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		 */
 		private void connect(System.Callable nebulaCallable) {
 			this.nebulaCallable = nebulaCallable;
-			this.canAttachDatabaseResults = this.nebulaCallable != null && this.ignoreOrigins();
+			this.canAttachDatabaseResults = this.ignoreOrigins();
 			this.warnAboutMissingNebula();
 		}
 
@@ -324,8 +335,8 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 
 		/**
 		 * @description Tells Nebula to ignore each framework class in entry origins
-		 * @return Whether Nebula has the ignoreOrigin action. Older versions return isSuccess false for it, and also
-		 * lack the databaseResultList argument
+		 * @return Whether Nebula is installed and has the ignoreOrigin action. Older versions return isSuccess false
+		 * for it, and also lack the databaseResultList argument
 		 */
 		private Boolean ignoreOrigins() {
 			List<System.Type> origins = new List<System.Type>{

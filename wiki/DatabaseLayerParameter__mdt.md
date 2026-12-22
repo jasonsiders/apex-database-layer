@@ -83,7 +83,7 @@ Before turning it on, pass those values as types instead of Strings: a [`Soql.Da
 
 ## How Parameters Are Loaded
 
-Parameters are read at runtime using `DatabaseLayerParameter__mdt.getInstance()` — no SOQL is consumed. The framework caches the results for the duration of the transaction.
+The framework queries the parameters the first time it reads one, and caches them for the rest of the transaction. The query leaves out long text fields, so it doesn't count against SOQL limits.
 
 To re-read parameters after mocking them in a test (e.g., after calling `MockCmdt.mock()`), call `DatabaseLayer.Plugins.init()` to flush the cache and reload.
 

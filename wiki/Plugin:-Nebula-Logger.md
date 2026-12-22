@@ -79,6 +79,10 @@ If an exception is thrown during a SOQL operation, the logger adds an `ERROR` en
 ["DatabaseLayer", "DatabaseLayerLogger", "Dml", "MockDml", "MockRecord", "MockSoql", "Soql"]
 ```
 
+#### Entries Nebula doesn't save
+
+Nebula drops entries below each user's Nebula logging level, but the logger builds each entry, serialized request included, before Nebula sees it. To skip that work on every operation, set `LoggerPreAndPostLevel` to a level Nebula saves for your users, or to `NONE`.
+
 ---
 
 ## Migrating From The `plugin-nebula-logger` Package
