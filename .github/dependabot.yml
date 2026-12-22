@@ -1,0 +1,9 @@
+version: 2
+updates:
+  # Bumps the pinned SHAs, and their version comments, in workflows and the composite action
+  - package-ecosystem: "github-actions"
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: "weekly"
