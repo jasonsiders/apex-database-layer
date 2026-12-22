@@ -47,29 +47,32 @@ const initSystemMode = (label, help) => ({
 	help: `${help} ${SYSTEM_MODE_OPT_IN}`,
 	options: ACCESS_LEVELS.map((level) => ({ ...level, label: level.value === "SYSTEM_MODE" ? label : level.label }))
 });
-// System Mode's label and help by whether the InvocableSoqlSystemModeWithoutSharing parameter makes it ignore sharing;
-// the help names only the mode the org allows, and how to enable the other
-const SYSTEM_MODES = new Map([
-	[
-		true,
-		initSystemMode(
-			"System Mode Without Sharing",
-			`${USER_MODE_HELP} System Mode Without Sharing ignores object and field permissions and sharing, so it gets every record. ${describeDisabledMode("System Mode With Sharing", "false")}`
-		)
-	],
-	[
-		false,
-		initSystemMode(
-			"System Mode With Sharing",
-			`${USER_MODE_HELP} System Mode With Sharing ignores object and field permissions, but gets only records the user can see. ${describeDisabledMode("System Mode Without Sharing, which gets every record,", "true")}`
-		)
-	]
-]);
+const WITH_SHARING_OFF_HELP = describeDisabledMode("System Mode With Sharing", "false");
+const WITHOUT_SHARING_OFF_HELP = describeDisabledMode("System Mode Without Sharing, which gets every record,", "true");
+// System Mode's label and help when the InvocableSoqlSystemModeWithoutSharing parameter makes it ignore sharing, and
+// when it doesn't; the help names only the mode the org allows, and how to enable the other
+const SYSTEM_MODE_WITHOUT_SHARING = initSystemMode(
+	"System Mode Without Sharing",
+	`${USER_MODE_HELP} System Mode Without Sharing ignores object and field permissions and sharing, so it gets every record. ${WITH_SHARING_OFF_HELP}`
+);
+const SYSTEM_MODE_WITH_SHARING = initSystemMode(
+	"System Mode With Sharing",
+	`${USER_MODE_HELP} System Mode With Sharing ignores object and field permissions, but gets only records the user can see. ${WITHOUT_SHARING_OFF_HELP}`
+);
 // Until the parameter is read, or if it can't be, since guessing would mislabel SYSTEM_MODE
 const UNKNOWN_SYSTEM_MODE = initSystemMode(
 	"System Mode",
 	`${USER_MODE_HELP} System Mode ignores object and field permissions; the InvocableSoqlSystemModeWithoutSharing Database Layer Parameter decides whether it also ignores sharing.`
 );
+/**
+ * @description Picks System Mode's Access Level options and help for the org's sharing parameter
+ * @param {Boolean} isWithoutSharing Whether SYSTEM_MODE ignores sharing, or null if that's unknown
+ * @returns {Object} The combobox `options` and `help`
+ */
+const toSystemMode = (isWithoutSharing) => {
+	const knownMode = isWithoutSharing ? SYSTEM_MODE_WITHOUT_SHARING : SYSTEM_MODE_WITH_SHARING;
+	return typeof isWithoutSharing === "boolean" ? knownMode : UNKNOWN_SYSTEM_MODE;
+};
 const CUSTOM = "CUSTOM";
 // Condition Requirements for a query without a WHERE clause
 const NO_FILTER = "NONE";
@@ -148,12 +151,11 @@ const NEW_CONDITION = { field: null, operator: null };
 // Like Get Records, a blank value checks whether the field is blank; elsewhere a blank wouldn't match what it does there
 const BLANK_VALUE_OPERATORS = ["EQUALS", "NOT_EQUALS"];
 // Combobox options for each kind's operators, built once
-const OPERATOR_OPTIONS = Object.fromEntries(
-	Object.entries(OPERATORS).map(([kind, operators]) => [
-		kind,
-		operators.map((operator) => ({ label: OPERATOR_LABELS[operator], value: operator }))
-	])
-);
+const OPERATOR_OPTION_ENTRIES = Object.entries(OPERATORS).map(([kind, operators]) => [
+	kind,
+	operators.map((operator) => ({ label: OPERATOR_LABELS[operator], value: operator }))
+]);
+const OPERATOR_OPTIONS = Object.fromEntries(OPERATOR_OPTION_ENTRIES);
 const RECORD_SLOTS = toSlotNames(RECORD_SLOT_PREFIX);
 // The Limit and Offset inputs' bounds, whose errors replace the inputs' own; SOQL rejects an offset over 2,000
 const ROW_LIMIT_RANGE = { min: 1, max: 50000, errorString: "Enter a whole-number limit from 1 to 50,000." };
@@ -182,11 +184,8 @@ const removeItem = (items, index) => items.filter((_, position) => position !== 
  * resource to a free slot input of its type, which the query names.
  */
 export default class SoqlQueryEditor extends FlowPropertyEditor {
-	accessLevelHelp = UNKNOWN_SYSTEM_MODE.help;
-	accessLevels = UNKNOWN_SYSTEM_MODE.options;
-	rowLimitRange = ROW_LIMIT_RANGE;
-	rowOffsetRange = ROW_OFFSET_RANGE;
-	usages = USAGES;
+	_accessLevelHelp = UNKNOWN_SYSTEM_MODE.help;
+	_accessLevels = UNKNOWN_SYSTEM_MODE.options;
 	_definition = parseDefinition();
 	// Each condition's field, by path, once resolved
 	_fields = {};
@@ -194,8 +193,11 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	_hasValidated = false;
 	_isCustomLogic = false;
 	_objects = [];
+	_rowLimitRange = ROW_LIMIT_RANGE;
+	_rowOffsetRange = ROW_OFFSET_RANGE;
 	// The JSON this editor last saved, so Flow Builder echoing it back doesn't reset rows still being filled in
 	_savedJson;
+	_usages = USAGES;
 
 	/**
 	 * @description Labels System Mode by the org's sharing parameter
@@ -259,6 +261,11 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		return this.logicMode !== NO_FILTER;
 	}
 
+	/**
+	 * @description The Condition Requirements choice: AND or OR as saved, or no filter when there are no conditions;
+	 * anything else is custom logic, which stays chosen once picked even when its text reads AND or OR
+	 * @returns {String} `NONE`, `AND`, `OR`, or `CUSTOM`
+	 */
 	get logicMode() {
 		const logic = this._definition.conditionLogic?.trim()?.toUpperCase() || "AND";
 		const isPreset = logic === "AND" || logic === "OR";
@@ -432,7 +439,8 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 			this._saveSlotValue(index, value, objectType);
 		} else {
 			this._releaseSlot(condition);
-			this._replaceCondition(index, this._initLiteral(condition, value));
+			const literal = this._initLiteral(condition, value);
+			this._replaceCondition(index, literal);
 		}
 	}
 
@@ -608,7 +616,8 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		const existing = this._definition.conditions;
 		const conditions = existing.length ? existing : [NEW_CONDITION];
 		const numbers = conditions.map((condition, index) => index + 1);
-		this._updateDefinition({ conditions, conditionLogic: mode === CUSTOM ? numbers.join(" AND ") : mode });
+		const conditionLogic = mode === CUSTOM ? numbers.join(" AND ") : mode;
+		this._updateDefinition({ conditions, conditionLogic });
 	}
 
 	/**
@@ -672,7 +681,7 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 	async _labelSystemMode() {
 		try {
 			const isWithoutSharing = await isSystemModeWithoutSharing();
-			const systemMode = SYSTEM_MODES.get(isWithoutSharing) ?? UNKNOWN_SYSTEM_MODE;
+			const systemMode = toSystemMode(isWithoutSharing);
 			this._applySystemMode(systemMode);
 		} catch (error) {
 			// Guessing would mislabel SYSTEM_MODE, so the label and help stay plain
@@ -682,11 +691,11 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 
 	/**
 	 * @description Shows System Mode's label and the Access Level help for the org's sharing
-	 * @param {Object} systemMode The options and help, from `SYSTEM_MODES` or `UNKNOWN_SYSTEM_MODE`
+	 * @param {Object} systemMode The options and help, from `toSystemMode`
 	 */
 	_applySystemMode(systemMode) {
-		this.accessLevels = systemMode.options;
-		this.accessLevelHelp = systemMode.help;
+		this._accessLevels = systemMode.options;
+		this._accessLevelHelp = systemMode.help;
 	}
 
 	/**
@@ -873,20 +882,41 @@ export default class SoqlQueryEditor extends FlowPropertyEditor {
 		const prefix = objectType ? RECORD_SLOT_PREFIX : typePrefix;
 		const slot = this._findFreeSlot(prefix, index);
 		if (slot) {
-			if (condition.slot !== slot) {
-				this._releaseSlot(condition);
-			}
-			this._saveInput(slot, reference, REFERENCE);
-			this._values = { ...this._values, [slot]: { name: slot, value: reference, valueDataType: REFERENCE } };
-			this._replaceCondition(index, { field: condition.field, operator: condition.operator, slot });
-			this._setGenericType(`T__${slot}`, objectType);
+			this._fillSlot(index, slot, reference, objectType);
 		} else {
-			// Keeping the old value would save it in place of the picked resource, once Done clears the error. The
-			// error is saved too, so a reopened editor doesn't read the row as a blank value; Apex ignores it
-			const error = `This action takes up to ${SLOT_COUNT} resources of this type.`;
-			this._releaseSlot(condition);
-			this._replaceCondition(index, { field: condition.field, operator: condition.operator, error });
+			this._flagNoFreeSlot(index);
 		}
+	}
+
+	/**
+	 * @description Saves a resource to a slot, releasing the condition's old slot, and points the condition at it
+	 * @param {Number} index The condition's position
+	 * @param {String} slot The free slot's name
+	 * @param {String} reference The resource
+	 * @param {String} objectType A record collection's object
+	 */
+	_fillSlot(index, slot, reference, objectType) {
+		const condition = this._definition.conditions[index];
+		if (condition.slot !== slot) {
+			this._releaseSlot(condition);
+		}
+		this._saveInput(slot, reference, REFERENCE);
+		this._values = { ...this._values, [slot]: { name: slot, value: reference, valueDataType: REFERENCE } };
+		this._replaceCondition(index, { field: condition.field, operator: condition.operator, slot });
+		this._setGenericType(`T__${slot}`, objectType);
+	}
+
+	/**
+	 * @description Flags a condition whose resource has no free slot of its type, dropping its old value
+	 * @param {Number} index The condition's position
+	 */
+	_flagNoFreeSlot(index) {
+		const condition = this._definition.conditions[index];
+		// Keeping the old value would save it in place of the picked resource, once Done clears the error. The error
+		// is saved too, so a reopened editor doesn't read the row as a blank value; Apex ignores it
+		const error = `This action takes up to ${SLOT_COUNT} resources of this type.`;
+		this._releaseSlot(condition);
+		this._replaceCondition(index, { field: condition.field, operator: condition.operator, error });
 	}
 
 	/**

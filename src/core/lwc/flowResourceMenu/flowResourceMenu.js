@@ -668,6 +668,19 @@ function initLoopItems(builderContext, collections, context, scope) {
 }
 
 /**
+ * @description Builds the item for each Get Records element that stores its output automatically.
+ * @param {Object} builderContext The CPE's builder context
+ * @param {Object} context Supplies the objects' labels, once known
+ * @param {Object} scope Which Get Records elements can run before the element being edited
+ * @returns {Array} The lookup items
+ */
+function initLookupItems(builderContext, context, scope) {
+	return (builderContext.recordLookups ?? [])
+		.filter((lookup) => lookup.storeOutputAutomatically && scope.isUpstream(lookup.name))
+		.map((lookup) => initLookupItem(lookup, context));
+}
+
+/**
  * @description Builds the item for a Get Records element that stores its output automatically.
  * @param {Object} lookup The Get Records element
  * @param {Object} context Supplies the object's labels, once known
@@ -755,9 +768,7 @@ function initResourceSections(context) {
 	const builderContext = context?.builderContext ?? {};
 	const scope = getScope(builderContext, context?.elementName);
 	const variables = (builderContext.variables ?? []).map(initVariableItem);
-	const lookups = (builderContext.recordLookups ?? [])
-		.filter((lookup) => lookup.storeOutputAutomatically && scope.isUpstream(lookup.name))
-		.map((lookup) => initLookupItem(lookup, context));
+	const lookups = initLookupItems(builderContext, context, scope);
 	const filters = initFilterItems(builderContext, [...variables, ...lookups], context, scope);
 	const loops = initLoopItems(builderContext, [...variables, ...lookups, ...filters], context, scope);
 	const triggers = initTriggerItems(builderContext, context);
@@ -841,12 +852,13 @@ function initTypedItem({ name, dataType }) {
  * @returns {Object} The variable's item
  */
 function initVariableItem(variable) {
+	const isCollection = Boolean(variable.isCollection);
 	return initItem({
 		value: variable.name,
 		label: variable.name,
 		dataType: variable.dataType,
 		objectType: variable.objectType,
-		isCollection: Boolean(variable.isCollection)
+		isCollection
 	});
 }
 
@@ -901,6 +913,18 @@ function resolveOutput(reference, context) {
  * @returns {Set} The API names of elements that lead to the target; includes the target if it's in a loop
  */
 function findSources(elements, target) {
+	const sourcesByTarget = mapSourcesByTarget(elements);
+	const getSources = (name) => sourcesByTarget.get(name) ?? [];
+	const firstSources = getSources(target);
+	return walk(firstSources, getSources);
+}
+
+/**
+ * @description Indexes the flow's connectors backwards, so a walk can follow them from an element to its sources
+ * @param {Array} elements Every element in the flow
+ * @returns {Map} The API names of the elements that connect to each element, by its API name
+ */
+function mapSourcesByTarget(elements) {
 	const sourcesByTarget = new Map();
 	elements.forEach((element) => {
 		getTargets(element).forEach((next) => {
@@ -908,9 +932,7 @@ function findSources(elements, target) {
 			sourcesByTarget.set(next, [...sources, element.name]);
 		});
 	});
-	const getSources = (name) => sourcesByTarget.get(name) ?? [];
-	const firstSources = getSources(target);
-	return walk(firstSources, getSources);
+	return sourcesByTarget;
 }
 
 /**
@@ -985,7 +1007,8 @@ function initScope(builderContext, elementName) {
 	const sources = isKnown ? findSources(elements, elementName) : null;
 	const loops = sources ? (builderContext.loops ?? []) : [];
 	const containingLoops = loops.filter((loop) => findLoopBody(elementsByName, loop).has(elementName));
-	const loopNames = new Set(containingLoops.map((loop) => loop.name));
+	const containingLoopNames = containingLoops.map((loop) => loop.name);
+	const loopNames = new Set(containingLoopNames);
 	return {
 		isInLoop: (loop) => !sources || loopNames.has(loop.name),
 		isUpstream: (name) => !sources || sources.has(name)

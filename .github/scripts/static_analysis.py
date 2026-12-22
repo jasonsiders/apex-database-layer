@@ -9,7 +9,7 @@ from pathlib import Path
 
 #### --- GLOBAL ---- ####
 # Enumerates icons to be displayed for each severity level
-icons = {
+ICONS = {
     1: "⚫",
     2: "🔴",
     3: "🟠",
@@ -17,7 +17,7 @@ icons = {
     5: "⚪",
 }
 # Describes each severity level
-severity_descriptions = {1: "Critical", 2: "High", 3: "Medium", 4: "Low", 5: "Info"}
+SEVERITY_DESCRIPTIONS = {1: "Critical", 2: "High", 3: "Medium", 4: "Low", 5: "Info"}
 
 
 #### --- HELPER ---- ####
@@ -37,7 +37,7 @@ def build_header(violations, threshold, num_above_threshold):
         if num_above_threshold == 0
         else "<h3>🚨 Static Analysis: Check Failed</h3>"
     )
-    threshold_description = severity_descriptions.get(threshold)
+    threshold_description = SEVERITY_DESCRIPTIONS.get(threshold)
     detail = (
         f"Analyzed changed files, and found {len(violations)} potential violations. "
         f"{num_above_threshold} meets or exceeds the set severity threshold: "
@@ -56,10 +56,10 @@ def build_recap(severity_counts):
         The recap's HTML lines.
     """
     lines = ["<br/><blockquote>"]
-    for severity, description in severity_descriptions.items():
-        icon = icons.get(severity, ":white_circle:")
-        num = severity_counts.get(severity, 0)
-        lines.append(f"<b>{icon} {num} {description}</b> severity violation(s)<br/>")
+    for severity, description in SEVERITY_DESCRIPTIONS.items():
+        icon = ICONS.get(severity, ":white_circle:")
+        count = severity_counts.get(severity, 0)
+        lines.append(f"<b>{icon} {count} {description}</b> severity violation(s)<br/>")
     lines.append("</blockquote>")
     return lines
 
@@ -73,17 +73,26 @@ def build_table(violations):
     Returns:
         The table's HTML lines.
     """
-    lines = []
     if violations:
-        lines.append("<table><tr><th> </th><th>Location</th><th>Rule</th><th>Message</th></tr>")
-        for v in violations:
-            row = (
-                f"<tr><td>{v.get('icon')}</td><td><sup>{v.get('location')}</sup></td>"
-                f"<td><sup>{v.get('rule')}</sup></td><td><sup>{v.get('message')}</sup></td></tr>"
-            )
-            lines.append(row)
-        lines.append("</table>")
-    return lines
+        rows = [build_row(violation) for violation in violations]
+        return ["<table><tr><th> </th><th>Location</th><th>Rule</th><th>Message</th></tr>", *rows, "</table>"]
+    else:
+        return []
+
+
+def build_row(violation):
+    """Builds the table row for one violation.
+
+    Args:
+        violation: A violation, in the shape the summary uses.
+
+    Returns:
+        The row's HTML.
+    """
+    return (
+        f"<tr><td>{violation.get('icon')}</td><td><sup>{violation.get('location')}</sup></td>"
+        f"<td><sup>{violation.get('rule')}</sup></td><td><sup>{violation.get('message')}</sup></td></tr>"
+    )
 
 
 def define_args():
@@ -130,15 +139,25 @@ def get_sfca_violation_location(violation):
     Returns:
         The locations as path:line:column, one per line.
     """
-    locations = []
-    for l in violation.get("locations", []):
-        # Note: Omit everything before the actual working directory:
-        path = "source/" + l.get("file").split("source/", 1)[-1]
-        start_line = l.get("startLine", "?")
-        start_col = l.get("startColumn", "?")
-        loc = f"{path}:{start_line}:{start_col}"
-        locations.append(loc)
+    locations = [format_location(location) for location in violation.get("locations", [])]
     return "\n".join(locations)
+
+
+def format_location(location):
+    """Formats one of a violation's locations for the table.
+
+    Args:
+        location: A location from sf code-analyzer's JSON output.
+
+    Returns:
+        The location as path:line:column, with the path relative to the scanned directory.
+    """
+    # Omits everything before the actual working directory
+    relative_path = location.get("file").split("source/", 1)[-1]
+    path = "source/" + relative_path
+    start_line = location.get("startLine", "?")
+    start_column = location.get("startColumn", "?")
+    return f"{path}:{start_line}:{start_column}"
 
 
 def run_sfca(target, output="sfca_results.json"):
@@ -151,26 +170,52 @@ def run_sfca(target, output="sfca_results.json"):
     Returns:
         The violations.
     """
-    cmd = ["sf", "code-analyzer", "run", "--output-file", output, "--target", target]
-    print("Running sf code-analyzer...\n", " ".join(cmd))
-    # sf's own output goes to the job log, so a failure shows its reason
-    subprocess.run(cmd, check=True)
-    with open(output) as f:
-        data = json.load(f)
-    violations = []
-    for v in data.get("violations", []):
-        engine = v.get("engine")
-        rule_name = v.get("rule")
-        violation = {
-            "icon": icons.get(v.get("severity"), ":white_circle:"),
-            "location": get_sfca_violation_location(v),
-            "message": v.get("message", ""),
-            "rule": f"{engine}:{rule_name}",
-            "severity": v.get("severity", 5),
-        }
-        violations.append(violation)
+    raw_violations = read_sfca_violations(target, output)
+    violations = [to_violation(raw_violation) for raw_violation in raw_violations]
     print(f"{len(violations)} sf code-analyzer violations")
     return violations
+
+
+def read_sfca_violations(target, output):
+    """Runs sf code-analyzer, then reads the violations it wrote.
+
+    Args:
+        target: The path to scan.
+        output: Where sf code-analyzer writes its raw JSON results.
+
+    Returns:
+        The violations, as sf code-analyzer reports them.
+    """
+    command = ["sf", "code-analyzer", "run", "--output-file", output, "--target", target]
+    command_text = " ".join(command)
+    print("Running sf code-analyzer...\n", command_text)
+    # sf's own output goes to the job log, so a failure shows its reason
+    subprocess.run(command, check=True)
+    with open(output) as results:
+        data = json.load(results)
+    return data.get("violations", [])
+
+
+def to_violation(raw_violation):
+    """Converts one of sf code-analyzer's violations into the shape the summary uses.
+
+    Args:
+        raw_violation: A violation from sf code-analyzer's JSON output.
+
+    Returns:
+        The violation's icon, location, message, rule, and severity.
+    """
+    engine = raw_violation.get("engine")
+    rule_name = raw_violation.get("rule")
+    # Unlike the severity, the icon has no default level, so a violation without one gets the fallback icon
+    raw_severity = raw_violation.get("severity")
+    return {
+        "icon": ICONS.get(raw_severity, ":white_circle:"),
+        "location": get_sfca_violation_location(raw_violation),
+        "message": raw_violation.get("message", ""),
+        "rule": f"{engine}:{rule_name}",
+        "severity": raw_violation.get("severity", 5),
+    }
 
 
 def scan(args):
@@ -183,8 +228,9 @@ def scan(args):
         The sorted violations.
     """
     all_violations = run_sfca(args.target, output=args.sfca_output_file)
-    all_violations.sort(key=lambda v: v.get("severity", 5))
-    print(f"🐞 Violations: ", json.dumps(all_violations))
+    all_violations.sort(key=lambda violation: violation.get("severity", 5))
+    violations_json = json.dumps(all_violations)
+    print("🐞 Violations: ", violations_json)
     return all_violations
 
 
@@ -204,7 +250,8 @@ def set_gh_outputs(results_file, severity_counts, num_above_threshold):
         f"num-low-severity-violations={severity_counts.get(4, 0)}",
         f"num-info-severity-violations={severity_counts.get(5, 0)}",
     ]
-    Path(results_file).write_text("\n".join(outputs))
+    outputs_text = "\n".join(outputs)
+    Path(results_file).write_text(outputs_text)
 
 
 def summarize(violations, args):
@@ -214,8 +261,8 @@ def summarize(violations, args):
         violations: Every violation found, most severe first.
         args: The parsed arguments.
     """
-    severity_counts = collections.Counter(v.get("severity", 5) for v in violations)
-    num_above_threshold = sum(1 for v in violations if v.get("severity", 5) <= args.threshold)
+    severity_counts = collections.Counter(violation.get("severity", 5) for violation in violations)
+    num_above_threshold = sum(1 for violation in violations if violation.get("severity", 5) <= args.threshold)
     header_lines = build_header(violations, args.threshold, num_above_threshold)
     recap_lines = build_recap(severity_counts)
     table_lines = build_table(violations)
@@ -230,6 +277,7 @@ if __name__ == "__main__":
         args = define_args()
         violations = scan(args)
         summarize(violations, args)
-    except Exception as e:
-        print("Error:", str(e), file=sys.stderr)
+    except Exception as error:
+        message = str(error)
+        print("Error:", message, file=sys.stderr)
         sys.exit(1)

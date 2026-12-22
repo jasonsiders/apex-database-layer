@@ -123,19 +123,6 @@ export function isValidLogic(logic, conditionCount) {
 }
 
 /**
- * @description Whether custom logic names conditions 1 through the last, each at least once, and no others
- * @param {String} logic The custom logic
- * @param {Number} conditionCount How many conditions the query has
- * @returns {Boolean} True if the logic's numbers are exactly the conditions'
- */
-function namesEachCondition(logic, conditionCount) {
-	const numbers = (logic.match(/\d+/g) ?? []).map(Number);
-	const named = new Set(numbers);
-	const expected = Array.from({ length: conditionCount }, (_, index) => index + 1);
-	return named.size === conditionCount && expected.every((number) => named.has(number));
-}
-
-/**
  * @description The field whose type a condition's value takes: a boolean for Is Null, else the condition's field
  * @param {Object} field The condition's field
  * @param {String} operator The condition's operator
@@ -160,12 +147,7 @@ export function toKind(field) {
  * @returns {Object} The definition
  */
 export function parseDefinition(json) {
-	let parsed = {};
-	try {
-		parsed = JSON.parse(json || "{}");
-	} catch {
-		// A definition edited by hand into invalid JSON starts over, rather than breaking the editor
-	}
+	const parsed = parseJson(json);
 	// The editor shows Id in its fixed first row, and the query always selects it
 	const fields = (parsed.fields ?? []).filter((field) => field !== "Id");
 	return { conditions: [], orderBy: [], ...parsed, fields };
@@ -180,6 +162,33 @@ export function dropCoveredFields(fields) {
 	const allFieldsPaths = toCoveredPaths(fields);
 	const coveredPaths = new Set(allFieldsPaths);
 	return fields.filter((field) => !isCoveredField(field, coveredPaths));
+}
+
+/**
+ * @description Whether custom logic names conditions 1 through the last, each at least once, and no others
+ * @param {String} logic The custom logic
+ * @param {Number} conditionCount How many conditions the query has
+ * @returns {Boolean} True if the logic's numbers are exactly the conditions'
+ */
+function namesEachCondition(logic, conditionCount) {
+	const numbers = (logic.match(/\d+/g) ?? []).map(Number);
+	const named = new Set(numbers);
+	const expected = Array.from({ length: conditionCount }, (_, index) => index + 1);
+	return named.size === conditionCount && expected.every((number) => named.has(number));
+}
+
+/**
+ * @description Parses the saved definition's JSON
+ * @param {String} json The `queryDefinition` input's value, or blank
+ * @returns {Object} The parsed definition, or an empty one if the JSON is blank or invalid
+ */
+function parseJson(json) {
+	try {
+		return JSON.parse(json || "{}");
+	} catch {
+		// A definition edited by hand into invalid JSON starts over, rather than breaking the editor
+		return {};
+	}
 }
 
 /**

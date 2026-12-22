@@ -178,8 +178,8 @@ const ACTIONS = {
  * `record` or `recordCollection`, and types the action's generic inputs and outputs to the chosen object.
  */
 export default class DmlRecordsEditor extends FlowPropertyEditor {
-	howManyOptions = HOW_MANY_OPTIONS;
 	_howMany = ONE;
+	_howManyOptions = HOW_MANY_OPTIONS;
 	_locales = [];
 	_matchFields = [];
 	_matchMode;
@@ -200,11 +200,15 @@ export default class DmlRecordsEditor extends FlowPropertyEditor {
 		return hasLocaleOptions ? MASTER_RECORD_TYPE_ID : undefined;
 	}
 
+	/**
+	 * @description How Upsert Records matches records: the mode the user picked, or until then, the one the saved
+	 * field implies
+	 * @returns {String} `recordId`, `externalId`, or `standardField`
+	 */
 	get matchMode() {
 		const value = this._values[EXTERNAL_ID_FIELD]?.value;
 		const field = this._matchFields.find((candidate) => candidate.value === value);
 		const fieldMode = field?.isExternalId === false ? STANDARD_FIELD : EXTERNAL_ID;
-		// Until the user picks a mode, the saved field implies it
 		return this._matchMode ?? (value == null ? RECORD_ID : fieldMode);
 	}
 
@@ -230,6 +234,11 @@ export default class DmlRecordsEditor extends FlowPropertyEditor {
 		return fields.map((field) => this._initOption(field));
 	}
 
+	/**
+	 * @description The records input with its heading and hint: the input One or Multiple picks, or, for actions that
+	 * don't ask how many, one input that takes either, like Flow Builder's Update and Delete Records
+	 * @returns {Object} The input, ready for `c-flow-resource-picker`
+	 */
 	get records() {
 		const { heading, headings, hint, howManyLabel } = this.action;
 		const [field] = this._initFields([RECORDS_INPUTS[this._howMany]]);

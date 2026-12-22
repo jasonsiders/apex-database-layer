@@ -213,6 +213,9 @@ export default class FlowResourcePicker extends LightningElement {
 	_valueDataType;
 
 	// **** LIFECYCLE **** //
+	/**
+	 * @description Moves focus back into the input once it renders, ex: after the pill it replaces is clicked
+	 */
 	renderedCallback() {
 		if (this._shouldFocus) {
 			this._shouldFocus = false;
@@ -430,23 +433,14 @@ export default class FlowResourcePicker extends LightningElement {
 
 	// **** WIRED **** //
 	/**
-	 * @description Settles each pending describe; results arrive in the order their objects were requested. A failed
-	 * describe is forgotten, so the next request for it retries.
+	 * @description Settles each pending describe; results arrive in the order their objects were requested.
 	 * @param {Object} response The wire's `{ data, error }`
 	 */
 	@wire(getObjectInfos, { objectApiNames: "$_describeNames" })
 	wiredDescribes({ data, error }) {
 		this._describeNames?.forEach((objectApiName, index) => {
 			const response = data?.results?.[index];
-			const request = this._describes.get(objectApiName);
-			const isSuccess = response?.statusCode === 200;
-			const isFailure = Boolean(error) || (response != null && !isSuccess);
-			if (isSuccess) {
-				request?.resolve(response.result);
-			} else if (isFailure) {
-				this._describes.delete(objectApiName);
-				request?.reject(new Error(`Couldn't describe ${objectApiName}`));
-			}
+			this._settleDescribe(objectApiName, response, error);
 		});
 	}
 
@@ -761,22 +755,39 @@ export default class FlowResourcePicker extends LightningElement {
 	 * their resources like Flow Builder.
 	 */
 	async _loadObjectLabels() {
-		const lookupObjects = (this._builderContext?.recordLookups ?? []).map((lookup) => lookup.object);
-		const triggerObject = this._builderContext?.start?.object;
-		const objectApiNames = [...lookupObjects, triggerObject].filter(Boolean);
-		const objects = new Set(objectApiNames);
-		const requests = [...objects].map((objectApiName) =>
-			this._describeObject(objectApiName)
-				.then((describe) => [objectApiName, { label: describe.label, labelPlural: describe.labelPlural }])
-				// Without labels, outputs fall back to the object's API name, as the menu still works
-				.catch(() => null)
-		);
+		const objectApiNames = this._findLabeledObjects();
+		const requests = objectApiNames.map((objectApiName) => this._loadObjectLabel(objectApiName));
 		const entries = await Promise.all(requests);
 		const labeledEntries = entries.filter(Boolean);
 		this._objectLabels = Object.fromEntries(labeledEntries);
 		if (this._isOpen) {
 			this._loadMenu();
 		}
+	}
+
+	/**
+	 * @description Fetches an object's labels
+	 * @param {String} objectApiName The object
+	 * @returns {Promise<Array>} `[objectApiName, { label, labelPlural }]`, or null if the object can't be described
+	 */
+	_loadObjectLabel(objectApiName) {
+		// Without labels, outputs fall back to the object's API name, as the menu still works
+		return this._describeObject(objectApiName)
+			.then((describe) => [objectApiName, { label: describe.label, labelPlural: describe.labelPlural }])
+			.catch(() => null);
+	}
+
+	/**
+	 * @description Lists the objects whose labels name resources: the triggering object, and those Get Records
+	 * elements query
+	 * @returns {Array} The objects' API names, each once
+	 */
+	_findLabeledObjects() {
+		const lookupObjects = (this._builderContext?.recordLookups ?? []).map((lookup) => lookup.object);
+		const triggerObject = this._builderContext?.start?.object;
+		const objectApiNames = [...lookupObjects, triggerObject].filter(Boolean);
+		const objects = new Set(objectApiNames);
+		return [...objects];
 	}
 
 	/**
@@ -865,21 +876,39 @@ export default class FlowResourcePicker extends LightningElement {
 	_saveText() {
 		const parsed = this._parseText();
 		const referencePath = parsed.isComplete ? parsed.path : null;
-		const isUnfinished = parsed.isReference && !parsed.isComplete;
+		const literal = this._toLiteral();
+		if (referencePath) {
+			this._selectReference(referencePath);
+		} else if (this._isRejected(parsed, literal)) {
+			this._refreshSelection();
+		} else {
+			this._emitChange(literal.value, literal.dataType);
+		}
+	}
+
+	/**
+	 * @description Reads the typed text as a literal of the input's type, or else as text
+	 * @returns {Object} `{ value, dataType, isLiteral }`, with a null value and data type when the text is blank
+	 */
+	_toLiteral() {
 		const trimmed = this._text.trim();
 		const hasText = trimmed !== "";
 		const dataType = toLiteralType(this._text, this.type, this.allowsDateLiterals);
 		// Apex parses other literals strictly, so spaces around them would fail every run
 		const text = dataType === "String" ? this._text : trimmed;
-		const literal = { value: text, dataType, isLiteral: true };
-		const isInvalid = isUnfinished || (hasText && !isAssignable(literal, this.target));
-		if (referencePath) {
-			this._selectReference(referencePath);
-		} else if (isInvalid) {
-			this._refreshSelection();
-		} else {
-			this._emitChange(hasText ? text : null, hasText ? dataType : null);
-		}
+		return { value: hasText ? text : null, dataType: hasText ? dataType : null, isLiteral: true };
+	}
+
+	/**
+	 * @description Whether typed text can't be saved: an unfinished merge field, ex: `{!accountVar.`, or a literal
+	 * the input doesn't take
+	 * @param {Object} parsed The typed text, from `_parseText`
+	 * @param {Object} literal The typed text as a literal, from `_toLiteral`
+	 * @returns {Boolean} True if the previous value should be restored
+	 */
+	_isRejected(parsed, literal) {
+		const isUnfinished = parsed.isReference && !parsed.isComplete;
+		return isUnfinished || (literal.value != null && !isAssignable(literal, this.target));
 	}
 
 	/**
@@ -891,6 +920,25 @@ export default class FlowResourcePicker extends LightningElement {
 		// A deleted resource or inaccessible object still shows, as its raw path, so the user can replace it
 		const item = await this._findItem(path).catch(() => null);
 		return item ?? { value: path, pathLabel: path, icon: "utility:text" };
+	}
+
+	/**
+	 * @description Settles a pending describe with the wire's result for its object; a failed describe is forgotten,
+	 * so the next request for it retries
+	 * @param {String} objectApiName The described object
+	 * @param {Object} response The object's result, if the wire returned one
+	 * @param {Object} error The wire's error, if the whole request failed
+	 */
+	_settleDescribe(objectApiName, response, error) {
+		const request = this._describes.get(objectApiName);
+		const isSuccess = response?.statusCode === 200;
+		const isFailure = Boolean(error) || (response != null && !isSuccess);
+		if (isSuccess) {
+			request?.resolve(response.result);
+		} else if (isFailure) {
+			this._describes.delete(objectApiName);
+			request?.reject(new Error(`Couldn't describe ${objectApiName}`));
+		}
 	}
 
 	/**

@@ -246,8 +246,8 @@
 					label="Limit"
 					field-level-help="The most records each interview gets."
 					placeholder="All records"
-					min={rowLimitRange.min}
-					max={rowLimitRange.max}
+					min={_rowLimitRange.min}
+					max={_rowLimitRange.max}
 					value={rowLimit}
 					onchange={handleLimitChange}
 				></lightning-input>
@@ -258,8 +258,8 @@
 					data-name="accessLevel"
 					name="accessLevel"
 					label="Access Level"
-					field-level-help={accessLevelHelp}
-					options={accessLevels}
+					field-level-help={_accessLevelHelp}
+					options={_accessLevels}
 					value={accessLevel}
 					onchange={handleAccessLevelChange}
 					onfocus={handleAccessLevelFocus}
@@ -271,7 +271,7 @@
 					name="usage"
 					label="Rows"
 					field-level-help="Most queries leave this as --None--. All Rows also gets deleted and archived records. For Update locks the records so no one else can edit them until the flow's transaction ends; it can't sort or skip records."
-					options={usages}
+					options={_usages}
 					value={usage}
 					onchange={handleUsageChange}
 				></lightning-combobox>
@@ -282,8 +282,8 @@
 					type="number"
 					label="Offset"
 					field-level-help="Skips this many records before getting the rest, ex: 10 starts at the 11th record. Sort the records and set a Limit to get them in pages, ex: Offset 10 and Limit 10 gets records 11-20. Up to 2,000."
-					min={rowOffsetRange.min}
-					max={rowOffsetRange.max}
+					min={_rowOffsetRange.min}
+					max={_rowOffsetRange.max}
 					value={rowOffset}
 					onchange={handleOffsetChange}
 				></lightning-input>

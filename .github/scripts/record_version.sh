@@ -64,9 +64,10 @@ while [[ "$PUSHED" == false && "$ATTEMPT" -lt "$MAX_ATTEMPTS" ]]; do
     sleep $((ATTEMPT * 5))
   fi
 done
-if [[ "$PUSHED" == false ]]; then
+if [[ "$PUSHED" == true ]]; then
+  RELEASE_SHA=$(pick_release_sha)
+  echo "release-sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
+else
   echo "::error::Couldn't push the version commit for $PACKAGE $VERSION_NAME after $MAX_ATTEMPTS attempts"
   exit 1
 fi
-RELEASE_SHA=$(pick_release_sha)
-echo "release-sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
