@@ -739,7 +739,8 @@ public class SoqlParser {
 	}
 
 	/**
-	 * @description Adds the segment after the last delimiter to {@code parts}, or the whole string if none matched
+	 * @description Adds the segment after the last delimiter to {@code parts}, unless it's empty
+	 * With no delimiter, the segment is the whole string
 	 * @param str The original string
 	 * @param lastPos The position immediately after the last delimiter found
 	 * @param parts The list to append the trailing segment to
@@ -748,8 +749,6 @@ public class SoqlParser {
 		if (lastPos < str?.length()) {
 			String trailingPart = str?.substring(lastPos);
 			parts?.add(trailingPart);
-		} else if (parts?.isEmpty() == true) {
-			parts?.add(str);
 		}
 	}
 
