@@ -2,13 +2,18 @@
 @IsTest
 global class DatabaseLayerTestUtils {
 	// **** CONSTANTS **** //
-	// Note: These properties do not use traditional naming conventions to support a 'namespace-like' API
 	/** @description Records the calls SamplePlugin's DML hooks receive */
 	public static final PreAndPostProcessorSpy DmlPluginSpy = new PreAndPostProcessorSpy();
 	/** @description Records the calls SamplePlugin's SOQL hooks receive */
 	public static final PreAndPostProcessorSpy SoqlPluginSpy = new PreAndPostProcessorSpy();
+
+	// **** MEMBERS **** //
 	/** @description Users inserted so far, which keeps each username unique within a run */
-	private static Integer userCount = 0;
+	private static Integer userCount;
+
+	static {
+		DatabaseLayerTestUtils.userCount = 0;
+	}
 
 	// **** PUBLIC **** //
 	/**
@@ -73,9 +78,7 @@ global class DatabaseLayerTestUtils {
 		return testUser;
 	}
 
-	/**
-	 * @description Mocks the `SoqlQuoteAllStrings` parameter off, so a test of the default doesn't depend on the org
-	 */
+	/** @description Mocks `SoqlQuoteAllStrings` off, so a test of the default doesn't depend on the org's value */
 	public static void passLiteralsThrough() {
 		DatabaseLayerTestUtils.mockQuoteAllStrings('false');
 	}

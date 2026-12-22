@@ -27,7 +27,8 @@ private class InvocableDmlDeleteRecordsTest {
 		Assert.isFalse(failure?.isSuccess, 'Invalid record succeeded');
 		Boolean isAlreadyDeleted = failure?.errors?.get(0)?.startsWith('ENTITY_IS_DELETED: ');
 		Assert.isTrue(isAlreadyDeleted, 'Wrong error: ' + failure?.errors);
-		Assert.areEqual(0, [SELECT COUNT() FROM Account], 'Valid record was not deleted');
+		Integer numRemaining = [SELECT COUNT() FROM Account];
+		Assert.areEqual(0, numRemaining, 'Valid record was not deleted');
 	}
 
 	@IsTest
@@ -49,7 +50,8 @@ private class InvocableDmlDeleteRecordsTest {
 		InvocableDmlResult secondResult = outputs?.get(1)?.result;
 		Assert.isTrue(firstResult?.isSuccess, 'First interview failed: ' + firstResult?.errors);
 		Assert.isTrue(secondResult?.isSuccess, 'Second interview failed: ' + secondResult?.errors);
-		Assert.areEqual(0, [SELECT COUNT() FROM Account], 'Record was not deleted');
+		Integer numRemaining = [SELECT COUNT() FROM Account];
+		Assert.areEqual(0, numRemaining, 'Record was not deleted');
 	}
 
 	@IsTest

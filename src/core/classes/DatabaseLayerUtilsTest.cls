@@ -205,10 +205,10 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldNameTheObjectALookupPointsTo() {
-		DescribeFieldResult lookup = Contact.AccountId?.getDescribe();
+		DescribeFieldResult lookupDescribe = Contact.AccountId?.getDescribe();
 
 		Test.startTest();
-		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookup);
+		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookupDescribe);
 		Test.stopTest();
 
 		Assert.areEqual('Account', entityName, 'Wrong lookup object');
@@ -216,10 +216,10 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldNameTheNameObjectForAPolymorphicLookup() {
-		DescribeFieldResult lookup = Case.OwnerId?.getDescribe();
+		DescribeFieldResult lookupDescribe = Case.OwnerId?.getDescribe();
 
 		Test.startTest();
-		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookup);
+		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookupDescribe);
 		Test.stopTest();
 
 		Assert.areEqual('Name', entityName, 'Wrong polymorphic lookup object');
@@ -228,10 +228,10 @@ private class DatabaseLayerUtilsTest {
 	@IsTest
 	private static void shouldNameTheNameObjectForANamePointingLookupToOneObject() {
 		// SOQL resolves by isNamePointing, not by how many objects the lookup references
-		DescribeFieldResult lookup = AccountHistory.CreatedById?.getDescribe();
+		DescribeFieldResult lookupDescribe = AccountHistory.CreatedById?.getDescribe();
 
 		Test.startTest();
-		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookup);
+		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookupDescribe);
 		Test.stopTest();
 
 		Assert.areEqual('Name', entityName, 'Wrong name-pointing lookup object');
@@ -239,10 +239,10 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldNameTheFirstObjectForALookupToSeveralObjects() {
-		DescribeFieldResult lookup = Document.FolderId?.getDescribe();
+		DescribeFieldResult lookupDescribe = Document.FolderId?.getDescribe();
 
 		Test.startTest();
-		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookup);
+		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookupDescribe);
 		Test.stopTest();
 
 		Assert.areEqual('Folder', entityName, 'Wrong multi-object lookup object');
@@ -250,10 +250,10 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldNameTheObjectForASelfResolvingLookup() {
-		DescribeFieldResult lookup = ObjectPermissions.ParentId?.getDescribe();
+		DescribeFieldResult lookupDescribe = ObjectPermissions.ParentId?.getDescribe();
 
 		Test.startTest();
-		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookup);
+		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookupDescribe);
 		Test.stopTest();
 
 		Assert.areEqual('PermissionSet', entityName, 'Wrong object for a name-pointing lookup SOQL resolves directly');
@@ -261,10 +261,10 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldNameNoObjectForAFieldThatIsNotALookup() {
-		DescribeFieldResult field = Account.Name?.getDescribe();
+		DescribeFieldResult fieldDescribe = Account.Name?.getDescribe();
 
 		Test.startTest();
-		String entityName = DatabaseLayer.Utils.Schema.toEntityName(field);
+		String entityName = DatabaseLayer.Utils.Schema.toEntityName(fieldDescribe);
 		Test.stopTest();
 
 		Assert.isNull(entityName, 'Named an object for a field that is not a lookup');
@@ -281,7 +281,7 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldFindALookupByItsRelationshipName() {
-		DescribeSObjectResult contactDescribe = Contact.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED);
+		DescribeSObjectResult contactDescribe = Contact.SObjectType?.getDescribe(SObjectDescribeOptions.DEFERRED);
 
 		Test.startTest();
 		SObjectField lookup = DatabaseLayer.Utils.Schema.findLookup(contactDescribe, 'account');
@@ -292,7 +292,7 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldNotFindALookupByAFieldName() {
-		DescribeSObjectResult contactDescribe = Contact.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED);
+		DescribeSObjectResult contactDescribe = Contact.SObjectType?.getDescribe(SObjectDescribeOptions.DEFERRED);
 
 		Test.startTest();
 		SObjectField lookup = DatabaseLayer.Utils.Schema.findLookup(contactDescribe, 'LastName');
@@ -313,7 +313,7 @@ private class DatabaseLayerUtilsTest {
 	@IsTest
 	private static void shouldFindTheLookupsAlongARelationshipPath() {
 		List<SObjectField> expected = new List<SObjectField>{ Case.ContactId, Contact.AccountId, Account.OwnerId };
-		DescribeSObjectResult caseDescribe = Case.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED);
+		DescribeSObjectResult caseDescribe = Case.SObjectType?.getDescribe(SObjectDescribeOptions.DEFERRED);
 
 		Test.startTest();
 		List<SObjectField> lookups = DatabaseLayer.Utils.Schema.findLookups(caseDescribe, 'contact.Account.Owner');
@@ -325,7 +325,7 @@ private class DatabaseLayerUtilsTest {
 	@IsTest
 	private static void shouldFindLookupsThroughAPolymorphicRelationship() {
 		List<SObjectField> expected = new List<SObjectField>{ Case.OwnerId };
-		DescribeSObjectResult caseDescribe = Case.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED);
+		DescribeSObjectResult caseDescribe = Case.SObjectType?.getDescribe(SObjectDescribeOptions.DEFERRED);
 
 		Test.startTest();
 		List<SObjectField> lookups = DatabaseLayer.Utils.Schema.findLookups(caseDescribe, 'Owner');
@@ -336,7 +336,7 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldRejectAnUnknownRelationshipInAPath() {
-		DescribeSObjectResult caseDescribe = Case.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED);
+		DescribeSObjectResult caseDescribe = Case.SObjectType?.getDescribe(SObjectDescribeOptions.DEFERRED);
 
 		Test.startTest();
 		try {
@@ -350,7 +350,7 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldFindNoLookupsForABlankRelationshipPath() {
-		DescribeSObjectResult caseDescribe = Case.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED);
+		DescribeSObjectResult caseDescribe = Case.SObjectType?.getDescribe(SObjectDescribeOptions.DEFERRED);
 
 		Test.startTest();
 		List<SObjectField> lookups = DatabaseLayer.Utils.Schema.findLookups(caseDescribe, null);
@@ -390,8 +390,8 @@ private class DatabaseLayerUtilsTest {
 		}
 		Test.stopTest();
 
-		Boolean namesParameter = caught?.getMessage()?.contains('InvocableSoqlSystemMode');
-		Assert.isTrue(namesParameter, 'Did not name the parameter');
+		Boolean hasParameterName = caught?.getMessage()?.contains('InvocableSoqlSystemMode');
+		Assert.isTrue(hasParameterName, 'Did not name the parameter');
 	}
 
 	@IsTest

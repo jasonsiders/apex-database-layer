@@ -30,7 +30,8 @@ private class InvocableDmlUpdateRecordsTest {
 		Assert.isFalse(failure?.isSuccess, 'Invalid record succeeded');
 		Boolean isMissingName = failure?.errors?.get(0)?.startsWith('REQUIRED_FIELD_MISSING: ');
 		Assert.isTrue(isMissingName, 'Wrong error: ' + failure?.errors);
-		Assert.areEqual(1, [SELECT COUNT() FROM Account WHERE Name = 'After'], 'Valid record was not updated');
+		Integer numUpdated = [SELECT COUNT() FROM Account WHERE Name = 'After'];
+		Assert.areEqual(1, numUpdated, 'Valid record was not updated');
 	}
 
 	@IsTest

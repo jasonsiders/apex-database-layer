@@ -26,7 +26,8 @@ private class InvocableDmlUpsertRecordsTest {
 		Assert.isTrue(created?.isSuccess, 'New record failed: ' + created?.errors);
 		Assert.isTrue(created?.isCreated, 'New record was not created');
 		Assert.isNotNull(output?.recordCollection?.get(1)?.Id, 'New record was not assigned an Id');
-		Assert.areEqual(2, [SELECT COUNT() FROM Account WHERE Name IN ('After', 'New')], 'Wrong # of upserted records');
+		Integer numUpserted = [SELECT COUNT() FROM Account WHERE Name IN ('After', 'New')];
+		Assert.areEqual(2, numUpserted, 'Wrong # of upserted records');
 	}
 
 	@IsTest
@@ -114,7 +115,7 @@ private class InvocableDmlUpsertRecordsTest {
 		}
 		// Contact.Email is a standard ID lookup field in every org:
 		InvocableDmlUpsertRecords.MatchField email = fieldsByName?.get('Email');
-		Assert.areEqual(Contact.Email.getDescribe().getLabel(), email?.label, 'Wrong label for Email');
+		Assert.areEqual(Contact.Email?.getDescribe()?.getLabel(), email?.label, 'Wrong label for Email');
 		Assert.isFalse(email?.isExternalId, 'Email is not an external ID');
 		Boolean listsId = fieldsByName?.containsKey('Id');
 		Boolean listsLastName = fieldsByName?.containsKey('LastName');

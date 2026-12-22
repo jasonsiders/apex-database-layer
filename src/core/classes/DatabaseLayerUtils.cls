@@ -1,10 +1,9 @@
 /** @description Framework helpers, grouped under properties that read like a namespace, ex: Utils.Schema */
-// Inner utilities count toward the class total; no single method scores above 3
 public without sharing class DatabaseLayerUtils {
 	// **** CONSTANTS **** //
 	/**
 	 * @description Matches SOQL's date literal grammar: the fixed keywords, plus the parameterized <LITERAL>:<n> forms
-	 * See https://developer.salesforce.com/docs/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql_select_dateformats.htm
+	 * Per "Date Formats and Date Literals" in the SOQL and SOSL Reference
 	 */
 	private static final Pattern DATE_LITERAL_PATTERN = Pattern.compile(
 		'(?i)^(YESTERDAY|TODAY|TOMORROW|(LAST|THIS|NEXT)_(WEEK|MONTH|QUARTER|YEAR|FISCAL_QUARTER|FISCAL_YEAR)|' +
@@ -13,7 +12,6 @@ public without sharing class DatabaseLayerUtils {
 	);
 
 	// **** PUBLIC **** //
-	// Note: These properties do not use traditional naming conventions to support a 'namespace-like' API
 	/** @description Utility for converting System.AccessLevel to and from its name */
 	public final DatabaseLayerUtils.AccessLevels AccessLevels { get; private set; }
 	/** @description Utility for managing Schema.ChildRelationship objects */
@@ -108,11 +106,13 @@ public without sharing class DatabaseLayerUtils {
 		public System.AccessLevel parse(String name) {
 			String levelName = String.isBlank(name) ? 'USER_MODE' : name;
 			System.AccessLevel level = this.levelsByName?.get(levelName);
-			if (level == null) {
-				IllegalArgumentException error = new IllegalArgumentException('Invalid access level: ' + levelName);
+			if (level != null) {
+				return level;
+			} else {
+				String message = 'Invalid access level: ' + levelName;
+				IllegalArgumentException error = new IllegalArgumentException(message);
 				throw error;
 			}
-			return level;
 		}
 
 		/**
@@ -126,7 +126,9 @@ public without sharing class DatabaseLayerUtils {
 		public System.AccessLevel parseOptedIn(String name, String parameterName) {
 			System.AccessLevel level = this.parse(name);
 			Boolean isOptedIn = DatabaseLayer.Utils?.isParameterEnabled(parameterName) == true;
-			if (level == System.AccessLevel.SYSTEM_MODE && isOptedIn == false) {
+			if (level != System.AccessLevel.SYSTEM_MODE || isOptedIn) {
+				return level;
+			} else {
 				String message =
 					'SYSTEM_MODE is off in this org: set the ' +
 					parameterName +
@@ -134,7 +136,6 @@ public without sharing class DatabaseLayerUtils {
 				IllegalArgumentException error = new IllegalArgumentException(message);
 				throw error;
 			}
-			return level;
 		}
 	}
 
@@ -370,9 +371,9 @@ public without sharing class DatabaseLayerUtils {
 		 * @return The lookup, or null when the object has no relationship by that name
 		 */
 		public SObjectField findLookup(DescribeSObjectResult objectDescribe, String relationshipName) {
-			Map<String, SObjectField> lookups = this.mapLookups(objectDescribe);
+			Map<String, SObjectField> lookupsByName = this.mapLookups(objectDescribe);
 			String key = relationshipName?.toLowerCase();
-			return lookups?.get(key);
+			return lookupsByName?.get(key);
 		}
 
 		/**
@@ -386,7 +387,7 @@ public without sharing class DatabaseLayerUtils {
 		public List<SObjectField> findLookups(DescribeSObjectResult objectDescribe, String relationshipPath) {
 			List<String> relationshipNames = String.isBlank(relationshipPath)
 				? new List<String>{}
-				: relationshipPath.split('\\.');
+				: relationshipPath?.split('\\.');
 			List<SObjectField> lookups = new List<SObjectField>{};
 			SObjectField lookup;
 			for (String relationshipName : relationshipNames) {
@@ -401,15 +402,15 @@ public without sharing class DatabaseLayerUtils {
 		/**
 		 * @description A lookup resolves to its first object, even with several, ex: Document.FolderId to Folder
 		 * A name-pointing lookup, ex: Case.OwnerId, resolves to Name, the only object SOQL reads without TYPEOF
-		 * @param lookup The lookup's describe
+		 * @param lookupDescribe The lookup's describe
 		 * @return The object's name, or null for a field that isn't a lookup
 		 */
-		public String toEntityName(DescribeFieldResult lookup) {
-			List<SObjectType> parentTypes = lookup?.getReferenceTo();
+		public String toEntityName(DescribeFieldResult lookupDescribe) {
+			List<SObjectType> parentTypes = lookupDescribe?.getReferenceTo();
 			String firstParent = parentTypes?.isEmpty() == false ? parentTypes?.get(0)?.toString() : null;
 			// Apex's describe can't tell these apart; probing every target type in an org found only these
 			Boolean isSelfResolving = parentTypes?.size() == 1 && this.selfResolvingEntities?.contains(firstParent);
-			Boolean isPolymorphic = lookup?.isNamePointing() == true && isSelfResolving == false;
+			Boolean isPolymorphic = lookupDescribe?.isNamePointing() == true && isSelfResolving == false;
 			return isPolymorphic ? this.polymorphicEntity : firstParent;
 		}
 
@@ -447,10 +448,10 @@ public without sharing class DatabaseLayerUtils {
 		 */
 		private Map<String, SObjectField> mapLookups(DescribeSObjectResult objectDescribe) {
 			String objectName = objectDescribe?.getName();
-			Map<String, SObjectField> lookups = this.lookupsByObject?.get(objectName) ??
+			Map<String, SObjectField> lookupsByName = this.lookupsByObject?.get(objectName) ??
 				this.indexLookups(objectDescribe);
-			this.lookupsByObject?.put(objectName, lookups);
-			return lookups;
+			this.lookupsByObject?.put(objectName, lookupsByName);
+			return lookupsByName;
 		}
 
 		/**
@@ -459,15 +460,24 @@ public without sharing class DatabaseLayerUtils {
 		 * @return The lookups, by lower-cased relationship name
 		 */
 		private Map<String, SObjectField> indexLookups(DescribeSObjectResult objectDescribe) {
-			Map<String, SObjectField> lookups = new Map<String, SObjectField>{};
+			Map<String, SObjectField> lookupsByName = new Map<String, SObjectField>{};
 			List<SObjectField> fields = objectDescribe?.fields?.getMap()?.values() ?? new List<SObjectField>{};
 			for (SObjectField field : fields) {
-				String key = field?.getDescribe()?.getRelationshipName()?.toLowerCase();
-				if (key != null) {
-					lookups?.put(key, field);
-				}
+				this.indexLookup(lookupsByName, field);
 			}
-			return lookups;
+			return lookupsByName;
+		}
+
+		/**
+		 * @description Skips fields without a relationship name, which aren't lookups
+		 * @param lookupsByName The lookups indexed so far, by lower-cased relationship name
+		 * @param field The field to index
+		 */
+		private void indexLookup(Map<String, SObjectField> lookupsByName, SObjectField field) {
+			String key = field?.getDescribe()?.getRelationshipName()?.toLowerCase();
+			if (key != null) {
+				lookupsByName?.put(key, field);
+			}
 		}
 
 		/**
@@ -484,13 +494,14 @@ public without sharing class DatabaseLayerUtils {
 			String relationshipPath
 		) {
 			SObjectField lookup = this.findLookup(child, relationshipName);
-			if (lookup == null) {
+			if (lookup != null) {
+				return lookup;
+			} else {
 				String objectName = child?.getName();
 				String message = 'Invalid relationship for ' + objectName + ': ' + relationshipPath;
 				IllegalArgumentException error = new IllegalArgumentException(message);
 				throw error;
 			}
-			return lookup;
 		}
 	}
 
@@ -574,7 +585,8 @@ public without sharing class DatabaseLayerUtils {
 		 * @param objectType The SObject type to cache relationships for
 		 */
 		public CachedDescribe(SObjectType objectType) {
-			this.relationshipsByField = this.mapRelationships(objectType);
+			this.relationshipsByField = new Map<SObjectField, Schema.ChildRelationship>{};
+			this.addRelationships(objectType);
 		}
 
 		/**
@@ -587,28 +599,25 @@ public without sharing class DatabaseLayerUtils {
 		}
 
 		/**
+		 * @description Maps an object's child relationships by the lookup field each one uses
+		 * @param objectType The parent object
+		 */
+		private void addRelationships(SObjectType objectType) {
+			List<Schema.ChildRelationship> relationships = this.describeRelationships(objectType);
+			for (Schema.ChildRelationship relationship : relationships) {
+				SObjectField field = relationship?.getField();
+				this.relationshipsByField?.put(field, relationship);
+			}
+		}
+
+		/**
 		 * @description Describes an object's child relationships
 		 * @param objectType The parent object
 		 * @return The child relationships, or an empty list without an object
 		 */
-		private List<Schema.ChildRelationship> getRelationshipList(SObjectType objectType) {
+		private List<Schema.ChildRelationship> describeRelationships(SObjectType objectType) {
 			DescribeSObjectResult objectDescribe = DatabaseLayer.Utils.Schema.describeObject(objectType);
 			return objectDescribe?.getChildRelationships() ?? new List<Schema.ChildRelationship>{};
-		}
-
-		/**
-		 * @description Maps an object's child relationships by the lookup field each one uses
-		 * @param objectType The parent object
-		 * @return The child relationships, by lookup field
-		 */
-		private Map<SObjectField, Schema.ChildRelationship> mapRelationships(SObjectType objectType) {
-			Map<SObjectField, Schema.ChildRelationship> relationshipsByField = new Map<SObjectField, Schema.ChildRelationship>{};
-			List<Schema.ChildRelationship> relationships = this.getRelationshipList(objectType);
-			for (Schema.ChildRelationship relationship : relationships) {
-				SObjectField field = relationship?.getField();
-				relationshipsByField?.put(field, relationship);
-			}
-			return relationshipsByField;
 		}
 	}
 }

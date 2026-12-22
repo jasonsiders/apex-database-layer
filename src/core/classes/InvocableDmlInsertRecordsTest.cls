@@ -22,13 +22,8 @@ private class InvocableDmlInsertRecordsTest {
 		Assert.areEqual(3, output?.resultCollection?.size(), 'Wrong # of results');
 		List<SObject> inserted = MockDml.INSERTED?.getRecords(Account.SObjectType);
 		Assert.areEqual(3, inserted?.size(), 'Wrong # of inserted records');
-		for (Integer i = 0; i < output?.recordCollection?.size(); i++) {
-			SObject record = output?.recordCollection?.get(i);
-			InvocableDmlResult result = output?.resultCollection?.get(i);
-			Assert.isNotNull(record?.Id, 'Record was not assigned an Id');
-			Assert.areEqual(record?.Id, result?.id, 'Result does not match its record');
-			Assert.isTrue(result?.isSuccess, 'Result was not successful');
-			Assert.isTrue(result?.errors?.isEmpty(), 'Result has errors: ' + result?.errors);
+		for (Integer index = 0; index < output?.recordCollection?.size(); index++) {
+			InvocableDmlInsertRecordsTest.assertInserted(output, index);
 		}
 		Assert.areEqual(output?.recordCollection?.get(0), output?.record, 'Wrong single record');
 		Assert.areEqual(output?.resultCollection?.get(0), output?.result, 'Wrong single result');
@@ -91,7 +86,8 @@ private class InvocableDmlInsertRecordsTest {
 		Boolean hasFieldNames = error?.endsWith(' (LastName)');
 		Assert.isTrue(hasStatusCode, 'Missing status code: ' + error);
 		Assert.isTrue(hasFieldNames, 'Missing field names: ' + error);
-		Assert.areEqual(1, [SELECT COUNT() FROM Contact], 'Wrong # of inserted contacts');
+		Integer numInserted = [SELECT COUNT() FROM Contact];
+		Assert.areEqual(1, numInserted, 'Wrong # of inserted contacts');
 	}
 
 	@IsTest
@@ -211,10 +207,10 @@ private class InvocableDmlInsertRecordsTest {
 	private static void shouldBulkifyInputs() {
 		DatabaseLayer.useMockDml();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
+		List<Account> accounts = InvocableDmlInsertRecordsTest.initAccounts(TEST_SIZE);
 		List<InvocableDml.Input> inputs = new List<InvocableDml.Input>{};
-		for (Account account : InvocableDmlInsertRecordsTest.initAccounts(TEST_SIZE)) {
-			InvocableDml.Input input = new InvocableDml.Input();
-			input.record = account;
+		for (Account account : accounts) {
+			InvocableDml.Input input = InvocableDmlInsertRecordsTest.initInput(account);
 			inputs?.add(input);
 		}
 
@@ -224,10 +220,8 @@ private class InvocableDmlInsertRecordsTest {
 
 		Assert.areEqual(1, DatabaseLayerTestUtils.DmlPluginSpy?.numPreCalls, 'Wrong # of DML operations');
 		Assert.areEqual(TEST_SIZE, outputs?.size(), 'Wrong # of outputs');
-		for (Integer i = 0; i < TEST_SIZE; i++) {
-			InvocableDml.Output output = outputs?.get(i);
-			Assert.areEqual(inputs?.get(i)?.record, output?.record, 'Output is out of order');
-			Assert.areEqual(output?.record?.Id, output?.result?.id, 'Result does not match its record');
+		for (Integer index = 0; index < TEST_SIZE; index++) {
+			InvocableDmlInsertRecordsTest.assertInOrder(inputs?.get(index), outputs?.get(index));
 		}
 	}
 
@@ -259,7 +253,42 @@ private class InvocableDmlInsertRecordsTest {
 		);
 	}
 
+	@IsTest
+	private static void shouldConstructEmptyOutput() {
+		Test.startTest();
+		// Flow constructs outputs via their no-arg constructor
+		InvocableDml.Output output = new InvocableDml.Output();
+		Test.stopTest();
+
+		Assert.isTrue(output?.recordCollection?.isEmpty(), 'Wrong records: ' + output?.recordCollection);
+		Assert.isTrue(output?.resultCollection?.isEmpty(), 'Wrong results: ' + output?.resultCollection);
+	}
+
 	// **** HELPER **** //
+	/**
+	 * @description Checks that an interview's output holds its own record, with that record's result
+	 * @param input The interview's input
+	 * @param output The interview's output
+	 */
+	private static void assertInOrder(InvocableDml.Input input, InvocableDml.Output output) {
+		Assert.areEqual(input?.record, output?.record, 'Output is out of order');
+		Assert.areEqual(output?.record?.Id, output?.result?.id, 'Result does not match its record');
+	}
+
+	/**
+	 * @description Checks that one of an output's records was inserted, and that its result matches it
+	 * @param output The output
+	 * @param index The record's position in the output
+	 */
+	private static void assertInserted(InvocableDml.Output output, Integer index) {
+		SObject record = output?.recordCollection?.get(index);
+		InvocableDmlResult result = output?.resultCollection?.get(index);
+		Assert.isNotNull(record?.Id, 'Record was not assigned an Id');
+		Assert.areEqual(record?.Id, result?.id, 'Result does not match its record');
+		Assert.isTrue(result?.isSuccess, 'Result was not successful');
+		Assert.isTrue(result?.errors?.isEmpty(), 'Result has errors: ' + result?.errors);
+	}
+
 	/**
 	 * @description Numbered names keep the accounts distinct
 	 * @param numRecords The number of accounts to build
@@ -267,11 +296,22 @@ private class InvocableDmlInsertRecordsTest {
 	 */
 	private static List<Account> initAccounts(Integer numRecords) {
 		List<Account> accounts = new List<Account>{};
-		for (Integer i = 0; i < numRecords; i++) {
-			Account account = new Account(Name = 'Test Account #' + i);
+		for (Integer index = 0; index < numRecords; index++) {
+			Account account = new Account(Name = 'Test Account #' + index);
 			accounts?.add(account);
 		}
 		return accounts;
+	}
+
+	/**
+	 * @description Builds an input for an interview with a single record
+	 * @param record The interview's record
+	 * @return The input
+	 */
+	private static InvocableDml.Input initInput(SObject record) {
+		InvocableDml.Input input = new InvocableDml.Input();
+		input.record = record;
+		return input;
 	}
 
 	/**

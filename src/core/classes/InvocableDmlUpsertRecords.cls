@@ -59,19 +59,18 @@ public inherited sharing class InvocableDmlUpsertRecords extends InvocableDml {
 
 		/**
 		 * @description Copies the describe details the editor needs
-		 * @param field The field's describe
+		 * @param fieldDescribe The field's describe
 		 */
-		private MatchField(DescribeFieldResult field) {
-			this.apiName = field?.getName();
-			this.isExternalId = field?.isExternalId();
-			this.label = field?.getLabel();
+		private MatchField(DescribeFieldResult fieldDescribe) {
+			this.apiName = fieldDescribe?.getName();
+			this.isExternalId = fieldDescribe?.isExternalId();
+			this.label = fieldDescribe?.getLabel();
 		}
 	}
 
 	// **** PRIVATE **** //
 	/** @description Only invoke and getMatchFields create instances, so callers go through them, like Flow does */
 	private InvocableDmlUpsertRecords() {
-		// Nothing to initialize
 	}
 
 	/**
@@ -96,8 +95,8 @@ public inherited sharing class InvocableDmlUpsertRecords extends InvocableDml {
 	private SObjectField findField(List<SObject> records, String fieldName) {
 		SObjectType objectType = records?.get(0)?.getSObjectType();
 		DescribeSObjectResult objectDescribe = DatabaseLayer.Utils.Schema.describeObject(objectType);
-		Map<String, SObjectField> fields = objectDescribe?.fields?.getMap();
-		SObjectField field = fields?.get(fieldName);
+		Map<String, SObjectField> fieldsByName = objectDescribe?.fields?.getMap();
+		SObjectField field = fieldsByName?.get(fieldName);
 		if (field != null) {
 			return field;
 		} else {
@@ -114,28 +113,38 @@ public inherited sharing class InvocableDmlUpsertRecords extends InvocableDml {
 	 * @throws System.AuraHandledException When the object doesn't exist
 	 */
 	private List<InvocableDmlUpsertRecords.MatchField> initMatchFields(String objectApiName) {
+		List<SObjectField> fields = DatabaseLayer.Utils.Schema.describeFields(objectApiName);
 		List<InvocableDmlUpsertRecords.MatchField> matchFields = new List<InvocableDmlUpsertRecords.MatchField>{};
-		for (SObjectField field : DatabaseLayer.Utils.Schema.describeFields(objectApiName)) {
-			DescribeFieldResult describe = field?.getDescribe();
-			if (this.isMatchable(describe)) {
-				InvocableDmlUpsertRecords.MatchField matchField = new InvocableDmlUpsertRecords.MatchField(describe);
-				matchFields?.add(matchField);
-			}
+		for (SObjectField field : fields) {
+			this.addMatchField(matchFields, field);
 		}
 		return matchFields;
 	}
 
 	/**
+	 * @description Skips fields that upserts can't match on
+	 * @param matchFields The fields the editor offers so far
+	 * @param field The field to offer
+	 */
+	private void addMatchField(List<InvocableDmlUpsertRecords.MatchField> matchFields, SObjectField field) {
+		DescribeFieldResult fieldDescribe = field?.getDescribe();
+		if (this.isMatchable(fieldDescribe)) {
+			InvocableDmlUpsertRecords.MatchField matchField = new InvocableDmlUpsertRecords.MatchField(fieldDescribe);
+			matchFields?.add(matchField);
+		}
+	}
+
+	/**
 	 * @description Upserts can match on external ID fields and standard ID lookup fields
 	 * Id is the default, so the editor offers it separately
-	 * @param field The field to check
+	 * @param fieldDescribe The describe of the field to check
 	 * @return Whether the running user can upsert on the field
 	 */
-	private Boolean isMatchable(DescribeFieldResult field) {
+	private Boolean isMatchable(DescribeFieldResult fieldDescribe) {
 		Boolean isStandardLookup =
-			field?.isIdLookup() == true &&
-			field?.isCustom() == false &&
-			field?.getName() != 'Id';
-		return field?.isAccessible() == true && (field?.isExternalId() == true || isStandardLookup);
+			fieldDescribe?.isIdLookup() == true &&
+			fieldDescribe?.isCustom() == false &&
+			fieldDescribe?.getName() != 'Id';
+		return fieldDescribe?.isAccessible() == true && (fieldDescribe?.isExternalId() == true || isStandardLookup);
 	}
 }

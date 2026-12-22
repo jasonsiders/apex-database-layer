@@ -34,6 +34,5 @@ public inherited sharing class InvocableDmlUndeleteRecords extends InvocableDml 
 	// **** PRIVATE **** //
 	/** @description Only the invocable method creates instances, so callers go through it, like Flow does */
 	private InvocableDmlUndeleteRecords() {
-		// Nothing to initialize
 	}
 }

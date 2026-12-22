@@ -158,9 +158,9 @@ public class InvocableDmlResult {
 	 * @return The error, as `STATUS_CODE: Message (Field1, Field2)`
 	 */
 	private String formatError(Database.Error error) {
-		List<String> fields = error?.getFields() ?? new List<String>{};
-		String fieldList = String.join(fields, ', ');
-		String suffix = fields?.isEmpty() == true ? '' : ' (' + fieldList + ')';
+		List<String> fieldNames = error?.getFields() ?? new List<String>{};
+		String joinedFieldNames = String.join(fieldNames, ', ');
+		String suffix = fieldNames?.isEmpty() == true ? '' : ' (' + joinedFieldNames + ')';
 		return error?.getStatusCode() + ': ' + error?.getMessage() + suffix;
 	}
 
@@ -170,11 +170,11 @@ public class InvocableDmlResult {
 	 * @return The formatted errors, in the same order
 	 */
 	private List<String> formatErrors(List<Database.Error> databaseErrors) {
-		List<String> errors = new List<String>{};
+		List<String> formattedErrors = new List<String>{};
 		for (Database.Error databaseError : databaseErrors ?? new List<Database.Error>{}) {
-			String error = this.formatError(databaseError);
-			errors?.add(error);
+			String formattedError = this.formatError(databaseError);
+			formattedErrors?.add(formattedError);
 		}
-		return errors;
+		return formattedErrors;
 	}
 }

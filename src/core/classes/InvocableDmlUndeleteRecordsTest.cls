@@ -27,7 +27,8 @@ private class InvocableDmlUndeleteRecordsTest {
 		Assert.isFalse(failure?.isSuccess, 'Invalid record succeeded');
 		Boolean isNotInRecycleBin = failure?.errors?.get(0)?.startsWith('UNDELETE_FAILED: ');
 		Assert.isTrue(isNotInRecycleBin, 'Wrong error: ' + failure?.errors);
-		Assert.areEqual(2, [SELECT COUNT() FROM Account], 'Valid record was not undeleted');
+		Integer numLive = [SELECT COUNT() FROM Account];
+		Assert.areEqual(2, numLive, 'Valid record was not undeleted');
 	}
 
 	@IsTest

@@ -1,9 +1,10 @@
 @IsTest
 private class DatabaseLayerLoggerTest {
 	/** @description Counts reads of CountingRequest.readCount, which JSON.serialize makes */
-	private static Integer numRequestReads = 0;
+	private static Integer numRequestReads;
 
 	static {
+		DatabaseLayerLoggerTest.numRequestReads = 0;
 		// Custom metadata actually defined in the org should not interfere with this test:
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType);
 	}
@@ -181,13 +182,9 @@ private class DatabaseLayerLoggerTest {
 	private static void shouldSkipSerializingRequestsAtLevelNone() {
 		DatabaseLayerLoggerTest.mockLogLevels('NONE', 'NONE');
 		DatabaseLayerLogger.DebugOnly logger = new DatabaseLayerLogger.DebugOnly();
-		CountingRequest request = new CountingRequest();
-		System.DmlException error = new System.DmlException();
 
 		Test.startTest();
-		logger.processPreDml(request);
-		logger.processPostDml(request, null);
-		logger.processDmlError(request, error);
+		DatabaseLayerLoggerTest.runDmlHooks(logger);
 		Test.stopTest();
 
 		Assert.areEqual(0, DatabaseLayerLoggerTest.numRequestReads, 'Serialized a request at level NONE');
@@ -207,31 +204,36 @@ private class DatabaseLayerLoggerTest {
 	}
 
 	@IsTest
-	private static void shouldLoadThroughTheirParameters() {
+	private static void shouldLoadDebugOnlyThroughItsParameter() {
 		String debugOnlyName = DatabaseLayerLogger.DebugOnly.class.getName();
-		String nebulaName = DatabaseLayerLogger.Nebula.class.getName();
 
 		Test.startTest();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(debugOnlyName);
+		Test.stopTest();
+
 		Object debugOnly = DatabaseLayer.Plugins.Dml;
+		Assert.isInstanceOfType(debugOnly, DatabaseLayerLogger.DebugOnly.class, 'Did not load DebugOnly');
+	}
+
+	@IsTest
+	private static void shouldLoadNebulaThroughItsParameter() {
+		String nebulaName = DatabaseLayerLogger.Nebula.class.getName();
+
+		Test.startTest();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(nebulaName);
-		Object nebula = DatabaseLayer.Plugins.Dml;
 		Test.stopTest();
 
 		// Type.newInstance only calls a public no-arg constructor
-		Assert.isInstanceOfType(debugOnly, DatabaseLayerLogger.DebugOnly.class, 'Did not load DebugOnly');
+		Object nebula = DatabaseLayer.Plugins.Dml;
 		Assert.isInstanceOfType(nebula, DatabaseLayerLogger.Nebula.class, 'Did not load Nebula');
 	}
 
 	@IsTest
 	private static void shouldDoNothingWithoutNebula() {
 		DatabaseLayerLogger.Nebula logger = new DatabaseLayerLogger.Nebula(null);
-		CountingRequest request = new CountingRequest();
-		System.DmlException error = new System.DmlException();
 
 		Test.startTest();
-		logger.processPreDml(request);
-		logger.processDmlError(request, error);
+		DatabaseLayerLoggerTest.runDmlHooks(logger);
 		Test.stopTest();
 
 		Assert.areEqual(0, DatabaseLayerLoggerTest.numRequestReads, 'Built entries without Nebula');
@@ -266,6 +268,18 @@ private class DatabaseLayerLoggerTest {
 	private static void mockLogLevels(String preAndPostLevel, String errorLevel) {
 		DatabaseLayerTestUtils.mockParameter('LoggerPreAndPostLevel', preAndPostLevel);
 		DatabaseLayerTestUtils.mockParameter('LoggerErrorLevel', errorLevel);
+	}
+
+	/**
+	 * @description Runs each of a logger's DML hooks once, so a test can check that none of them built an entry
+	 * @param logger The logger to run
+	 */
+	private static void runDmlHooks(DatabaseLayerLogger logger) {
+		CountingRequest request = new CountingRequest();
+		System.DmlException error = new System.DmlException();
+		logger?.processPreDml(request);
+		logger?.processPostDml(request, null);
+		logger?.processDmlError(request, error);
 	}
 
 	/**

@@ -167,7 +167,6 @@ public inherited sharing class InvocableDmlConvertLead {
 	// **** PRIVATE **** //
 	/** @description Only the invocable method creates instances, so callers go through it, like Flow does */
 	private InvocableDmlConvertLead() {
-		// Nothing to initialize
 	}
 
 	/**

@@ -3,6 +3,7 @@
  * Register DebugOnly or Nebula as a *PreAndPostProcessor parameter; the Logger*Level parameters set the levels
  */
 public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, Soql.PreAndPostProcessor {
+	// **** MEMBERS **** //
 	/** @description The level of entries logged before and after each operation */
 	private final System.LoggingLevel preAndPostLevel;
 	/** @description The level of entries logged when an operation fails */
@@ -14,8 +15,8 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 * @param request The DML request about to run
 	 */
 	public void processPreDml(Dml.Request request) {
-		Boolean preAndPostLevelEnabled = this.isEnabled(this.preAndPostLevel);
-		if (preAndPostLevelEnabled) {
+		Boolean isPreAndPostLevelEnabled = this.isEnabled(this.preAndPostLevel);
+		if (isPreAndPostLevelEnabled) {
 			DatabaseLayerLogger.LogEntry entry = this.buildDmlEntry(this.preAndPostLevel, 'Processing', request);
 			this.writeEntry(entry);
 		}
@@ -27,8 +28,8 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 * @param databaseResults The Database.*Results the operation returned
 	 */
 	public void processPostDml(Dml.Request request, List<Object> databaseResults) {
-		Boolean preAndPostLevelEnabled = this.isEnabled(this.preAndPostLevel);
-		if (preAndPostLevelEnabled) {
+		Boolean isPreAndPostLevelEnabled = this.isEnabled(this.preAndPostLevel);
+		if (isPreAndPostLevelEnabled) {
 			DatabaseLayerLogger.LogEntry entry = this.buildDmlEntry(this.preAndPostLevel, 'Processed', request);
 			entry.databaseResults = databaseResults;
 			this.writeEntry(entry);
@@ -41,8 +42,8 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 * @param error The exception the operation threw
 	 */
 	public void processDmlError(Dml.Request request, Exception error) {
-		Boolean errorLevelEnabled = this.isEnabled(this.errorLevel);
-		if (errorLevelEnabled) {
+		Boolean isErrorLevelEnabled = this.isEnabled(this.errorLevel);
+		if (isErrorLevelEnabled) {
 			DatabaseLayerLogger.LogEntry entry = this.buildDmlEntry(this.errorLevel, 'Error processing', request);
 			entry.addError(error);
 			this.writeEntry(entry);
@@ -54,8 +55,8 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 * @param request The SOQL request about to run
 	 */
 	public void processPreSoql(Soql.Request request) {
-		Boolean preAndPostLevelEnabled = this.isEnabled(this.preAndPostLevel);
-		if (preAndPostLevelEnabled) {
+		Boolean isPreAndPostLevelEnabled = this.isEnabled(this.preAndPostLevel);
+		if (isPreAndPostLevelEnabled) {
 			DatabaseLayerLogger.LogEntry entry = this.buildSoqlEntry(this.preAndPostLevel, 'Processing', request);
 			this.writeEntry(entry);
 		}
@@ -68,8 +69,8 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 * @param results The operation's results
 	 */
 	public void processPostSoql(Soql.Request request, Object results) {
-		Boolean preAndPostLevelEnabled = this.isEnabled(this.preAndPostLevel);
-		if (preAndPostLevelEnabled) {
+		Boolean isPreAndPostLevelEnabled = this.isEnabled(this.preAndPostLevel);
+		if (isPreAndPostLevelEnabled) {
 			DatabaseLayerLogger.LogEntry entry = this.buildSoqlEntry(this.preAndPostLevel, 'Processed', request);
 			entry.addQueryResults(results);
 			this.writeEntry(entry);
@@ -82,8 +83,8 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 * @param error The exception the operation threw
 	 */
 	public void processSoqlError(Soql.Request request, Exception error) {
-		Boolean errorLevelEnabled = this.isEnabled(this.errorLevel);
-		if (errorLevelEnabled) {
+		Boolean isErrorLevelEnabled = this.isEnabled(this.errorLevel);
+		if (isErrorLevelEnabled) {
 			DatabaseLayerLogger.LogEntry entry = this.buildSoqlEntry(this.errorLevel, 'Error processing', request);
 			entry.addError(error);
 			this.writeEntry(entry);
@@ -106,7 +107,6 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	}
 
 	/** @description Logs each DML and SOQL operation with System.debug */
-	// Writing to System.debug is this class's job
 	public class DebugOnly extends DatabaseLayerLogger {
 		/**
 		 * @description Writes one entry with System.debug, with any records and results in its message
@@ -131,8 +131,10 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		/** @description Whether Nebula takes databaseResultList, which came with the ignoreOrigin action */
 		private Boolean canAttachDatabaseResults;
 
-		/** @description Uses Nebula's CallableLogger, when Nebula is installed */
-		// Public, since Type.newInstance can't call a protected or private constructor
+		/**
+		 * @description Uses Nebula's CallableLogger, when Nebula is installed
+		 * Public, since Type.newInstance can't call a protected or private constructor
+		 */
 		public Nebula() {
 			System.Callable nebulaCallable = this.findNebulaLogger();
 			this.connect(nebulaCallable);
@@ -258,8 +260,7 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 			return outputsByName?.get('isSuccess') == true;
 		}
 
-		/** @description Warns with System.debug that Nebula isn't installed */
-		// Written with System.debug, since there's no Nebula to write it to
+		/** @description Warns with System.debug that Nebula isn't installed, since there's no Nebula to write it to */
 		private void warnAboutMissingNebula() {
 			if (this.nebulaCallable == null) {
 				String source = DatabaseLayerLogger.Nebula.class.getName();
@@ -280,9 +281,12 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 			}
 		}
 	}
+
 	// **** PRIVATE **** //
-	/** @description Reads the log levels from the LoggerPreAndPostLevel and LoggerErrorLevel parameters */
-	// Private, so only the inner loggers can extend this class
+	/**
+	 * @description Reads the log levels from the LoggerPreAndPostLevel and LoggerErrorLevel parameters
+	 * Private, so only the inner loggers can extend this class
+	 */
 	private DatabaseLayerLogger() {
 		this.preAndPostLevel = this.readLevel('LoggerPreAndPostLevel', System.LoggingLevel.FINEST);
 		this.errorLevel = this.readLevel('LoggerErrorLevel', System.LoggingLevel.ERROR);
@@ -330,12 +334,12 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 	 */
 	private System.LoggingLevel readLevel(String parameterName, System.LoggingLevel defaultLevel) {
 		String levelName = DatabaseLayer.Utils?.getParameter(parameterName);
-		System.LoggingLevel result = defaultLevel;
+		System.LoggingLevel configuredLevel = defaultLevel;
 		for (System.LoggingLevel level : System.LoggingLevel.values()) {
 			// Apex compares Strings without case, so "debug" matches DEBUG
-			result = (level.name() == levelName) ? level : result;
+			configuredLevel = (level.name() == levelName) ? level : configuredLevel;
 		}
-		return result;
+		return configuredLevel;
 	}
 
 	/** @description One entry from a built-in logger: its level, its message's parts, and what a logger may attach */
@@ -372,7 +376,7 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		}
 
 		/**
-		 * @description Adds a SOQL operation's results: records as its records, anything else, ex: a count, to its message
+		 * @description Records become the entry's records; other results, ex: a count, go in its message
 		 * @param results The operation's results
 		 */
 		private void addQueryResults(Object results) {

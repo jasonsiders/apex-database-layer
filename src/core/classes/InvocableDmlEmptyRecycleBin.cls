@@ -31,6 +31,5 @@ public inherited sharing class InvocableDmlEmptyRecycleBin extends InvocableDml 
 	// **** PRIVATE **** //
 	/** @description Only the invocable method creates instances, so callers go through it, like Flow does */
 	private InvocableDmlEmptyRecycleBin() {
-		// Nothing to initialize
 	}
 }

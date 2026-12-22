@@ -45,7 +45,8 @@ private class InvocableDmlConvertLeadTest {
 		Assert.isNotNull(success?.opportunityId, 'No opportunity Id');
 		Assert.isFalse(failure?.result?.isSuccess, 'Invalid lead succeeded');
 		Assert.isFalse(failure?.result?.errors?.isEmpty(), 'Failure has no errors');
-		Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE IsConverted = TRUE], 'Wrong # of converted leads');
+		Integer numConverted = [SELECT COUNT() FROM Lead WHERE IsConverted = TRUE];
+		Assert.areEqual(1, numConverted, 'Wrong # of converted leads');
 	}
 
 	@IsTest
@@ -111,9 +112,8 @@ private class InvocableDmlConvertLeadTest {
 		DatabaseLayer.useMockDml();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
 		List<InvocableDmlConvertLead.Input> inputs = new List<InvocableDmlConvertLead.Input>{};
-		for (Integer i = 0; i < TEST_SIZE; i++) {
-			Id leadId = MockRecord.initRecordId(Lead.SObjectType);
-			InvocableDmlConvertLead.Input input = InvocableDmlConvertLeadTest.initInput(leadId);
+		for (Integer index = 0; index < TEST_SIZE; index++) {
+			InvocableDmlConvertLead.Input input = InvocableDmlConvertLeadTest.initMockLeadInput();
 			inputs?.add(input);
 		}
 
@@ -123,8 +123,8 @@ private class InvocableDmlConvertLeadTest {
 
 		Assert.areEqual(1, DatabaseLayerTestUtils.DmlPluginSpy?.numPreCalls, 'Wrong # of DML operations');
 		Assert.areEqual(TEST_SIZE, outputs?.size(), 'Wrong # of outputs');
-		for (Integer i = 0; i < TEST_SIZE; i++) {
-			Assert.areEqual(inputs?.get(i)?.leadId, outputs?.get(i)?.result?.id, 'Output is out of order');
+		for (Integer index = 0; index < TEST_SIZE; index++) {
+			Assert.areEqual(inputs?.get(index)?.leadId, outputs?.get(index)?.result?.id, 'Output is out of order');
 		}
 	}
 
@@ -178,5 +178,14 @@ private class InvocableDmlConvertLeadTest {
 		input.convertedStatus = CONVERTED_STATUS;
 		input.leadId = leadId;
 		return input;
+	}
+
+	/**
+	 * @description Converts a mock lead, for tests that check what reaches MockDml
+	 * @return An input that converts a new mock lead Id
+	 */
+	private static InvocableDmlConvertLead.Input initMockLeadInput() {
+		Id leadId = MockRecord.initRecordId(Lead.SObjectType);
+		return InvocableDmlConvertLeadTest.initInput(leadId);
 	}
 }

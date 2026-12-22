@@ -21,11 +21,7 @@ public abstract inherited sharing class InvocableDml {
 		List<SObject> records = this.collectRecords(outputs);
 		if (records?.isEmpty() == false) {
 			InvocableDml.Input settings = inputs?.get(0);
-			InvocableDml.MergedRecords merged = new InvocableDml.MergedRecords(records);
-			List<InvocableDmlResult> mergedResults = settings?.isWithoutSharing() == true
-				? new InvocableDml.SystemModeRunner().run(this, merged.records, settings)
-				: this.doDml(merged.records, settings);
-			List<InvocableDmlResult> results = merged?.expandResults(mergedResults);
+			List<InvocableDmlResult> results = this.runMergedDml(records, settings);
 			this.distributeResults(outputs, results);
 		}
 		return outputs;
@@ -204,9 +200,9 @@ public abstract inherited sharing class InvocableDml {
 		 * @param records The input's records
 		 */
 		private Output(List<SObject> records) {
-			this();
 			this.recordCollection = records;
-			this.record = records?.isEmpty() == false ? records?.get(0) : null;
+			this.resultCollection = new List<InvocableDmlResult>{};
+			this.record = this.findFirstRecord();
 		}
 
 		/**
@@ -219,6 +215,14 @@ public abstract inherited sharing class InvocableDml {
 				this.resultCollection?.add(result);
 			}
 			this.result = this.resultCollection?.isEmpty() == false ? this.resultCollection?.get(0) : null;
+		}
+
+		/**
+		 * @description Checks for records first, since `get(0)` throws on an empty list, even with `?.`
+		 * @return The first record, or null for an input without records
+		 */
+		private SObject findFirstRecord() {
+			return this.recordCollection?.isEmpty() == false ? this.recordCollection?.get(0) : null;
 		}
 	}
 
@@ -262,20 +266,37 @@ public abstract inherited sharing class InvocableDml {
 		return outputs;
 	}
 
+	/**
+	 * @description Runs the operation on the merged records, in SYSTEM_MODE without sharing when the settings opt in
+	 * @param records Every input's records, in output order
+	 * @param settings The input whose settings apply to the operation
+	 * @return One result per input record, in input order
+	 */
+	private List<InvocableDmlResult> runMergedDml(List<SObject> records, InvocableDml.Input settings) {
+		InvocableDml.MergedRecords merged = new InvocableDml.MergedRecords(records);
+		List<InvocableDmlResult> mergedResults = settings?.isWithoutSharing() == true
+			? new InvocableDml.SystemModeRunner().run(this, merged.records, settings)
+			: this.doDml(merged.records, settings);
+		return merged?.expandResults(mergedResults);
+	}
+
 	/** @description Merges records that share an Id, since one DML operation rejects an Id listed twice */
 	private class MergedRecords {
 		/** @description For each input record, in order, the index of the record it was listed or merged as */
-		private List<Integer> positions = new List<Integer>{};
+		private List<Integer> positions;
 		/** @description Finds the record a later one with the same Id merges into */
-		private Map<Id, Integer> positionsById = new Map<Id, Integer>{};
+		private Map<Id, Integer> positionsById;
 		/** @description The records for the DML operation; records without an Id keep their order and instance */
-		private List<SObject> records = new List<SObject>{};
+		private List<SObject> records;
 
 		/**
 		 * @description Lists each record once per Id; records without an Id, ex: inserts, are listed as they are
 		 * @param originals Every input's records, in output order
 		 */
 		private MergedRecords(List<SObject> originals) {
+			this.positions = new List<Integer>{};
+			this.positionsById = new Map<Id, Integer>{};
+			this.records = new List<SObject>{};
 			this.addRecords(originals);
 		}
 
