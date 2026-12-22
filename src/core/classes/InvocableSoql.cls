@@ -112,11 +112,7 @@ public inherited sharing class InvocableSoql {
 	public static List<InvocableSoql.ObjectOption> getObjects() {
 		List<InvocableSoql.ObjectOption> options = new List<InvocableSoql.ObjectOption>{};
 		for (SObjectType objectType : Schema.getGlobalDescribe()?.values()) {
-			DescribeSObjectResult describe = DatabaseLayer.Utils.Schema.describeObject(objectType);
-			if (describe?.isQueryable() == true && describe?.isDeprecatedAndHidden() == false) {
-				InvocableSoql.ObjectOption option = new InvocableSoql.ObjectOption(describe);
-				options?.add(option);
-			}
+			InvocableSoql.addObjectOption(options, objectType);
 		}
 		return options;
 	}
@@ -142,11 +138,7 @@ public inherited sharing class InvocableSoql {
 	public static List<InvocableSoql.FieldOption> getFields(String objectApiName) {
 		List<InvocableSoql.FieldOption> options = new List<InvocableSoql.FieldOption>{};
 		for (SObjectField field : DatabaseLayer.Utils.Schema.describeFields(objectApiName)) {
-			DescribeFieldResult describe = field?.getDescribe();
-			if (describe?.isAccessible() == true) {
-				InvocableSoql.FieldOption option = new InvocableSoql.FieldOption(describe, objectApiName);
-				options?.add(option);
-			}
+			InvocableSoql.addFieldOption(options, field, objectApiName);
 		}
 		return options;
 	}
@@ -186,61 +178,80 @@ public inherited sharing class InvocableSoql {
 
 		/**
 		 * @description Copies the describe details the editor needs
-		 * @param field The field's describe
+		 * @param describe The field's describe
 		 * @param objectApiName The field's object
 		 */
-		private FieldOption(DescribeFieldResult field, String objectApiName) {
-			List<Schema.PicklistEntry> entries = field?.getPicklistValues();
-			String parentName = DatabaseLayer.Utils.Schema.toEntityName(field);
-			Schema.DisplayType fieldType = field?.getType();
-			this.apiName = field?.getName();
-			this.isFilterable = this.isFilterableField(field);
-			this.isPolymorphic = this.isPolymorphicLookup(field, parentName);
-			this.isSortable = field?.isSortable();
-			this.label = field?.getLabel();
-			this.picklistValues = this.initPicklistOptions(entries);
-			this.referenceTo = (fieldType == Schema.DisplayType.ID) ? objectApiName : parentName;
-			this.relationshipName = field?.getRelationshipName();
-			this.type = fieldType?.name();
+		private FieldOption(DescribeFieldResult describe, String objectApiName) {
+			String parentName = DatabaseLayer.Utils.Schema.toEntityName(describe);
+			this.apiName = describe?.getName();
+			this.isFilterable = this.isFilterableField(describe);
+			this.isPolymorphic = this.isPolymorphicLookup(describe, parentName);
+			this.isSortable = describe?.isSortable();
+			this.label = describe?.getLabel();
+			this.picklistValues = this.initPicklistOptions(describe);
+			this.referenceTo = this.initReferenceTo(describe, objectApiName, parentName);
+			this.relationshipName = describe?.getRelationshipName();
+			this.type = describe?.getType()?.name();
 		}
 
 		/**
 		 * @description Describe calls compound fields filterable, but SOQL filters them only with DISTANCE()
-		 * @param field The field's describe
+		 * @param describe The field's describe
 		 * @return Whether conditions can use the field
 		 */
-		private Boolean isFilterableField(DescribeFieldResult field) {
-			Schema.DisplayType fieldType = field?.getType();
+		private Boolean isFilterableField(DescribeFieldResult describe) {
+			Schema.DisplayType fieldType = describe?.getType();
 			Boolean isCompound = fieldType == Schema.DisplayType.ADDRESS || fieldType == Schema.DisplayType.LOCATION;
-			return field?.isFilterable() == true && isCompound == false;
+			return describe?.isFilterable() == true && isCompound == false;
 		}
 
 		/**
 		 * @description A lookup SOQL resolves to Name drills into an object with no records, so it takes any object's
-		 * @param field The field's describe
+		 * @param describe The field's describe
 		 * @param parentName The object SOQL resolves the lookup to
 		 * @return Whether the lookup takes more than one object's records
 		 */
-		private Boolean isPolymorphicLookup(DescribeFieldResult field, String parentName) {
-			List<SObjectType> parents = field?.getReferenceTo();
+		private Boolean isPolymorphicLookup(DescribeFieldResult describe, String parentName) {
+			List<SObjectType> parents = describe?.getReferenceTo();
 			String firstParent = parents?.isEmpty() == false ? parents?.get(0)?.toString() : null;
 			return parents?.size() > 1 || parentName != firstParent;
 		}
 
 		/**
+		 * @description An ID field holds its own object's IDs; any other field holds the IDs SOQL resolves it to
+		 * @param describe The field's describe
+		 * @param objectApiName The field's object
+		 * @param parentName The object SOQL resolves the field to
+		 * @return The object whose IDs the field holds
+		 */
+		private String initReferenceTo(DescribeFieldResult describe, String objectApiName, String parentName) {
+			Boolean isIdField = describe?.getType() == Schema.DisplayType.ID;
+			return isIdField ? objectApiName : parentName;
+		}
+
+		/**
 		 * @description Lists a field's active picklist values
-		 * @param entries The field's picklist entries; empty for other fields
+		 * @param describe The field's describe; other fields have no picklist entries
 		 * @return The active values, in the field's order
 		 */
-		private List<InvocableSoql.PicklistOption> initPicklistOptions(List<Schema.PicklistEntry> entries) {
+		private List<InvocableSoql.PicklistOption> initPicklistOptions(DescribeFieldResult describe) {
 			List<InvocableSoql.PicklistOption> options = new List<InvocableSoql.PicklistOption>{};
-			for (Schema.PicklistEntry entry : entries) {
-				if (entry?.isActive() == true) {
-					InvocableSoql.PicklistOption option = new InvocableSoql.PicklistOption(entry);
-					options?.add(option);
-				}
+			for (Schema.PicklistEntry entry : describe?.getPicklistValues()) {
+				this.addPicklistOption(options, entry);
 			}
 			return options;
+		}
+
+		/**
+		 * @description Offers a picklist value only while it's active
+		 * @param options The values so far, which receive this one
+		 * @param entry A picklist entry
+		 */
+		private void addPicklistOption(List<InvocableSoql.PicklistOption> options, Schema.PicklistEntry entry) {
+			if (entry?.isActive() == true) {
+				InvocableSoql.PicklistOption option = new InvocableSoql.PicklistOption(entry);
+				options?.add(option);
+			}
 		}
 	}
 
@@ -299,7 +310,6 @@ public inherited sharing class InvocableSoql {
 	 * @description The query, plus typed slots for its values, since Flow can't pass any type through one input
 	 * The editor assigns each resource to a free slot of its type, and the query names the slot
 	 */
-	// Flow can't pass values of any type through one input, so each type needs its own slots
 	public class Input {
 		/** @description Text, not an enum, since Flow can't pass System.AccessLevel */
 		@InvocableVariable(
@@ -307,7 +317,6 @@ public inherited sharing class InvocableSoql {
 			description='USER_MODE (default) enforces the running user\'s object permissions, field-level security, and sharing rules. SYSTEM_MODE, allowed only when the InvocableSoqlSystemMode Database Layer Parameter is true, ignores object permissions and field-level security; the InvocableSoqlSystemModeWithoutSharing parameter decides whether it ignores sharing rules too.'
 		)
 		public String accessLevel;
-
 		/** @description JSON, read by `InvocableSoql.Query`; the action's editor writes it */
 		@InvocableVariable(
 			label='Query Definition'
@@ -315,8 +324,6 @@ public inherited sharing class InvocableSoql {
 			required=true
 		)
 		public String queryDefinition;
-
-		// * Text *
 		/** @description A text value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Text 1'
@@ -347,8 +354,6 @@ public inherited sharing class InvocableSoql {
 			description='A text value for a query condition. The action\'s editor assigns it.'
 		)
 		public String text5;
-
-		// * Number *
 		/** @description A number value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Number 1'
@@ -379,8 +384,6 @@ public inherited sharing class InvocableSoql {
 			description='A number value for a query condition. The action\'s editor assigns it.'
 		)
 		public Decimal number5;
-
-		// * Date *
 		/** @description A date value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date 1'
@@ -411,8 +414,6 @@ public inherited sharing class InvocableSoql {
 			description='A date value for a query condition. The action\'s editor assigns it.'
 		)
 		public Date date5;
-
-		// * Date/Time *
 		/** @description A date/time value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date/Time 1'
@@ -443,8 +444,6 @@ public inherited sharing class InvocableSoql {
 			description='A date/time value for a query condition. The action\'s editor assigns it.'
 		)
 		public DateTime dateTime5;
-
-		// * Time *
 		/** @description A time value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Time 1'
@@ -475,8 +474,6 @@ public inherited sharing class InvocableSoql {
 			description='A time value for a query condition. The action\'s editor assigns it.'
 		)
 		public Time time5;
-
-		// * Boolean *
 		/** @description A boolean value for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Boolean 1'
@@ -507,8 +504,6 @@ public inherited sharing class InvocableSoql {
 			description='A boolean value for a query condition. The action\'s editor assigns it.'
 		)
 		public Boolean boolean5;
-
-		// * Text Collection *
 		/** @description A collection of text values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Text Collection 1'
@@ -539,8 +534,6 @@ public inherited sharing class InvocableSoql {
 			description='A collection of text values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<String> textCollection5;
-
-		// * Number Collection *
 		/** @description A collection of number values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Number Collection 1'
@@ -571,8 +564,6 @@ public inherited sharing class InvocableSoql {
 			description='A collection of number values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<Decimal> numberCollection5;
-
-		// * Date Collection *
 		/** @description A collection of date values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date Collection 1'
@@ -603,8 +594,6 @@ public inherited sharing class InvocableSoql {
 			description='A collection of date values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<Date> dateCollection5;
-
-		// * Date/Time Collection *
 		/** @description A collection of date/time values for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Date/Time Collection 1'
@@ -635,8 +624,6 @@ public inherited sharing class InvocableSoql {
 			description='A collection of date/time values for a query condition. The action\'s editor assigns it.'
 		)
 		public List<DateTime> dateTimeCollection5;
-
-		// * Record Collection *
 		/** @description Records matched by their IDs for a condition; the action's editor assigns it */
 		@InvocableVariable(
 			label='Record Collection 1'
@@ -675,13 +662,14 @@ public inherited sharing class InvocableSoql {
 		 */
 		@TestVisible
 		private InvocableSoql.Query parseQuery() {
-			if (String.isBlank(this.queryDefinition)) {
+			if (String.isNotBlank(this.queryDefinition)) {
+				Type queryType = InvocableSoql.Query.class;
+				InvocableSoql.Query query = (InvocableSoql.Query) JSON.deserialize(this.queryDefinition, queryType);
+				return query?.describe();
+			} else {
 				IllegalArgumentException error = new IllegalArgumentException('Missing query definition');
 				throw error;
 			}
-			Type queryType = InvocableSoql.Query.class;
-			InvocableSoql.Query query = (InvocableSoql.Query) JSON.deserialize(this.queryDefinition, queryType);
-			return query?.describe();
 		}
 
 		/**
@@ -758,11 +746,9 @@ public inherited sharing class InvocableSoql {
 			description='The query, with this interview\'s values filled in. For debugging only: the action binds values instead of running this text.'
 		)
 		public String queryString;
-
 		/** @description Lets single-record flows use the record without a collection */
 		@InvocableVariable(label='Record' description='The first record found, or blank if none were found.')
 		public SObject record;
-
 		/** @description Empty, not null, when nothing matches, so flows can loop or count without a null check */
 		@InvocableVariable(label='Records' description='The records found, in query order.')
 		public List<SObject> records;
@@ -782,7 +768,15 @@ public inherited sharing class InvocableSoql {
 			this();
 			this.queryString = queryString;
 			this.records = records ?? this.records;
-			this.record = this.records?.isEmpty() == false ? this.records?.get(0) : null;
+			this.record = this.initRecord();
+		}
+
+		/**
+		 * @description Picks the record single-record flows use
+		 * @return The first record, or null when none were found
+		 */
+		private SObject initRecord() {
+			return this.records?.isEmpty() == false ? this.records?.get(0) : null;
 		}
 	}
 
@@ -810,7 +804,6 @@ public inherited sharing class InvocableSoql {
 		public Integer rowOffset;
 		/** @description A `Soql.Usage` name, ex: ALL_ROWS or FOR_UPDATE; SOQL allows one at a time */
 		public String usage;
-
 		/** @description Each condition's field, in order, for coercing values and splitting merged results */
 		private transient List<DescribeFieldResult> conditionFields;
 		/** @description Each condition's field path, split once, since a merged query reads it from every row */
@@ -959,7 +952,7 @@ public inherited sharing class InvocableSoql {
 		@TestVisible
 		private Soql toSoql(List<Object> values, System.AccessLevel accessLevel) {
 			InvocableSoql.Filter whereClause = new InvocableSoql.Filter(this, values, false);
-			Map<String, Object> binds = this.initBinds(values, null);
+			Map<String, Object> binds = this.initBinds(values);
 			return (Soql) this.initSoql(whereClause, accessLevel)?.addBind(binds);
 		}
 
@@ -974,7 +967,8 @@ public inherited sharing class InvocableSoql {
 		private Soql toMergedSoql(List<Object> values, Set<Integer> omitted, System.AccessLevel accessLevel) {
 			InvocableSoql.Filter whereClause = new InvocableSoql.Filter(this, values, false);
 			whereClause.omitted = omitted;
-			Map<String, Object> binds = this.initBinds(values, omitted);
+			Map<String, Object> binds = this.initBinds(values);
+			this.removeBinds(binds, omitted);
 			Soql builder = this.initSoql(whereClause, accessLevel);
 			return (Soql) builder?.setRowOffset(null)?.addBind(binds);
 		}
@@ -985,15 +979,15 @@ public inherited sharing class InvocableSoql {
 		 * @return The rows OFFSET and LIMIT keep
 		 */
 		private List<SObject> page(List<SObject> rows) {
-			Integer first = this.rowOffset ?? 0;
-			Integer size = rows?.size();
-			Integer last = Math.min(size, first + (this.rowLimit ?? size));
-			List<SObject> kept = new List<SObject>{};
-			for (Integer position = first; position < last; position++) {
+			Integer startPosition = this.rowOffset ?? 0;
+			Integer rowCount = rows?.size();
+			Integer endPosition = Math.min(rowCount, startPosition + (this.rowLimit ?? rowCount));
+			List<SObject> keptRows = new List<SObject>{};
+			for (Integer position = startPosition; position < endPosition; position++) {
 				SObject row = rows?.get(position);
-				kept?.add(row);
+				keptRows?.add(row);
 			}
-			return kept;
+			return keptRows;
 		}
 
 		/**
@@ -1049,14 +1043,14 @@ public inherited sharing class InvocableSoql {
 		 */
 		private void addSelect(Soql builder) {
 			System.AccessLevel accessLevel = builder?.accessLevel;
-			Set<String> cached = this.selectClausesByAccessLevel?.get(accessLevel);
-			if (cached == null) {
+			Set<String> cachedClauses = this.selectClausesByAccessLevel?.get(accessLevel);
+			if (cachedClauses == null) {
 				this.addFields(builder);
 				// A copy, since the builder's set is live
 				Set<String> clauses = builder?.selectClauses?.clone();
 				this.selectClausesByAccessLevel?.put(accessLevel, clauses);
 			} else {
-				this.addClauses(builder, cached);
+				this.addClauses(builder, cachedClauses);
 			}
 		}
 
@@ -1088,16 +1082,24 @@ public inherited sharing class InvocableSoql {
 		 * @return The field names, ex: "Account.Owner.Name"
 		 */
 		private List<String> getSelectedFields() {
-			List<String> selected = this.fields ?? new List<String>{};
-			List<String> fieldNames = new List<String>(selected);
+			List<String> selectedFields = this.fields ?? new List<String>{};
+			List<String> fieldNames = new List<String>(selectedFields);
 			for (Integer index = 0; index < this.conditions?.size(); index++) {
-				Boolean isSelectable = this.isSelectable(index);
-				if (isSelectable) {
-					String fieldName = this.conditions?.get(index)?.field;
-					fieldNames?.add(fieldName);
-				}
+				this.addConditionField(fieldNames, index);
 			}
 			return fieldNames;
+		}
+
+		/**
+		 * @description Adds a condition's field, unless the object rejects it in SELECT
+		 * @param fieldNames The field names so far, which receive this one
+		 * @param index The condition's index
+		 */
+		private void addConditionField(List<String> fieldNames, Integer index) {
+			if (this.isSelectable(index)) {
+				String fieldName = this.conditions?.get(index)?.field;
+				fieldNames?.add(fieldName);
+			}
 		}
 
 		/**
@@ -1137,10 +1139,7 @@ public inherited sharing class InvocableSoql {
 		private InvocableSoql.Query describe() {
 			this.conditions = this.conditions ?? new List<InvocableSoql.Condition>{};
 			this.objectDescribe = this.describeObject();
-			this.selectClausesByAccessLevel = new Map<System.AccessLevel, Set<String>>{};
-			this.queryTemplatesByAccessLevel = new Map<System.AccessLevel, String>{};
-			this.conditionFields = new List<DescribeFieldResult>{};
-			this.conditionPaths = new List<List<String>>{};
+			this.initCaches();
 			this.describeConditions();
 			this.describeOtherFields();
 			this.validatePaging();
@@ -1149,18 +1148,35 @@ public inherited sharing class InvocableSoql {
 			return this;
 		}
 
+		/** @description Starts the transient caches empty, since JSON deserialization skips constructors */
+		private void initCaches() {
+			this.selectClausesByAccessLevel = new Map<System.AccessLevel, Set<String>>{};
+			this.queryTemplatesByAccessLevel = new Map<System.AccessLevel, String>{};
+			this.conditionFields = new List<DescribeFieldResult>{};
+			this.conditionPaths = new List<List<String>>{};
+		}
+
 		/**
 		 * @description Checks each condition, and records its field and path for coercing and splitting
 		 * @throws System.IllegalArgumentException When a condition names an unknown field or operator
 		 */
 		private void describeConditions() {
 			for (InvocableSoql.Condition condition : this.conditions) {
-				condition?.validate();
-				DescribeFieldResult field = this.describeField(condition?.field);
-				this.conditionFields?.add(field);
-				List<String> path = condition?.field?.split('\\.');
-				this.conditionPaths?.add(path);
+				this.describeCondition(condition);
 			}
+		}
+
+		/**
+		 * @description Checks a condition, and records its field and path
+		 * @param condition A condition from the definition
+		 * @throws System.IllegalArgumentException When the condition names an unknown field or operator
+		 */
+		private void describeCondition(InvocableSoql.Condition condition) {
+			condition?.validate();
+			DescribeFieldResult fieldDescribe = this.describeField(condition?.field);
+			this.conditionFields?.add(fieldDescribe);
+			List<String> path = condition?.field?.split('\\.');
+			this.conditionPaths?.add(path);
 		}
 
 		/**
@@ -1179,8 +1195,8 @@ public inherited sharing class InvocableSoql {
 		 * @return The paths, ex: "Account.Name" or "Account.*"
 		 */
 		private List<String> listOtherPaths() {
-			List<String> selected = this.fields ?? new List<String>{};
-			List<String> paths = new List<String>(selected);
+			List<String> selectedFields = this.fields ?? new List<String>{};
+			List<String> paths = new List<String>(selectedFields);
 			for (InvocableSoql.SortOrder sortOrder : this.orderBy ?? new List<InvocableSoql.SortOrder>{}) {
 				paths?.add(sortOrder?.field);
 			}
@@ -1197,13 +1213,11 @@ public inherited sharing class InvocableSoql {
 			if ((this.rowLimit ?? 0) < 0) {
 				IllegalArgumentException error = new IllegalArgumentException('Invalid limit: ' + this.rowLimit);
 				throw error;
-			}
-			if (offset < 0 || offset > InvocableSoql.MAX_OFFSET) {
+			} else if (offset < 0 || offset > InvocableSoql.MAX_OFFSET) {
 				String message = 'Invalid offset, outside 0 to 2,000: ' + this.rowOffset;
 				IllegalArgumentException error = new IllegalArgumentException(message);
 				throw error;
-			}
-			if (this.usage == 'FOR_UPDATE' && this.rowOffset != null) {
+			} else if (this.usage == 'FOR_UPDATE' && this.rowOffset != null) {
 				IllegalArgumentException error = new IllegalArgumentException(
 					'FOR UPDATE cannot be used with an offset'
 				);
@@ -1245,14 +1259,15 @@ public inherited sharing class InvocableSoql {
 			Integer lastIndex = names?.size() - 1;
 			String fieldName = names?.remove(lastIndex);
 			String relationshipPath = String.join(names, '.');
-			DescribeSObjectResult parent = this.describePathObject(relationshipPath);
-			SObjectField field = parent?.fields?.getMap()?.get(fieldName);
-			if (field == null) {
+			DescribeSObjectResult parentDescribe = this.describePathObject(relationshipPath);
+			SObjectField field = parentDescribe?.fields?.getMap()?.get(fieldName);
+			if (field != null) {
+				return field?.getDescribe();
+			} else {
 				String message = 'Invalid field for ' + this.objectApiName + ': ' + path;
 				IllegalArgumentException error = new IllegalArgumentException(message);
 				throw error;
 			}
-			return field?.getDescribe();
 		}
 
 		/**
@@ -1287,11 +1302,12 @@ public inherited sharing class InvocableSoql {
 		 * @throws System.IllegalArgumentException When the object is blank
 		 */
 		private DescribeSObjectResult describeObject() {
-			if (String.isBlank(this.objectApiName)) {
+			if (String.isNotBlank(this.objectApiName)) {
+				return DatabaseLayer.Utils.Schema.describeObject(this.objectApiName);
+			} else {
 				IllegalArgumentException error = new IllegalArgumentException('Missing object');
 				throw error;
 			}
-			return DatabaseLayer.Utils.Schema.describeObject(this.objectApiName);
 		}
 
 		/**
@@ -1306,11 +1322,20 @@ public inherited sharing class InvocableSoql {
 			Boolean isLeading = operator == 'CONTAINS' || operator == 'ENDS_WITH';
 			Boolean isTrailing = operator == 'CONTAINS' || operator == 'STARTS_WITH';
 			Boolean isPattern = (isLeading || isTrailing) && value instanceof String;
-			String text = isPattern
-				? ((String) value).replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
-				: null;
-			String pattern = String.isEmpty(text) ? null : (isLeading ? '%' : '') + text + (isTrailing ? '%' : '');
+			String text = isPattern ? this.escapeWildcards((String) value) : null;
+			String prefix = isLeading ? '%' : '';
+			String suffix = isTrailing ? '%' : '';
+			String pattern = String.isEmpty(text) ? null : prefix + text + suffix;
 			return isPattern ? pattern : value;
+		}
+
+		/**
+		 * @description Escapes LIKE's escape character and wildcards, so the text matches literally
+		 * @param text Text to match
+		 * @return The text, with `\`, `%`, and `_` escaped
+		 */
+		private String escapeWildcards(String text) {
+			return text?.replace('\\', '\\\\')?.replace('%', '\\%')?.replace('_', '\\_');
 		}
 
 		/**
@@ -1322,15 +1347,14 @@ public inherited sharing class InvocableSoql {
 		private Object prepareValue(Integer index, Object value) {
 			String operator = this.getOperator(index);
 			Boolean isCollection = InvocableSoql.COLLECTION_OPERATORS?.contains(operator);
-			Object collection = (value == null && isCollection) ? new List<Object>{} : value;
-			Object recordIds = (collection instanceof List<SObject>)
-				? this.getRecordIds((List<SObject>) collection)
-				: null;
-			// Record IDs are already 18-character IDs, and converting each costs about 100 times as much as binding it
+			Object collection = isCollection ? (value ?? new List<Object>{}) : value;
+			Boolean isRecords = collection instanceof List<SObject>;
+			Object recordIds = isRecords ? this.getRecordIds((List<SObject>) collection) : null;
 			Type valueType = this.getValueType(index);
 			InvocableSoql.ValueCoercer coercer = new InvocableSoql.ValueCoercer(valueType);
-			Object coerced = (recordIds == null) ? coercer?.coerce(collection) : recordIds;
-			return this.addWildcards(index, coerced);
+			// Record IDs are already 18-character IDs, and converting each costs about 100 times as much as binding it
+			Object coercedValue = recordIds ?? coercer?.coerce(collection);
+			return this.addWildcards(index, coercedValue);
 		}
 
 		/**
@@ -1348,8 +1372,9 @@ public inherited sharing class InvocableSoql {
 				String message = 'Record Collection contains a record with no ID';
 				IllegalArgumentException error = new IllegalArgumentException(message);
 				throw error;
+			} else {
+				return new List<Id>(recordsById?.keySet());
 			}
-			return new List<Id>(recordsById?.keySet());
 		}
 
 		/**
@@ -1364,12 +1389,13 @@ public inherited sharing class InvocableSoql {
 			Boolean isPreset = logic == 'AND' || logic == 'OR';
 			String expanded = isPreset ? String.join(numbers, ' ' + logic + ' ') : logic;
 			InvocableSoql.ConditionLogic conditionLogic = new InvocableSoql.ConditionLogic(expanded);
-			if (isPreset == false && conditionLogic?.isValid(conditionCount) == false) {
+			if (isPreset || conditionLogic?.isValid(conditionCount) == true) {
+				return conditionLogic;
+			} else {
 				String message = 'Invalid condition logic: ' + this.conditionLogic;
 				IllegalArgumentException error = new IllegalArgumentException(message);
 				throw error;
 			}
-			return conditionLogic;
 		}
 
 		/**
@@ -1394,19 +1420,39 @@ public inherited sharing class InvocableSoql {
 		/**
 		 * @description Binds each condition's value by its index, ex: `:bind0`
 		 * @param values One value per condition
-		 * @param omitted The indexes of conditions a merged query leaves out, which bind nothing
 		 * @return The binds
 		 */
-		private Map<String, Object> initBinds(List<Object> values, Set<Integer> omitted) {
+		private Map<String, Object> initBinds(List<Object> values) {
 			Map<String, Object> binds = new Map<String, Object>{};
 			for (Integer index = 0; index < this.conditions?.size(); index++) {
-				Boolean isBound = this.conditions?.get(index)?.isBound() == true;
-				if (isBound && omitted?.contains(index) != true) {
-					Object value = values?.get(index);
-					binds?.put(InvocableSoql.BIND_PREFIX + index, value);
-				}
+				this.addBind(binds, values, index);
 			}
 			return binds;
+		}
+
+		/**
+		 * @description Binds a condition's value, unless it renders in place
+		 * @param binds The binds so far, which receive this one
+		 * @param values One value per condition
+		 * @param index The condition's index
+		 */
+		private void addBind(Map<String, Object> binds, List<Object> values, Integer index) {
+			if (this.conditions?.get(index)?.isBound() == true) {
+				String bindName = InvocableSoql.BIND_PREFIX + index;
+				Object value = values?.get(index);
+				binds?.put(bindName, value);
+			}
+		}
+
+		/**
+		 * @description Drops the binds of conditions a merged query leaves out, since their criteria don't use them
+		 * @param binds The binds
+		 * @param omitted The indexes of the conditions the merged query leaves out
+		 */
+		private void removeBinds(Map<String, Object> binds, Set<Integer> omitted) {
+			for (Integer index : omitted ?? InvocableSoql.NO_POSITIONS) {
+				binds?.remove(InvocableSoql.BIND_PREFIX + index);
+			}
 		}
 
 		/**
@@ -1454,8 +1500,9 @@ public inherited sharing class InvocableSoql {
 			if (slotValues?.containsKey(name) == false) {
 				IllegalArgumentException error = new IllegalArgumentException('Invalid slot: ' + name);
 				throw error;
+			} else {
+				return slotValues?.get(name);
 			}
-			return slotValues?.get(name);
 		}
 	}
 
@@ -1550,8 +1597,7 @@ public inherited sharing class InvocableSoql {
 			if (InvocableSoql.OPERATOR_TOKENS?.containsKey(this.operator) == false) {
 				IllegalArgumentException error = new IllegalArgumentException('Invalid operator: ' + this.operator);
 				throw error;
-			}
-			if (this.dateLiteral != null && DatabaseLayer.Utils.isDateLiteral(this.dateLiteral) == false) {
+			} else if (this.dateLiteral != null && DatabaseLayer.Utils.isDateLiteral(this.dateLiteral) == false) {
 				String message = 'Invalid date literal: ' + this.dateLiteral;
 				IllegalArgumentException error = new IllegalArgumentException(message);
 				throw error;
@@ -1583,6 +1629,37 @@ public inherited sharing class InvocableSoql {
 	}
 
 	// **** PRIVATE **** //
+	/**
+	 * @description Offers an object only if the running user can query it, and Salesforce hasn't hidden it
+	 * @param options The objects so far, which receive this one
+	 * @param objectType The object
+	 */
+	private static void addObjectOption(List<InvocableSoql.ObjectOption> options, SObjectType objectType) {
+		DescribeSObjectResult describe = DatabaseLayer.Utils.Schema.describeObject(objectType);
+		if (describe?.isQueryable() == true && describe?.isDeprecatedAndHidden() == false) {
+			InvocableSoql.ObjectOption option = new InvocableSoql.ObjectOption(describe);
+			options?.add(option);
+		}
+	}
+
+	/**
+	 * @description Offers a field only if the running user can read it
+	 * @param options The fields so far, which receive this one
+	 * @param field The field
+	 * @param objectApiName The field's object
+	 */
+	private static void addFieldOption(
+		List<InvocableSoql.FieldOption> options,
+		SObjectField field,
+		String objectApiName
+	) {
+		DescribeFieldResult describe = field?.getDescribe();
+		if (describe?.isAccessible() == true) {
+			InvocableSoql.FieldOption option = new InvocableSoql.FieldOption(describe, objectApiName);
+			options?.add(option);
+		}
+	}
+
 	/**
 	 * @description How a logic token changes the parenthesis depth
 	 * @param token A condition number, AND, OR, NOT, or a parenthesis
@@ -1687,9 +1764,8 @@ public inherited sharing class InvocableSoql {
 		 * @return The value as the field's type; a collection becomes a list of that type
 		 */
 		private Object coerce(Object value) {
-			return (value instanceof Iterable<Object>)
-				? this.coerceList((Iterable<Object>) value)
-				: this.coerceValue(value);
+			Boolean isCollection = value instanceof Iterable<Object>;
+			return isCollection ? this.coerceList((Iterable<Object>) value) : this.coerceValue(value);
 		}
 
 		/**
@@ -1699,13 +1775,13 @@ public inherited sharing class InvocableSoql {
 		 * @return A list of the field's type
 		 */
 		private List<Object> coerceList(Iterable<Object> values) {
-			List<Object> coerced = this.initList();
+			List<Object> coercedValues = this.initList();
 			Boolean isNative = this.isNativeList(values);
 			for (Object value : values) {
 				Object element = isNative ? value : this.coerceValue(value);
-				coerced?.add(element);
+				coercedValues?.add(element);
 			}
-			return coerced;
+			return coercedValues;
 		}
 
 		/**
@@ -1714,13 +1790,19 @@ public inherited sharing class InvocableSoql {
 		 * @return The value as the field's type
 		 */
 		private Object coerceValue(Object value) {
-			Object coerced;
-			if (value != null) {
-				this.checkWholeNumber(value);
-				String text = String.valueOf(value);
-				coerced = (this.valueType == Id.class) ? this.coerceId(text) : this.deserializeValue(value);
-			}
-			return coerced;
+			return (value == null) ? null : this.convertValue(value);
+		}
+
+		/**
+		 * @description IDs convert directly; anything else goes through JSON
+		 * @param value A single value, not blank
+		 * @return The value as the field's type
+		 * @throws System.IllegalArgumentException When a whole-number field gets a value with a fraction
+		 */
+		private Object convertValue(Object value) {
+			this.checkWholeNumber(value);
+			String text = String.valueOf(value);
+			return (this.valueType == Id.class) ? this.coerceId(text) : this.deserializeValue(value);
 		}
 
 		/**
@@ -1734,8 +1816,8 @@ public inherited sharing class InvocableSoql {
 				value instanceof String &&
 				this.valueType == Time.class &&
 				((String) value).endsWith('Z') == false;
-			Object zoned = isLocalTime ? value + 'Z' : value;
-			String serialized = JSON.serialize(zoned);
+			Object zonedValue = isLocalTime ? value + 'Z' : value;
+			String serialized = JSON.serialize(zonedValue);
 			return JSON.deserialize(serialized, this.valueType);
 		}
 
@@ -1758,7 +1840,7 @@ public inherited sharing class InvocableSoql {
 			Boolean isWholeType = this.valueType == Integer.class || this.valueType == Long.class;
 			String text = String.valueOf(value);
 			Decimal amount = (isWholeType && value != null) ? Decimal.valueOf(text) : null;
-			if (amount != null && amount != amount.round(System.RoundingMode.DOWN)) {
+			if (amount?.round(System.RoundingMode.DOWN) != amount) {
 				String message = 'Whole-number fields take no fractions: ' + value;
 				IllegalArgumentException error = new IllegalArgumentException(message);
 				throw error;
@@ -1812,7 +1894,7 @@ public inherited sharing class InvocableSoql {
 		/** @description Whether to render values in place of binds, for the debug string */
 		private Boolean isLiteral;
 		/** @description Conditions a merged query leaves out, by index, for the split to apply */
-		private Set<Integer> omitted = new Set<Integer>{};
+		private Set<Integer> omitted;
 		/** @description The query whose conditions render */
 		private InvocableSoql.Query query;
 		/** @description One value per condition, by index */
@@ -1826,52 +1908,35 @@ public inherited sharing class InvocableSoql {
 		 */
 		private Filter(InvocableSoql.Query query, List<Object> values, Boolean isLiteral) {
 			this.isLiteral = isLiteral;
+			this.omitted = new Set<Integer>{};
 			this.query = query;
 			this.values = values;
 		}
 
 		/**
-		 * @description Renders the logic token by token, replacing each condition number with its condition
-		 * Wraps each NOT and its operand, and any top-level OR, in parentheses
+		 * @description Renders the logic, wrapping any top-level OR in parentheses
 		 * @return The WHERE clause's criteria
 		 */
 		public override String toString() {
-			String output = '';
-			Integer depth = 0;
-			// The depth of each NOT still waiting for its operand to end
-			List<Integer> openNots = new List<Integer>{};
 			InvocableSoql.ConditionLogic logic = this.query?.logic;
-			for (String token : logic?.tokens) {
-				depth += InvocableSoql.getDepthChange(token);
-				String rendered = this.renderToken(token);
-				output = this.appendToken(output, rendered);
-				Boolean isOperandEnd = token == ')' || token?.isNumeric() == true;
-				output = isOperandEnd ? this.closeNots(output, openNots, depth) : output;
-				if (token == 'NOT') {
-					openNots?.add(depth);
-				}
-			}
+			String criteria = this.renderTokens(logic?.tokens);
 			// Grouped, so a condition that a SOQL plugin adds with AND applies to all of it
 			Boolean isGrouped = logic?.hasTopLevelOr();
-			return isGrouped ? '(' + output + ')' : output;
+			return isGrouped ? '(' + criteria + ')' : criteria;
 		}
 
 		/**
-		 * @description Closes each NOT whose operand just ended at this depth
-		 * @param output The criteria so far
-		 * @param openNots The depth of each open NOT, innermost last; closed ones are removed
-		 * @param depth The current parenthesis depth
-		 * @return The criteria, with a closing parenthesis per closed NOT
+		 * @description Renders the logic token by token, replacing each condition number with its condition
+		 * @param tokens The logic's tokens, in order
+		 * @return The criteria, with each NOT and its operand in parentheses
 		 */
-		private String closeNots(String output, List<Integer> openNots, Integer depth) {
-			String closed = output;
-			Integer lastIndex = openNots?.size() - 1;
-			while (lastIndex >= 0 && openNots?.get(lastIndex) == depth) {
-				openNots?.remove(lastIndex);
-				closed = this.appendToken(closed, ')');
-				lastIndex--;
+		private String renderTokens(List<String> tokens) {
+			InvocableSoql.CriteriaWriter writer = new InvocableSoql.CriteriaWriter();
+			for (String token : tokens) {
+				String renderedToken = this.renderToken(token);
+				writer?.append(token, renderedToken);
 			}
-			return closed;
+			return writer?.text;
 		}
 
 		/**
@@ -1897,16 +1962,65 @@ public inherited sharing class InvocableSoql {
 			Object value = this.values?.get(index);
 			return isOmitted ? 'Id != null' : this.query?.conditions?.get(index)?.render(index, value, this.isLiteral);
 		}
+	}
+
+	/** @description Joins a WHERE clause's tokens, wrapping each NOT and its operand in parentheses */
+	private class CriteriaWriter {
+		/** @description The parenthesis depth after the last token */
+		private Integer depth;
+		/** @description The depth of each NOT still waiting for its operand to end, innermost last */
+		private List<Integer> openNotDepths;
+		/** @description The criteria so far */
+		private String text;
+
+		/** @description Starts with no criteria */
+		private CriteriaWriter() {
+			this.depth = 0;
+			this.openNotDepths = new List<Integer>{};
+			this.text = '';
+		}
+
+		/**
+		 * @description Appends a token, then closes each NOT whose operand it ends, or opens one for a NOT
+		 * @param token A condition number, AND, OR, NOT, or a parenthesis, from the logic
+		 * @param renderedToken The token as SOQL
+		 */
+		private void append(String token, String renderedToken) {
+			this.depth += InvocableSoql.getDepthChange(token);
+			this.appendText(renderedToken);
+			Boolean isOperandEnd = token == ')' || token?.isNumeric() == true;
+			if (isOperandEnd) {
+				this.closeNots();
+			} else if (token == 'NOT') {
+				this.openNotDepths?.add(this.depth);
+			}
+		}
+
+		/** @description Closes each NOT whose operand just ended at this depth */
+		private void closeNots() {
+			Integer lastIndex = this.openNotDepths?.size() - 1;
+			while (lastIndex >= 0 && this.openNotDepths?.get(lastIndex) == this.depth) {
+				this.closeNot(lastIndex--);
+			}
+		}
+
+		/**
+		 * @description Closes a NOT's parentheses
+		 * @param index The NOT's index in `openNotDepths`, its last
+		 */
+		private void closeNot(Integer index) {
+			this.openNotDepths?.remove(index);
+			this.appendText(')');
+		}
 
 		/**
 		 * @description Joins tokens with spaces, except inside parentheses, ex: `(A OR B)`
-		 * @param output The criteria so far
-		 * @param token The next token
-		 * @return The criteria, with the token
+		 * @param token The next token, as SOQL
 		 */
-		private String appendToken(String output, String token) {
-			Boolean isTight = output == '' || output?.endsWith('(') == true || token == ')';
-			return output + (isTight ? '' : ' ') + token;
+		private void appendText(String token) {
+			Boolean isTight = this.text == '' || this.text?.endsWith('(') == true || token == ')';
+			String separator = isTight ? '' : ' ';
+			this.text += separator + token;
 		}
 	}
 
@@ -1916,7 +2030,12 @@ public inherited sharing class InvocableSoql {
 	 */
 	private class Planner {
 		/** @description Interviews that share a query definition and access level, by both */
-		private Map<String, InvocableSoql.Batch> batches = new Map<String, InvocableSoql.Batch>{};
+		private Map<String, InvocableSoql.Batch> batches;
+
+		/** @description Starts with no batches */
+		private Planner() {
+			this.batches = new Map<String, InvocableSoql.Batch>{};
+		}
 
 		/**
 		 * @description Groups the interviews, runs each group's queries, then gives each interview its rows
@@ -1925,10 +2044,15 @@ public inherited sharing class InvocableSoql {
 		 */
 		private List<InvocableSoql.Output> run(List<InvocableSoql.Input> inputs) {
 			List<InvocableSoql.Variant> variants = this.addInputs(inputs);
+			this.runBatches();
+			return this.initOutputs(variants);
+		}
+
+		/** @description Runs each batch's queries */
+		private void runBatches() {
 			for (InvocableSoql.Batch batch : this.batches?.values()) {
 				batch?.run();
 			}
-			return this.initOutputs(variants);
 		}
 
 		/**
@@ -1984,7 +2108,7 @@ public inherited sharing class InvocableSoql {
 		/** @description The query every interview in the batch shares, parsed once */
 		private InvocableSoql.Query query;
 		/** @description Each distinct set of values, by its JSON */
-		private Map<String, InvocableSoql.Variant> variants = new Map<String, InvocableSoql.Variant>{};
+		private Map<String, InvocableSoql.Variant> variants;
 
 		/**
 		 * @description Parses the query once for every interview that shares it
@@ -1994,6 +2118,7 @@ public inherited sharing class InvocableSoql {
 		private Batch(InvocableSoql.Input input, System.AccessLevel accessLevel) {
 			this.accessLevel = accessLevel;
 			this.query = input?.parseQuery();
+			this.variants = new Map<String, InvocableSoql.Variant>{};
 		}
 
 		/**
@@ -2016,16 +2141,24 @@ public inherited sharing class InvocableSoql {
 		 */
 		private void run() {
 			List<InvocableSoql.Variant> candidates = this.variants?.values();
-			InvocableSoql.Splitter splitter = (candidates?.size() > 1)
-				? new InvocableSoql.Splitter(this.query, candidates)
-				: null;
+			Boolean canMerge = candidates?.size() > 1;
+			InvocableSoql.Splitter splitter = canMerge ? new InvocableSoql.Splitter(this.query, candidates) : null;
 			if (splitter?.variants?.size() > 1) {
 				this.runMerged(splitter);
 			}
 			for (InvocableSoql.Variant variant : candidates) {
-				variant.records = variant?.records ?? this.runAlone(variant);
-				variant.queryString = this.query?.toQueryString(variant?.values, this.accessLevel);
+				this.finishVariant(variant);
 			}
+		}
+
+		/**
+		 * @description Gives a variant its rows, from its own query when the merged one didn't serve it
+		 * Also renders its query string
+		 * @param variant The variant
+		 */
+		private void finishVariant(InvocableSoql.Variant variant) {
+			variant.records = variant?.records ?? this.runAlone(variant);
+			variant.queryString = this.query?.toQueryString(variant?.values, this.accessLevel);
 		}
 
 		/**
@@ -2045,9 +2178,9 @@ public inherited sharing class InvocableSoql {
 		private void runMerged(InvocableSoql.Splitter splitter) {
 			List<Object> values = splitter?.getMergedValues();
 			Integer rowLimit = splitter?.getMergedLimit();
-			Soql merged = this.query?.toMergedSoql(values, splitter?.droppedIndexes, this.accessLevel);
-			merged?.setRowLimit(rowLimit);
-			List<SObject> rows = this.runQuery(merged);
+			Soql mergedQuery = this.query?.toMergedSoql(values, splitter?.droppedIndexes, this.accessLevel);
+			mergedQuery?.setRowLimit(rowLimit);
+			List<SObject> rows = this.runQuery(mergedQuery);
 			splitter?.split(rows);
 		}
 
@@ -2111,23 +2244,47 @@ public inherited sharing class InvocableSoql {
 		}
 
 		/**
-		 * @description Reads the pattern's wildcards, and its literal text as a key that ignores case
-		 * SOQL's LIKE ignores case, even on case-sensitive fields
+		 * @description Reads the pattern's wildcards, and its literal text as a key
 		 * @param pattern The pattern, as bound
 		 */
 		private void parse(String pattern) {
 			this.isLeading = pattern?.startsWith('%') == true;
 			String rest = this.isLeading ? pattern?.substring(1) : pattern;
-			// Escaped backslashes go first, so `\\%` ends in a wildcard, and `\%` in a literal %
-			String withoutEscapedBackslashes = rest?.replace('\\\\', '');
-			this.isTrailing =
-				withoutEscapedBackslashes?.endsWith('%') == true &&
-				withoutEscapedBackslashes?.endsWith('\\%') == false;
+			this.isTrailing = this.endsWithWildcard(rest);
 			String body = this.isTrailing ? rest?.removeEnd('%') : rest;
+			this.isSimple = this.isLiteralText(body);
+			this.key = this.toKey(body);
+		}
+
+		/**
+		 * @description Escaped backslashes go first, so `\\%` ends in a wildcard, and `\%` in a literal %
+		 * @param rest The pattern, without its leading wildcard
+		 * @return Whether it ends in an unescaped `%`
+		 */
+		private Boolean endsWithWildcard(String rest) {
+			String withoutEscapedBackslashes = rest?.replace('\\\\', '');
+			Boolean isEscaped = withoutEscapedBackslashes?.endsWith('\\%') == true;
+			return withoutEscapedBackslashes?.endsWith('%') == true && isEscaped == false;
+		}
+
+		/**
+		 * @description Whether the body has no wildcards, once its escapes are removed
+		 * @param body The pattern, without its leading and trailing wildcards
+		 * @return Whether Apex can match it
+		 */
+		private Boolean isLiteralText(String body) {
 			String unescaped = body?.replace('\\\\', '')?.replace('\\%', '')?.replace('\\_', '');
-			this.isSimple = unescaped?.containsAny('%_\\') == false;
+			return unescaped?.containsAny('%_\\') == false;
+		}
+
+		/**
+		 * @description Keys the literal text without case, as SOQL's LIKE ignores case, even on case-sensitive fields
+		 * @param body The pattern, without its leading and trailing wildcards
+		 * @return The key; '' for a blank pattern
+		 */
+		private String toKey(String body) {
 			String text = this.unescape(body);
-			this.key = new InvocableSoql.ValueComparer(false)?.toKey(text) ?? '';
+			return new InvocableSoql.ValueComparer(false)?.toKey(text) ?? '';
 		}
 
 		/**
@@ -2153,15 +2310,25 @@ public inherited sharing class InvocableSoql {
 	@TestVisible
 	private class LikePatternIndex {
 		/** @description Patterns without wildcards, ex: `abc`, by key */
-		private Map<String, Set<Integer>> exact = new Map<String, Set<Integer>>{};
+		private Map<String, Set<Integer>> exact;
 		/** @description Patterns like `abc%`, by key, by key length */
-		private Map<Integer, Map<String, Set<Integer>>> prefixes = new Map<Integer, Map<String, Set<Integer>>>{};
+		private Map<Integer, Map<String, Set<Integer>>> prefixes;
 		/** @description Patterns like `%abc%`, by key, by key length */
-		private Map<Integer, Map<String, Set<Integer>>> substrings = new Map<Integer, Map<String, Set<Integer>>>{};
+		private Map<Integer, Map<String, Set<Integer>>> substrings;
 		/** @description Each distinct `%abc%` key, to test a long value against when that's less work than lookups */
-		private List<String> substringKeys = new List<String>{};
+		private List<String> substringKeys;
 		/** @description Patterns like `%abc`, by key, by key length */
-		private Map<Integer, Map<String, Set<Integer>>> suffixes = new Map<Integer, Map<String, Set<Integer>>>{};
+		private Map<Integer, Map<String, Set<Integer>>> suffixes;
+
+		/** @description Starts with no patterns */
+		@TestVisible
+		private LikePatternIndex() {
+			this.exact = new Map<String, Set<Integer>>{};
+			this.prefixes = new Map<Integer, Map<String, Set<Integer>>>{};
+			this.substrings = new Map<Integer, Map<String, Set<Integer>>>{};
+			this.substringKeys = new List<String>{};
+			this.suffixes = new Map<Integer, Map<String, Set<Integer>>>{};
+		}
 
 		/**
 		 * @description Adds a pattern
@@ -2170,15 +2337,15 @@ public inherited sharing class InvocableSoql {
 		 */
 		@TestVisible
 		private void add(InvocableSoql.LikePattern pattern, Integer position) {
-			Map<String, Set<Integer>> keyed = this.findKeyed(pattern);
-			Set<Integer> existing = keyed?.get(pattern?.key);
+			Map<String, Set<Integer>> positionsByKey = this.findPositionsByKey(pattern);
+			Set<Integer> existing = positionsByKey?.get(pattern?.key);
 			Boolean isNewSubstring = existing == null && pattern?.isLeading && pattern?.isTrailing;
 			if (isNewSubstring) {
 				this.substringKeys?.add(pattern?.key);
 			}
 			Set<Integer> positions = existing ?? new Set<Integer>{};
 			positions?.add(position);
-			keyed?.put(pattern?.key, positions);
+			positionsByKey?.put(pattern?.key, positions);
 		}
 
 		/**
@@ -2206,11 +2373,10 @@ public inherited sharing class InvocableSoql {
 		 * @param isPrefix Whether to look up the value's start among prefixes, rather than its end among suffixes
 		 */
 		private void matchAffixes(Set<Integer> positions, String key, Boolean isPrefix) {
-			Map<Integer, Map<String, Set<Integer>>> byLength = isPrefix ? this.prefixes : this.suffixes;
-			for (Integer length : byLength?.keySet()) {
-				Map<String, Set<Integer>> keyed = byLength?.get(length);
+			Map<Integer, Map<String, Set<Integer>>> patternsByLength = isPrefix ? this.prefixes : this.suffixes;
+			for (Integer length : patternsByLength?.keySet()) {
 				String affix = isPrefix ? key?.left(length) : key?.right(length);
-				this.addMatches(positions, keyed, affix);
+				this.addMatches(positions, patternsByLength?.get(length), affix);
 			}
 		}
 
@@ -2219,19 +2385,31 @@ public inherited sharing class InvocableSoql {
 		 * @param pattern A simple pattern
 		 * @return The map of its kind and length
 		 */
-		private Map<String, Set<Integer>> findKeyed(InvocableSoql.LikePattern pattern) {
-			Map<Integer, Map<String, Set<Integer>>> byLength;
-			if (pattern?.isLeading && pattern?.isTrailing) {
-				byLength = this.substrings;
-			} else if (pattern?.isLeading) {
-				byLength = this.suffixes;
-			} else if (pattern?.isTrailing) {
-				byLength = this.prefixes;
-			}
+		private Map<String, Set<Integer>> findPositionsByKey(InvocableSoql.LikePattern pattern) {
+			Map<Integer, Map<String, Set<Integer>>> patternsByLength = this.findPatternsByLength(pattern);
 			Integer length = pattern?.key?.length();
-			Map<String, Set<Integer>> keyed = byLength?.get(length) ?? new Map<String, Set<Integer>>{};
-			byLength?.put(length, keyed);
-			return (byLength == null) ? this.exact : keyed;
+			Map<String, Set<Integer>> positionsByKey = patternsByLength?.get(length) ?? new Map<String, Set<Integer>>{};
+			patternsByLength?.put(length, positionsByKey);
+			return (patternsByLength == null) ? this.exact : positionsByKey;
+		}
+
+		/**
+		 * @description Picks the patterns of a pattern's kind, by its wildcards
+		 * @param pattern A simple pattern
+		 * @return Those patterns by key length, or null for one without wildcards, which `exact` holds
+		 */
+		private Map<Integer, Map<String, Set<Integer>>> findPatternsByLength(InvocableSoql.LikePattern pattern) {
+			Map<Integer, Map<String, Set<Integer>>> patternsByLength;
+			if (pattern?.isLeading && pattern?.isTrailing) {
+				patternsByLength = this.substrings;
+			} else if (pattern?.isLeading) {
+				patternsByLength = this.suffixes;
+			} else if (pattern?.isTrailing) {
+				patternsByLength = this.prefixes;
+			} else {
+				patternsByLength = null;
+			}
+			return patternsByLength;
 		}
 
 		/**
@@ -2241,8 +2419,8 @@ public inherited sharing class InvocableSoql {
 		 * @param key A field value's key
 		 */
 		private void matchSubstrings(Set<Integer> positions, String key) {
-			Integer lookups = this.countSubstringLookups(key);
-			if (lookups <= this.substringKeys?.size()) {
+			Integer lookupCount = this.countSubstringLookups(key);
+			if (lookupCount <= this.substringKeys?.size()) {
 				this.lookUpSubstrings(positions, key);
 			} else {
 				this.testSubstrings(positions, key);
@@ -2256,11 +2434,11 @@ public inherited sharing class InvocableSoql {
 		 */
 		private Integer countSubstringLookups(String key) {
 			Integer keyLength = key?.length();
-			Integer lookups = 0;
+			Integer lookupCount = 0;
 			for (Integer length : this.substrings?.keySet()) {
-				lookups += Math.max(keyLength - length + 1, 0);
+				lookupCount += Math.max(keyLength - length + 1, 0);
 			}
-			return lookups;
+			return lookupCount;
 		}
 
 		/**
@@ -2270,11 +2448,21 @@ public inherited sharing class InvocableSoql {
 		 */
 		private void lookUpSubstrings(Set<Integer> positions, String key) {
 			for (Integer length : this.substrings?.keySet()) {
-				Map<String, Set<Integer>> keyed = this.substrings?.get(length);
-				for (Integer start = 0; start + length <= key?.length(); start++) {
-					String substring = key?.substring(start, start + length);
-					this.addMatches(positions, keyed, substring);
-				}
+				this.lookUpSubstringsOfLength(positions, key, length);
+			}
+		}
+
+		/**
+		 * @description Looks up each of the value's substrings of one pattern length
+		 * @param positions The matches so far, which receive these
+		 * @param key A field value's key
+		 * @param length A `%abc%` key length
+		 */
+		private void lookUpSubstringsOfLength(Set<Integer> positions, String key, Integer length) {
+			Map<String, Set<Integer>> positionsByKey = this.substrings?.get(length);
+			for (Integer start = 0; start + length <= key?.length(); start++) {
+				String substring = key?.substring(start, start + length);
+				this.addMatches(positions, positionsByKey, substring);
 			}
 		}
 
@@ -2285,22 +2473,32 @@ public inherited sharing class InvocableSoql {
 		 */
 		private void testSubstrings(Set<Integer> positions, String key) {
 			for (String substring : this.substringKeys) {
-				if (key?.contains(substring) == true) {
-					Integer length = substring?.length();
-					Map<String, Set<Integer>> keyed = this.substrings?.get(length);
-					this.addMatches(positions, keyed, substring);
-				}
+				this.testSubstring(positions, key, substring);
+			}
+		}
+
+		/**
+		 * @description Tests the value against one `%abc%` pattern
+		 * @param positions The matches so far, which receive this pattern's
+		 * @param key A field value's key
+		 * @param substring The pattern's key
+		 */
+		private void testSubstring(Set<Integer> positions, String key, String substring) {
+			if (key?.contains(substring) == true) {
+				Integer length = substring?.length();
+				Map<String, Set<Integer>> positionsByKey = this.substrings?.get(length);
+				this.addMatches(positions, positionsByKey, substring);
 			}
 		}
 
 		/**
 		 * @description Adds the positions of the patterns with a key
 		 * @param positions The matches so far, which receive these
-		 * @param keyed Patterns by key
+		 * @param positionsByKey Patterns by key
 		 * @param key The key to look up
 		 */
-		private void addMatches(Set<Integer> positions, Map<String, Set<Integer>> keyed, String key) {
-			Set<Integer> matches = keyed?.get(key) ?? InvocableSoql.NO_POSITIONS;
+		private void addMatches(Set<Integer> positions, Map<String, Set<Integer>> positionsByKey, String key) {
+			Set<Integer> matches = positionsByKey?.get(key) ?? InvocableSoql.NO_POSITIONS;
 			positions?.addAll(matches);
 		}
 	}
@@ -2326,28 +2524,28 @@ public inherited sharing class InvocableSoql {
 		 * @description Every merged variant's position, until it fills; the split stops when none are left
 		 * Matches that hold every variant share this set
 		 */
-		private Set<Integer> allPositions = new Set<Integer>{};
+		private Set<Integer> allPositions;
 		/** @description The rows each variant keeps, OFFSET plus LIMIT; null without a limit */
 		private Integer capacity;
 		/** @description Conditions Apex checks, by index: those not in a part of the logic the query guarantees */
-		private Set<Integer> checkedIndexes = new Set<Integer>{};
+		private Set<Integer> checkedIndexes;
 		/** @description Conditions the merged query leaves out, ex: each interview's `Id != {!$Record.Id}` */
-		private Set<Integer> droppedIndexes = new Set<Integer>{};
+		private Set<Integer> droppedIndexes;
 		/**
 		 * @description Each condition's checker, listed once, since `Map.values()` builds a new list on each call
 		 * Per row, that copy cost CPU in proportion to everything the checkers hold
 		 */
-		private List<InvocableSoql.ConditionMatcher> matchers = new List<InvocableSoql.ConditionMatcher>{};
+		private List<InvocableSoql.ConditionMatcher> matchers;
 		/** @description A checker for each condition Apex checks, by index */
-		private Map<Integer, InvocableSoql.ConditionMatcher> matchersByIndex = new Map<Integer, InvocableSoql.ConditionMatcher>{};
+		private Map<Integer, InvocableSoql.ConditionMatcher> matchersByIndex;
 		/** @description The query every merged variant shares */
 		private InvocableSoql.Query query;
 		/** @description Conditions every row must pass, those joined to the rest only by AND, by index */
-		private Set<Integer> requiredIndexes = new Set<Integer>{};
+		private Set<Integer> requiredIndexes;
 		/** @description Conditions in the logic whose values differ between variants, by index */
-		private Set<Integer> varyingIndexes = new Set<Integer>{};
+		private Set<Integer> varyingIndexes;
 		/** @description The variants the merged query serves, by position; fewer than two when none can merge */
-		private List<InvocableSoql.Variant> variants = new List<InvocableSoql.Variant>{};
+		private List<InvocableSoql.Variant> variants;
 
 		/**
 		 * @description Plans the merge: which variants it serves, and how Apex checks each condition
@@ -2355,29 +2553,52 @@ public inherited sharing class InvocableSoql {
 		 * @param candidates Every variant in the batch
 		 */
 		private Splitter(InvocableSoql.Query query, List<InvocableSoql.Variant> candidates) {
+			this.allPositions = new Set<Integer>{};
+			this.checkedIndexes = new Set<Integer>{};
+			this.droppedIndexes = new Set<Integer>{};
+			this.matchers = new List<InvocableSoql.ConditionMatcher>{};
+			this.matchersByIndex = new Map<Integer, InvocableSoql.ConditionMatcher>{};
 			this.query = query;
-			this.capacity = (query?.rowLimit == null) ? null : query?.rowLimit + (query?.rowOffset ?? 0);
+			this.capacity = this.initCapacity();
+			this.requiredIndexes = new Set<Integer>{};
+			this.varyingIndexes = new Set<Integer>{};
+			this.variants = new List<InvocableSoql.Variant>{};
 			this.planMerge(candidates);
 		}
 
 		/**
-		 * @description Picks the variants the merge serves, and builds a checker for each condition Apex checks
+		 * @description Counts the rows each variant keeps, since OFFSET skips rows that LIMIT then counts from
+		 * @return OFFSET plus LIMIT, or null without a limit
+		 */
+		private Integer initCapacity() {
+			return (this.query?.rowLimit == null) ? null : this.query?.rowLimit + (this.query?.rowOffset ?? 0);
+		}
+
+		/**
+		 * @description Picks the variants the merge serves, then readies the split for them
 		 * @param candidates Every variant in the batch
 		 */
 		private void planMerge(List<InvocableSoql.Variant> candidates) {
+			List<InvocableSoql.Variant> mergeable = this.findMergeable(candidates);
+			if (mergeable?.size() > 1) {
+				this.variants = mergeable;
+				this.initPositions();
+				this.initMatchers();
+				this.findDrivers(this.query?.logicTree);
+			}
+		}
+
+		/**
+		 * @description Plans the logic, then lists the variants whose values Apex can check
+		 * @param candidates Every variant in the batch
+		 * @return The variants that can merge; none when the logic can't
+		 */
+		private List<InvocableSoql.Variant> findMergeable(List<InvocableSoql.Variant> candidates) {
 			InvocableSoql.LogicNode root = this.query?.logicTree;
 			this.findVaryingIndexes(root, candidates);
 			Boolean isMergeable = root != null && this.plan(root, true, false) && this.isLockable();
 			this.findCheckedIndexes(root);
-			List<InvocableSoql.Variant> checkable = isMergeable
-				? this.findCheckable(candidates)
-				: new List<InvocableSoql.Variant>{};
-			if (checkable?.size() > 1) {
-				this.variants = checkable;
-				this.initPositions();
-				this.initMatchers();
-				this.findDrivers(root);
-			}
+			return isMergeable ? this.findCheckable(candidates) : new List<InvocableSoql.Variant>{};
 		}
 
 		/**
@@ -2388,8 +2609,8 @@ public inherited sharing class InvocableSoql {
 		private Integer getMergedLimit() {
 			Integer mergedLimit = this.capacity;
 			for (Integer index : this.varyingIndexes) {
-				Integer excluded = this.matchersByIndex?.get(index)?.countMostExcluded();
-				mergedLimit = (mergedLimit == null || excluded == null) ? null : mergedLimit + excluded;
+				Integer excludedCount = this.matchersByIndex?.get(index)?.countMostExcluded();
+				mergedLimit = (mergedLimit == null || excludedCount == null) ? null : mergedLimit + excludedCount;
 			}
 			return mergedLimit;
 		}
@@ -2401,9 +2622,8 @@ public inherited sharing class InvocableSoql {
 		 */
 		private Boolean isLockable() {
 			List<Integer> indexes = new List<Integer>(this.varyingIndexes);
-			InvocableSoql.Condition varying = (indexes?.size() == 1)
-				? this.query?.conditions?.get(indexes?.get(0))
-				: null;
+			Boolean isLoneVarying = indexes?.size() == 1;
+			InvocableSoql.Condition varying = isLoneVarying ? this.query?.conditions?.get(indexes?.get(0)) : null;
 			Boolean isUnion = varying?.operator == 'EQUALS' || varying?.operator == 'IN';
 			// Under OR, the rest of the logic can find rows past the ID's, which the merged query reads with no limit
 			Boolean isRequired = this.requiredIndexes?.containsAll(this.varyingIndexes);
@@ -2420,11 +2640,20 @@ public inherited sharing class InvocableSoql {
 		private List<Object> getMergedValues() {
 			List<Object> values = this.variants?.get(0)?.values?.clone();
 			for (Integer index : this.varyingIndexes) {
-				Boolean isDropped = this.droppedIndexes?.contains(index);
-				Object merged = isDropped ? null : this.matchersByIndex?.get(index)?.getMergedValue();
-				values?.set(index, merged);
+				Object mergedValue = this.getMergedValue(index);
+				values?.set(index, mergedValue);
 			}
 			return values;
+		}
+
+		/**
+		 * @description Widens a varying condition to every variant's values
+		 * @param index The condition's index
+		 * @return The widened value; null for a left-out condition, which binds nothing
+		 */
+		private Object getMergedValue(Integer index) {
+			Boolean isDropped = this.droppedIndexes?.contains(index);
+			return isDropped ? null : this.matchersByIndex?.get(index)?.getMergedValue();
 		}
 
 		/**
@@ -2473,9 +2702,9 @@ public inherited sharing class InvocableSoql {
 		 */
 		private void addRow(SObject row) {
 			this.prepareMatchers(row);
-			List<Integer> filled = this.addToMatches(row);
+			List<Integer> filledPositions = this.addToMatches(row);
 			// Closed after the row, since its matches can be the very sets that closing changes
-			for (Integer position : filled) {
+			for (Integer position : filledPositions) {
 				this.close(position);
 			}
 		}
@@ -2496,15 +2725,25 @@ public inherited sharing class InvocableSoql {
 		 * @return The positions of the variants this row filled
 		 */
 		private List<Integer> addToMatches(SObject row) {
-			List<Integer> filled = new List<Integer>{};
+			List<Integer> filledPositions = new List<Integer>{};
 			for (Integer position : this.matchNode(this.query?.logicTree)) {
-				List<SObject> records = this.variants?.get(position)?.records;
-				Boolean isFilled = this.addRecord(records, row);
-				if (isFilled) {
-					filled?.add(position);
-				}
+				this.addToVariant(filledPositions, position, row);
 			}
-			return filled;
+			return filledPositions;
+		}
+
+		/**
+		 * @description Adds the row to a variant's records, noting the variant if the row filled it
+		 * @param filledPositions The positions of the variants this row filled so far
+		 * @param position The variant's position
+		 * @param row A row the variant's logic passes
+		 */
+		private void addToVariant(List<Integer> filledPositions, Integer position, SObject row) {
+			List<SObject> records = this.variants?.get(position)?.records;
+			Boolean isFilled = this.addRecord(records, row);
+			if (isFilled) {
+				filledPositions?.add(position);
+			}
 		}
 
 		/**
@@ -2568,15 +2807,30 @@ public inherited sharing class InvocableSoql {
 			Boolean result = isAnd;
 			for (InvocableSoql.LogicNode child : node?.children) {
 				Boolean value = this.evaluate(child, position);
-				Boolean isDecisive = value == (isAnd == false);
-				Boolean isDecided = result == (isAnd == false);
-				if (isDecided || isDecisive) {
-					result = isAnd == false;
-				} else if (value == null) {
-					result = null;
-				}
+				result = this.joinResult(result, value, isAnd);
 			}
 			return result;
+		}
+
+		/**
+		 * @description Joins one more part's result into an AND's or OR's, in three-valued logic
+		 * @param result The result of the parts so far
+		 * @param value The next part's result
+		 * @param isAnd Whether the parts join by AND, rather than OR
+		 * @return True or false, or null when unknown
+		 */
+		private Boolean joinResult(Boolean result, Boolean value, Boolean isAnd) {
+			Boolean isDecisive = value == (isAnd == false);
+			Boolean isDecided = result == (isAnd == false);
+			Boolean joined;
+			if (isDecided || isDecisive) {
+				joined = isAnd == false;
+			} else if (value == null) {
+				joined = null;
+			} else {
+				joined = result;
+			}
+			return joined;
 		}
 
 		/**
@@ -2587,11 +2841,8 @@ public inherited sharing class InvocableSoql {
 		private void findDrivers(InvocableSoql.LogicNode node) {
 			Boolean isVaryingAnd = node?.operator == 'AND' && node?.isUniform == false;
 			node.driver = isVaryingAnd ? this.findDriver(node) : null;
-			node.others = new List<InvocableSoql.LogicNode>{};
+			node.others = isVaryingAnd ? this.listOthers(node) : new List<InvocableSoql.LogicNode>{};
 			for (InvocableSoql.LogicNode child : node?.children) {
-				if (isVaryingAnd && child != node?.driver && child?.isUniform == false) {
-					node?.others?.add(child);
-				}
 				this.findDrivers(child);
 			}
 		}
@@ -2605,11 +2856,50 @@ public inherited sharing class InvocableSoql {
 		private InvocableSoql.LogicNode findDriver(InvocableSoql.LogicNode node) {
 			InvocableSoql.LogicNode driver;
 			for (InvocableSoql.LogicNode child : node?.children) {
-				Boolean isVarying = child?.isUniform == false;
-				Boolean isBetter = driver == null || (this.isSelective(child) && this.isSelective(driver) == false);
-				driver = (isVarying && isBetter) ? child : driver;
+				driver = this.pickDriver(driver, child);
 			}
 			return driver;
+		}
+
+		/**
+		 * @description Keeps the better of the driver so far and a part, if that part varies
+		 * @param driver The driver so far, or null
+		 * @param child A part of the AND
+		 * @return The better driver
+		 */
+		private InvocableSoql.LogicNode pickDriver(InvocableSoql.LogicNode driver, InvocableSoql.LogicNode child) {
+			Boolean isVarying = child?.isUniform == false;
+			Boolean isBetter = driver == null || (this.isSelective(child) && this.isSelective(driver) == false);
+			return (isVarying && isBetter) ? child : driver;
+		}
+
+		/**
+		 * @description Lists an AND's varying parts besides its driver
+		 * @param node An AND with varying conditions, whose driver is set
+		 * @return The parts Apex checks for the variants its driver's lookup finds
+		 */
+		private List<InvocableSoql.LogicNode> listOthers(InvocableSoql.LogicNode node) {
+			List<InvocableSoql.LogicNode> others = new List<InvocableSoql.LogicNode>{};
+			for (InvocableSoql.LogicNode child : node?.children) {
+				this.addOther(others, node, child);
+			}
+			return others;
+		}
+
+		/**
+		 * @description Adds a part of an AND, unless it's the driver or uniform
+		 * @param others The other parts so far, which receive this one
+		 * @param node An AND with varying conditions, whose driver is set
+		 * @param child A part of the AND
+		 */
+		private void addOther(
+			List<InvocableSoql.LogicNode> others,
+			InvocableSoql.LogicNode node,
+			InvocableSoql.LogicNode child
+		) {
+			if (child != node?.driver && child?.isUniform == false) {
+				others?.add(child);
+			}
 		}
 
 		/**
@@ -2646,13 +2936,22 @@ public inherited sharing class InvocableSoql {
 		 * @return The variants that can merge
 		 */
 		private List<InvocableSoql.Variant> findCheckable(List<InvocableSoql.Variant> candidates) {
-			List<InvocableSoql.Variant> checkable = new List<InvocableSoql.Variant>{};
+			List<InvocableSoql.Variant> checkableVariants = new List<InvocableSoql.Variant>{};
 			for (InvocableSoql.Variant variant : candidates) {
-				if (this.hasCheckableValues(variant)) {
-					checkable?.add(variant);
-				}
+				this.addCheckable(checkableVariants, variant);
 			}
-			return checkable;
+			return checkableVariants;
+		}
+
+		/**
+		 * @description Adds a variant, if Apex can check its values
+		 * @param checkableVariants The variants that can merge so far, which receive this one
+		 * @param variant A variant in the batch
+		 */
+		private void addCheckable(List<InvocableSoql.Variant> checkableVariants, InvocableSoql.Variant variant) {
+			if (this.hasCheckableValues(variant)) {
+				checkableVariants?.add(variant);
+			}
 		}
 
 		/**
@@ -2663,9 +2962,8 @@ public inherited sharing class InvocableSoql {
 		private Boolean hasCheckableValues(InvocableSoql.Variant variant) {
 			Boolean isCheckable = true;
 			for (Integer index : this.checkedIndexes) {
-				Object value = variant?.values?.get(index);
 				Boolean isVarying = this.varyingIndexes?.contains(index);
-				isCheckable &= this.query?.isCheckableValue(index, value, isVarying);
+				isCheckable &= this.query?.isCheckableValue(index, variant?.values?.get(index), isVarying);
 			}
 			return isCheckable;
 		}
@@ -2680,12 +2978,20 @@ public inherited sharing class InvocableSoql {
 		/** @description Builds a checker for each condition Apex checks, noting the varying ones the query drops */
 		private void initMatchers() {
 			for (Integer index : this.checkedIndexes) {
-				InvocableSoql.ConditionMatcher matcher = this.initMatcher(index);
-				this.matchers?.add(matcher);
-				this.matchersByIndex?.put(index, matcher);
-				if (matcher?.isDropped == true && this.varyingIndexes?.contains(index) == true) {
-					this.droppedIndexes?.add(index);
-				}
+				this.addMatcher(index);
+			}
+		}
+
+		/**
+		 * @description Builds a condition's checker, noting the condition if it varies and the query drops it
+		 * @param index The condition's index
+		 */
+		private void addMatcher(Integer index) {
+			InvocableSoql.ConditionMatcher matcher = this.initMatcher(index);
+			this.matchers?.add(matcher);
+			this.matchersByIndex?.put(index, matcher);
+			if (matcher?.isDropped == true && this.varyingIndexes?.contains(index) == true) {
+				this.droppedIndexes?.add(index);
 			}
 		}
 
@@ -2730,7 +3036,7 @@ public inherited sharing class InvocableSoql {
 		 * @return Whether looking it up narrows rows to a few variants
 		 */
 		private Boolean isSelective(InvocableSoql.LogicNode node) {
-			return node?.index != null && this.matchersByIndex?.get(node?.index)?.isSelective == true;
+			return this.matchersByIndex?.get(node?.index)?.isSelective == true;
 		}
 
 		/**
@@ -2814,11 +3120,21 @@ public inherited sharing class InvocableSoql {
 		private Set<Integer> testOthers(InvocableSoql.LogicNode node, Set<Integer> candidates) {
 			Set<Integer> matched = new Set<Integer>{};
 			for (Integer position : candidates) {
-				if (this.passesOthers(node, position)) {
-					matched?.add(position);
-				}
+				this.addPassing(matched, node, position);
 			}
 			return matched;
+		}
+
+		/**
+		 * @description Adds a variant, if an AND's other varying parts pass for it
+		 * @param matched The positions of the variants every part passes for so far, which receive this one
+		 * @param node An AND with varying conditions besides its driver
+		 * @param position A position its driver's lookup found
+		 */
+		private void addPassing(Set<Integer> matched, InvocableSoql.LogicNode node, Integer position) {
+			if (this.passesOthers(node, position)) {
+				matched?.add(position);
+			}
 		}
 
 		/**
@@ -2845,7 +3161,7 @@ public inherited sharing class InvocableSoql {
 		 * @return Whether the variants can merge, as far as this part goes
 		 */
 		private Boolean plan(InvocableSoql.LogicNode node, Boolean isRequired, Boolean isNegated) {
-			node.isUniform = node?.index == null || this.varyingIndexes?.contains(node?.index) == false;
+			node.isUniform = this.varyingIndexes?.contains(node?.index) == false;
 			Boolean isMergeable = this.planChildren(node, isRequired, isNegated);
 			node.isSkipped = isRequired && node?.isUniform;
 			if (isRequired && node?.index != null) {
@@ -2868,9 +3184,22 @@ public inherited sharing class InvocableSoql {
 			Boolean isMergeable = true;
 			for (InvocableSoql.LogicNode child : node?.children) {
 				isMergeable &= this.plan(child, isChildRequired, isChildNegated);
-				node.isUniform &= child?.isUniform;
 			}
+			node.isUniform &= this.areUniform(node?.children);
 			return isMergeable;
+		}
+
+		/**
+		 * @description Whether no part holds varying conditions, once each is planned
+		 * @param children The parts of an AND, OR, or NOT
+		 * @return Whether every part passes for every variant or none
+		 */
+		private Boolean areUniform(List<InvocableSoql.LogicNode> children) {
+			Boolean isUniform = true;
+			for (InvocableSoql.LogicNode child : children) {
+				isUniform &= child?.isUniform;
+			}
+			return isUniform;
 		}
 
 		/**
@@ -2906,13 +3235,13 @@ public inherited sharing class InvocableSoql {
 		 * @return The tokens, upper-cased, in order
 		 */
 		private List<String> splitTokens() {
-			List<String> found = new List<String>{};
+			List<String> tokens = new List<String>{};
 			Matcher matcher = InvocableSoql.TOKEN_PATTERN.matcher(this.text);
 			while (matcher?.find() == true) {
 				String token = matcher?.group()?.toUpperCase();
-				found?.add(token);
+				tokens?.add(token);
 			}
-			return found;
+			return tokens;
 		}
 
 		/**
@@ -2932,10 +3261,10 @@ public inherited sharing class InvocableSoql {
 		 * @return True if the logic's numbers are exactly 1 to the number of conditions
 		 */
 		private Boolean namesConditions(Integer conditionCount) {
-			Set<Integer> named = this.findConditionNumbers();
+			Set<Integer> namedNumbers = this.findConditionNumbers();
 			List<Integer> numbers = InvocableSoql.listConditionNumbers(conditionCount);
 			Set<Integer> conditionNumbers = new Set<Integer>(numbers);
-			return named?.equals(conditionNumbers) == true;
+			return namedNumbers?.equals(conditionNumbers) == true;
 		}
 
 		/**
@@ -2943,14 +3272,23 @@ public inherited sharing class InvocableSoql {
 		 * @return The numbers, ex: 1 and 2 for "1 AND (2 OR 1)"
 		 */
 		private Set<Integer> findConditionNumbers() {
-			Set<Integer> named = new Set<Integer>{};
+			Set<Integer> namedNumbers = new Set<Integer>{};
 			for (String token : this.tokens) {
-				if (token?.isNumeric() == true) {
-					Integer conditionNumber = Integer.valueOf(token);
-					named?.add(conditionNumber);
-				}
+				this.addConditionNumber(namedNumbers, token);
 			}
-			return named;
+			return namedNumbers;
+		}
+
+		/**
+		 * @description Adds a token's condition number, if it's one
+		 * @param namedNumbers The numbers so far, which receive this one
+		 * @param token A condition number, AND, OR, NOT, or a parenthesis
+		 */
+		private void addConditionNumber(Set<Integer> namedNumbers, String token) {
+			if (token?.isNumeric() == true) {
+				Integer conditionNumber = Integer.valueOf(token);
+				namedNumbers?.add(conditionNumber);
+			}
 		}
 
 		/**
@@ -2973,35 +3311,63 @@ public inherited sharing class InvocableSoql {
 		 * @return True if the logic is well formed
 		 */
 		private Boolean isWellFormed() {
-			Integer depth = 0;
+			return this.isAlternating() && this.isBalanced();
+		}
+
+		/**
+		 * @description Whether operands and AND or OR alternate, starting and ending with an operand
+		 * @return True if each token comes where SOQL allows it
+		 */
+		private Boolean isAlternating() {
 			Boolean isOperandNext = true;
 			Boolean isValid = true;
 			for (String token : this.tokens) {
-				Boolean isOperand = token == 'NOT' || token == '(' || token?.isNumeric() == true;
-				depth += InvocableSoql.getDepthChange(token);
-				isValid = isValid && isOperand == isOperandNext && depth >= 0;
+				isValid &= this.startsOperand(token) == isOperandNext;
 				isOperandNext = token == 'AND' || token == 'OR' || token == 'NOT' || token == '(';
 			}
-			return isValid && isOperandNext == false && depth == 0;
+			return isValid && isOperandNext == false;
+		}
+
+		/**
+		 * @description Whether a token starts an operand: a condition number, NOT, or an opening parenthesis
+		 * @param token A condition number, AND, OR, NOT, or a parenthesis
+		 * @return True if the token starts an operand
+		 */
+		private Boolean startsOperand(String token) {
+			return token == 'NOT' || token == '(' || token?.isNumeric() == true;
+		}
+
+		/**
+		 * @description Whether every parenthesis closes one opened before it, and all of them close
+		 * @return True if the parentheses balance
+		 */
+		private Boolean isBalanced() {
+			Integer depth = 0;
+			Boolean isNeverNegative = true;
+			for (String token : this.tokens) {
+				depth += InvocableSoql.getDepthChange(token);
+				isNeverNegative &= depth >= 0;
+			}
+			return isNeverNegative && depth == 0;
 		}
 	}
 
 	/** @description A part of the condition logic: a condition, or an AND, OR, or NOT of other parts */
 	private class LogicNode {
 		/** @description The parts an AND, OR, or NOT joins; empty for a condition */
-		private List<InvocableSoql.LogicNode> children = new List<InvocableSoql.LogicNode>{};
+		private List<InvocableSoql.LogicNode> children;
 		/** @description For an AND with varying conditions, the part a merged query's rows are looked up by */
 		private InvocableSoql.LogicNode driver;
 		/** @description The condition's index, for a condition */
 		private Integer index;
 		/** @description Whether the merged query guarantees every row passes it, so Apex needn't check it */
-		private Boolean isSkipped = false;
+		private Boolean isSkipped;
 		/** @description Whether it holds no varying conditions, so it passes for every variant or none */
-		private Boolean isUniform = true;
+		private Boolean isUniform;
 		/** @description AND, OR, or NOT; blank for a condition */
 		private String operator;
 		/** @description For an AND with varying conditions, the varying parts besides its driver */
-		private List<InvocableSoql.LogicNode> others = new List<InvocableSoql.LogicNode>{};
+		private List<InvocableSoql.LogicNode> others;
 
 		/**
 		 * @description Builds a part of the logic
@@ -3009,8 +3375,12 @@ public inherited sharing class InvocableSoql {
 		 * @param index The condition's index, for a condition
 		 */
 		private LogicNode(String operator, Integer index) {
+			this.children = new List<InvocableSoql.LogicNode>{};
 			this.index = index;
+			this.isSkipped = false;
+			this.isUniform = true;
 			this.operator = operator;
+			this.others = new List<InvocableSoql.LogicNode>{};
 		}
 	}
 
@@ -3020,19 +3390,20 @@ public inherited sharing class InvocableSoql {
 	 */
 	private class LogicParser {
 		/** @description The index of the next token to read */
-		private Integer position = 0;
+		private Integer position;
 		/** @description The logic, for the error message */
 		private String text;
 		/** @description The logic's tokens, in order */
-		private List<String> tokens = new List<String>{};
+		private List<String> tokens;
 
 		/**
 		 * @description Reads the logic's tokens
 		 * @param logic Well-formed logic, by condition number, ex: "1 AND (2 OR NOT 3)"
 		 */
 		private LogicParser(InvocableSoql.ConditionLogic logic) {
+			this.position = 0;
 			this.text = logic?.text;
-			this.tokens = logic?.tokens ?? this.tokens;
+			this.tokens = logic?.tokens ?? new List<String>{};
 		}
 
 		/**
@@ -3044,30 +3415,55 @@ public inherited sharing class InvocableSoql {
 		}
 
 		/**
-		 * @description Parses operands joined by AND or OR, joining a run of the same one into one part
+		 * @description Parses an operand, or operands joined by AND or OR
 		 * @return The part
 		 * @throws System.IllegalArgumentException When AND and OR join operands without parentheses, ex: `1 AND 2 OR 3`
 		 */
 		private InvocableSoql.LogicNode parseGroup() {
-			InvocableSoql.LogicNode result = this.parseOperand();
-			InvocableSoql.LogicNode joined;
+			InvocableSoql.LogicNode operand = this.parseOperand();
+			return this.isJoinNext() ? this.parseJoined(operand) : operand;
+		}
+
+		/**
+		 * @description Joins a run of operands with the same AND or OR into one part
+		 * @param first The run's first operand
+		 * @return The part
+		 * @throws System.IllegalArgumentException When AND and OR join operands without parentheses, ex: `1 AND 2 OR 3`
+		 */
+		private InvocableSoql.LogicNode parseJoined(InvocableSoql.LogicNode first) {
+			String operator = this.peek();
+			InvocableSoql.LogicNode joined = new InvocableSoql.LogicNode(operator, null);
+			joined?.children?.add(first);
 			while (this.isJoinNext()) {
-				String operator = this.next();
-				InvocableSoql.LogicNode operand = this.parseOperand();
-				String joinedOperator = joined?.operator ?? operator;
-				if (joinedOperator != operator) {
-					String message = 'Invalid condition logic: ' + this.text;
-					IllegalArgumentException error = new IllegalArgumentException(message);
-					throw error;
-				}
-				if (joined == null) {
-					joined = new InvocableSoql.LogicNode(operator, null);
-					joined?.children?.add(result);
-					result = joined;
-				}
-				joined?.children?.add(operand);
+				this.addJoined(joined);
 			}
-			return result;
+			return joined;
+		}
+
+		/**
+		 * @description Reads the next AND or OR and its operand into a run
+		 * @param joined The run's part so far
+		 * @throws System.IllegalArgumentException When the AND or OR differs from the run's
+		 */
+		private void addJoined(InvocableSoql.LogicNode joined) {
+			String operator = this.next();
+			InvocableSoql.LogicNode operand = this.parseOperand();
+			this.validateOperator(joined, operator);
+			joined?.children?.add(operand);
+		}
+
+		/**
+		 * @description A run takes only its first AND or OR; mixing them needs parentheses
+		 * @param joined The run's part so far
+		 * @param operator The AND or OR that joins the next operand
+		 * @throws System.IllegalArgumentException When the operator differs from the run's
+		 */
+		private void validateOperator(InvocableSoql.LogicNode joined, String operator) {
+			if (operator != joined?.operator) {
+				String message = 'Invalid condition logic: ' + this.text;
+				IllegalArgumentException error = new IllegalArgumentException(message);
+				throw error;
+			}
 		}
 
 		/**
@@ -3097,8 +3493,16 @@ public inherited sharing class InvocableSoql {
 		 * @return True if the next token joins operands
 		 */
 		private Boolean isJoinNext() {
-			String token = (this.position < this.tokens?.size()) ? this.tokens?.get(this.position) : null;
+			String token = this.peek();
 			return token == 'AND' || token == 'OR';
+		}
+
+		/**
+		 * @description Reads the next token without moving past it
+		 * @return The token, or null after the last
+		 */
+		private String peek() {
+			return (this.position < this.tokens?.size()) ? this.tokens?.get(this.position) : null;
 		}
 
 		/**
@@ -3133,9 +3537,8 @@ public inherited sharing class InvocableSoql {
 		 */
 		@TestVisible
 		private String toKey(Object value) {
-			String text = (value instanceof Decimal)
-				? ((Decimal) value)?.stripTrailingZeros()?.toPlainString()
-				: String.valueOf(value);
+			Boolean isDecimal = value instanceof Decimal;
+			String text = isDecimal ? ((Decimal) value)?.stripTrailingZeros()?.toPlainString() : String.valueOf(value);
 			// Fixed rules, since in Turkish `LIMITED` lowercases to `lımıted`; IDs are 18 characters, so still unique
 			return (this.isCaseSensitive == true) ? text : text?.toLowerCase('en_US');
 		}
@@ -3173,11 +3576,11 @@ public inherited sharing class InvocableSoql {
 		/** @description The condition's index, by which the query reads its operator and each row's value */
 		protected Integer index;
 		/** @description Whether the merged query leaves the condition out when its values vary */
-		protected Boolean isDropped = false;
+		protected Boolean isDropped;
 		/** @description Whether a lookup finds few variants, so an AND can check the rest for just those */
-		protected Boolean isSelective = false;
+		protected Boolean isSelective;
 		/** @description The variants still short of the rows they keep, by position */
-		protected Set<Integer> openPositions = new Set<Integer>{};
+		protected Set<Integer> openPositions;
 		/** @description The query, which reads each row's value for the condition */
 		protected InvocableSoql.Query query;
 		/** @description The current row's value for the condition's field */
@@ -3192,9 +3595,12 @@ public inherited sharing class InvocableSoql {
 		 * @param values Each variant's value for the condition, by position
 		 */
 		protected ConditionMatcher(InvocableSoql.Query query, Integer index, List<Object> values) {
-			this.index = index;
 			Boolean isCaseSensitive = query?.isCaseSensitive(index);
 			this.comparer = new InvocableSoql.ValueComparer(isCaseSensitive);
+			this.index = index;
+			this.isDropped = false;
+			this.isSelective = false;
+			this.openPositions = new Set<Integer>{};
 			this.query = query;
 			this.values = values;
 			this.openAllPositions();
@@ -3277,7 +3683,7 @@ public inherited sharing class InvocableSoql {
 		/** @description Not Equals and Not In match the variants without the row's key */
 		private Boolean isNegated;
 		/** @description Each key's variants */
-		private Map<String, Set<Integer>> positionsByKey = new Map<String, Set<Integer>>{};
+		private Map<String, Set<Integer>> positionsByKey;
 		/** @description The variants with the current row's key, looked up once for every check of the row */
 		private Set<Integer> rowPositions;
 
@@ -3293,14 +3699,8 @@ public inherited sharing class InvocableSoql {
 			this.isNegated = operator == 'NOT_EQUALS' || operator == 'NOT_IN';
 			this.isDropped = this.isNegated;
 			this.isSelective = this.isNegated == false;
+			this.positionsByKey = new Map<String, Set<Integer>>{};
 			this.addVariants();
-		}
-
-		/** @description Indexes every variant's values */
-		private void addVariants() {
-			for (Integer position = 0; position < this.values?.size(); position++) {
-				this.addVariant(position);
-			}
 		}
 
 		/**
@@ -3309,12 +3709,12 @@ public inherited sharing class InvocableSoql {
 		 */
 		public override Integer countMostExcluded() {
 			Boolean isIdField = this.query?.conditions?.get(this.index)?.field == 'Id';
-			Integer most = 0;
+			Integer mostExcluded = 0;
 			for (Object value : this.values) {
-				Integer excluded = this.toList(value)?.size();
-				most = Math.max(most, excluded);
+				Integer excludedCount = this.toList(value)?.size();
+				mostExcluded = Math.max(mostExcluded, excludedCount);
 			}
-			return (this.isNegated && isIdField) ? most : null;
+			return (this.isNegated && isIdField) ? mostExcluded : null;
 		}
 
 		/**
@@ -3323,6 +3723,32 @@ public inherited sharing class InvocableSoql {
 		 */
 		public override Set<Integer> match() {
 			return this.isNegated ? this.findOthers() : this.rowPositions;
+		}
+
+		/**
+		 * @description Looks up the variants with the row's key
+		 * @param row A row from the merged query
+		 */
+		public override void prepare(SObject row) {
+			super.prepare(row);
+			String rowKey = this.toKey(this.rowValue);
+			this.rowPositions = this.positionsByKey?.get(rowKey) ?? InvocableSoql.NO_POSITIONS;
+		}
+
+		/**
+		 * @description Checks whether the variant holds the row's key
+		 * @param position The variant's position
+		 * @return Whether the row passes
+		 */
+		public override Boolean test(Integer position) {
+			return this.rowPositions?.contains(position) != this.isNegated;
+		}
+
+		/** @description Indexes every variant's values */
+		private void addVariants() {
+			for (Integer position = 0; position < this.values?.size(); position++) {
+				this.addVariant(position);
+			}
 		}
 
 		/**
@@ -3346,36 +3772,26 @@ public inherited sharing class InvocableSoql {
 		}
 
 		/**
-		 * @description Looks up the variants with the row's key
-		 * @param row A row from the merged query
-		 */
-		public override void prepare(SObject row) {
-			super.prepare(row);
-			String rowKey = this.toKey(this.rowValue);
-			this.rowPositions = this.positionsByKey?.get(rowKey) ?? InvocableSoql.NO_POSITIONS;
-		}
-
-		/**
-		 * @description Checks whether the variant holds the row's key
-		 * @param position The variant's position
-		 * @return Whether the row passes
-		 */
-		public override Boolean test(Integer position) {
-			return this.rowPositions?.contains(position) != this.isNegated;
-		}
-
-		/**
 		 * @description Indexes a variant's value, or each of its values for In and Not In
 		 * @param position The variant's position
 		 */
 		private void addVariant(Integer position) {
 			Object value = this.values?.get(position);
 			for (Object element : this.toList(value)) {
-				String key = this.toKey(element);
-				Set<Integer> positions = this.positionsByKey?.get(key) ?? new Set<Integer>{};
-				positions?.add(position);
-				this.positionsByKey?.put(key, positions);
+				this.addKey(element, position);
 			}
+		}
+
+		/**
+		 * @description Indexes one of a variant's values by its key
+		 * @param element A value
+		 * @param position The variant's position
+		 */
+		private void addKey(Object element, Integer position) {
+			String key = this.toKey(element);
+			Set<Integer> positions = this.positionsByKey?.get(key) ?? new Set<Integer>{};
+			positions?.add(position);
+			this.positionsByKey?.put(key, positions);
 		}
 
 		/**
@@ -3392,9 +3808,9 @@ public inherited sharing class InvocableSoql {
 	/** @description Checks Is Null: whether the field is blank, for true, or has a value, for false */
 	private class NullCheckMatcher extends InvocableSoql.ConditionMatcher {
 		/** @description The variants whose check is true, which find blank fields */
-		private Set<Integer> blankPositions = new Set<Integer>{};
+		private Set<Integer> blankPositions;
 		/** @description The variants whose check is false, which find filled fields */
-		private Set<Integer> filledPositions = new Set<Integer>{};
+		private Set<Integer> filledPositions;
 
 		/**
 		 * @description Groups the variants by check
@@ -3404,6 +3820,8 @@ public inherited sharing class InvocableSoql {
 		 */
 		private NullCheckMatcher(InvocableSoql.Query query, Integer index, List<Object> values) {
 			super(query, index, values);
+			this.blankPositions = new Set<Integer>{};
+			this.filledPositions = new Set<Integer>{};
 			this.isDropped = true;
 			this.groupVariants();
 		}
@@ -3438,19 +3856,27 @@ public inherited sharing class InvocableSoql {
 		/** @description Sorts each variant into blank or filled by its check, which is always true or false */
 		private void groupVariants() {
 			for (Integer position = 0; position < this.values?.size(); position++) {
-				Boolean isNullCheck = (Boolean) this.values?.get(position);
-				Set<Integer> positions = isNullCheck ? this.blankPositions : this.filledPositions;
-				positions?.add(position);
+				this.groupVariant(position);
 			}
+		}
+
+		/**
+		 * @description Sorts a variant into blank or filled by its check
+		 * @param position The variant's position
+		 */
+		private void groupVariant(Integer position) {
+			Boolean isNullCheck = (Boolean) this.values?.get(position);
+			Set<Integer> positions = isNullCheck ? this.blankPositions : this.filledPositions;
+			positions?.add(position);
 		}
 	}
 
 	/** @description Checks Starts With, Ends With, Contains, and simple Like patterns */
 	private class PatternMatcher extends InvocableSoql.ConditionMatcher {
 		/** @description Each variant's pattern, indexed so the row's key looks up its matches */
-		private InvocableSoql.LikePatternIndex patternIndex = new InvocableSoql.LikePatternIndex();
+		private InvocableSoql.LikePatternIndex patternIndex;
 		/** @description Each variant's pattern, by position */
-		private List<InvocableSoql.LikePattern> patterns = new List<InvocableSoql.LikePattern>{};
+		private List<InvocableSoql.LikePattern> patterns;
 		/** @description The current row's value as a key, computed once for every check of the row */
 		private String rowKey;
 
@@ -3463,6 +3889,8 @@ public inherited sharing class InvocableSoql {
 		private PatternMatcher(InvocableSoql.Query query, Integer index, List<Object> values) {
 			super(query, index, values);
 			this.isSelective = true;
+			this.patternIndex = new InvocableSoql.LikePatternIndex();
+			this.patterns = new List<InvocableSoql.LikePattern>{};
 			this.addPatterns();
 		}
 
@@ -3495,28 +3923,36 @@ public inherited sharing class InvocableSoql {
 		/** @description Parses and indexes each variant's pattern */
 		private void addPatterns() {
 			for (Integer position = 0; position < this.values?.size(); position++) {
-				String value = (String) this.values?.get(position);
-				InvocableSoql.LikePattern pattern = new InvocableSoql.LikePattern(value);
-				this.patterns?.add(pattern);
-				this.patternIndex?.add(pattern, position);
+				this.addPattern(position);
 			}
+		}
+
+		/**
+		 * @description Parses and indexes a variant's pattern
+		 * @param position The variant's position
+		 */
+		private void addPattern(Integer position) {
+			String value = (String) this.values?.get(position);
+			InvocableSoql.LikePattern pattern = new InvocableSoql.LikePattern(value);
+			this.patterns?.add(pattern);
+			this.patternIndex?.add(pattern, position);
 		}
 	}
 
 	/** @description Checks Greater Than, Less Than, and their Or Equal forms on numbers, dates, and times */
 	private class RangeMatcher extends InvocableSoql.ConditionMatcher {
 		/** @description Each variant's bound, by position */
-		private List<InvocableSoql.RangeBound> bounds = new List<InvocableSoql.RangeBound>{};
+		private List<InvocableSoql.RangeBound> bounds;
 		/** @description Whether a value equal to the bound passes, as for Greater or Equal */
 		private Boolean isInclusive;
 		/** @description Whether values above the bound pass, as for Greater Than */
 		private Boolean isUpward;
 		/** @description Each variant's bound, loosest first, so a row passes a run of them from the start */
-		private List<InvocableSoql.RangeBound> loosestFirst = new List<InvocableSoql.RangeBound>{};
+		private List<InvocableSoql.RangeBound> loosestFirst;
 		/** @description The current row's value as an ordinal, computed once for every check of the row */
 		private Decimal rowOrdinal;
 		/** @description The variants without a bound, which SOQL passes every row for, even a blank field */
-		private Set<Integer> unbounded = new Set<Integer>{};
+		private Set<Integer> unbounded;
 
 		/**
 		 * @description Orders each variant's bound
@@ -3527,8 +3963,11 @@ public inherited sharing class InvocableSoql {
 		private RangeMatcher(InvocableSoql.Query query, Integer index, List<Object> values) {
 			super(query, index, values);
 			String operator = query?.getOperator(index);
+			this.bounds = new List<InvocableSoql.RangeBound>{};
 			this.isInclusive = operator?.endsWith('OR_EQUAL') == true;
 			this.isUpward = operator?.startsWith('GREATER') == true;
+			this.loosestFirst = new List<InvocableSoql.RangeBound>{};
+			this.unbounded = new Set<Integer>{};
 			this.addBounds();
 			this.loosestFirst?.sort();
 			// A variant without a bound needs every row, so the merged query can't bound the field
@@ -3544,8 +3983,8 @@ public inherited sharing class InvocableSoql {
 			Boolean isUnbounded = this.unbounded?.remove(position) == true;
 			if (isUnbounded == false) {
 				InvocableSoql.RangeBound bound = this.bounds?.get(position);
-				Integer next = this.loosestFirst?.indexOf(bound);
-				this.loosestFirst?.remove(next);
+				Integer boundIndex = this.loosestFirst?.indexOf(bound);
+				this.loosestFirst?.remove(boundIndex);
 			}
 		}
 
@@ -3554,8 +3993,8 @@ public inherited sharing class InvocableSoql {
 		 * @return The loosest variant's value
 		 */
 		public override Object getMergedValue() {
-			Integer loosest = this.loosestFirst?.get(0)?.position;
-			return this.values?.get(loosest);
+			Integer loosestPosition = this.loosestFirst?.get(0)?.position;
+			return this.values?.get(loosestPosition);
 		}
 
 		/**
@@ -3565,14 +4004,11 @@ public inherited sharing class InvocableSoql {
 		 */
 		public override Set<Integer> match() {
 			Set<Integer> matched = this.unbounded?.clone();
-			Integer next = 0;
+			Integer boundIndex = 0;
 			Boolean isPassing = this.rowOrdinal != null;
-			while (isPassing && next < this.loosestFirst?.size()) {
-				InvocableSoql.RangeBound bound = this.loosestFirst?.get(next++);
-				isPassing = this.passes(bound?.ordinal);
-				if (isPassing) {
-					matched?.add(bound?.position);
-				}
+			while (isPassing && boundIndex < this.loosestFirst?.size()) {
+				InvocableSoql.RangeBound bound = this.loosestFirst?.get(boundIndex++);
+				isPassing = this.addIfPassing(matched, bound);
 			}
 			return matched;
 		}
@@ -3596,7 +4032,9 @@ public inherited sharing class InvocableSoql {
 			Boolean isPassing;
 			if (bound == null) {
 				isPassing = true;
-			} else if (this.rowOrdinal != null) {
+			} else if (this.rowOrdinal == null) {
+				isPassing = null;
+			} else {
 				isPassing = this.passes(bound);
 			}
 			return isPassing;
@@ -3609,6 +4047,20 @@ public inherited sharing class InvocableSoql {
 		 */
 		private Boolean passes(Decimal bound) {
 			return (this.rowOrdinal == bound) ? this.isInclusive : (this.rowOrdinal > bound) == this.isUpward;
+		}
+
+		/**
+		 * @description Adds a bound's variant, if the row's value passes the bound
+		 * @param matched The variants the row passes so far, which receive this one
+		 * @param bound The next bound, loosest first
+		 * @return Whether the row passes, so tighter bounds still need checking
+		 */
+		private Boolean addIfPassing(Set<Integer> matched, InvocableSoql.RangeBound bound) {
+			Boolean isPassing = this.passes(bound?.ordinal);
+			if (isPassing) {
+				matched?.add(bound?.position);
+			}
+			return isPassing;
 		}
 
 		/** @description Adds each variant's bound */
