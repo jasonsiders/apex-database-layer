@@ -8,12 +8,13 @@ engines:
   # Flow rules require python; not going to require this, and no flows in this package:
   flow:
     disable_engine: true
-  # Regex rules can't be selectively disabled via @SuppressWarnings
-  regex:
-    disable_engine: true
 
-# Each suppression gives its reason. A null max suppresses the rule for the whole file; a number caps it at today's count, so a new violation still fails the scan
+# Each suppression gives its reason. A null max suppresses the rule for the whole path; a number caps it at today's count, so a new violation still fails the scan
 suppressions:
+  ".":
+    - rule_selector: "regex:NoMixedIndentation"
+      max_suppressed_violations: null
+      reason: "Prettier indents with tabs and starts each ApexDoc continuation line with ' *', which this rule reads as mixed indentation"
   "src/core/classes/Cmdt.cls":
     - rule_selector: "pmd:AvoidGlobalModifier"
       max_suppressed_violations: null
