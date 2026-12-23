@@ -1,8 +1,13 @@
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class DatabaseLayerLoggerTest {
-	/** @description Counts reads of CountingRequest.readCount, which JSON.serialize makes **/
-	private static Integer numRequestReads = 0;
+	/** @description Counts reads of CountingRequest.readCount, which JSON.serialize makes */
+	private static Integer numRequestReads;
+
+	static {
+		DatabaseLayerLoggerTest.numRequestReads = 0;
+		// Custom metadata actually defined in the org should not interfere with this test:
+		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType);
+	}
 
 	// **** TESTS **** //
 	@IsTest
@@ -177,13 +182,9 @@ private class DatabaseLayerLoggerTest {
 	private static void shouldSkipSerializingRequestsAtLevelNone() {
 		DatabaseLayerLoggerTest.mockLogLevels('NONE', 'NONE');
 		DatabaseLayerLogger.DebugOnly logger = new DatabaseLayerLogger.DebugOnly();
-		CountingRequest request = new CountingRequest();
-		System.DmlException error = new System.DmlException();
 
 		Test.startTest();
-		logger.processPreDml(request);
-		logger.processPostDml(request, null);
-		logger.processDmlError(request, error);
+		DatabaseLayerLoggerTest.runDmlHooks(logger);
 		Test.stopTest();
 
 		Assert.areEqual(0, DatabaseLayerLoggerTest.numRequestReads, 'Serialized a request at level NONE');
@@ -203,40 +204,43 @@ private class DatabaseLayerLoggerTest {
 	}
 
 	@IsTest
-	private static void shouldLoadThroughTheirParameters() {
+	private static void shouldLoadDebugOnlyThroughItsParameter() {
 		String debugOnlyName = DatabaseLayerLogger.DebugOnly.class.getName();
-		String nebulaName = DatabaseLayerLogger.Nebula.class.getName();
 
 		Test.startTest();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(debugOnlyName);
+		Test.stopTest();
+
 		Object debugOnly = DatabaseLayer.Plugins.Dml;
+		Assert.isInstanceOfType(debugOnly, DatabaseLayerLogger.DebugOnly.class, 'Did not load DebugOnly');
+	}
+
+	@IsTest
+	private static void shouldLoadNebulaThroughItsParameter() {
+		String nebulaName = DatabaseLayerLogger.Nebula.class.getName();
+
+		Test.startTest();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(nebulaName);
-		Object nebula = DatabaseLayer.Plugins.Dml;
 		Test.stopTest();
 
 		// Type.newInstance only calls a public no-arg constructor
-		Assert.isInstanceOfType(debugOnly, DatabaseLayerLogger.DebugOnly.class, 'Did not load DebugOnly');
+		Object nebula = DatabaseLayer.Plugins.Dml;
 		Assert.isInstanceOfType(nebula, DatabaseLayerLogger.Nebula.class, 'Did not load Nebula');
 	}
 
 	@IsTest
 	private static void shouldDoNothingWithoutNebula() {
 		DatabaseLayerLogger.Nebula logger = new DatabaseLayerLogger.Nebula(null);
-		CountingRequest request = new CountingRequest();
-		System.DmlException error = new System.DmlException();
 
 		Test.startTest();
-		logger.processPreDml(request);
-		logger.processDmlError(request, error);
+		DatabaseLayerLoggerTest.runDmlHooks(logger);
 		Test.stopTest();
 
 		Assert.areEqual(0, DatabaseLayerLoggerTest.numRequestReads, 'Built entries without Nebula');
 	}
 
 	// **** HELPER **** //
-	/**
-	 * @description Runs an update that MockDml fails, and catches its DmlException
-	 */
+	/** @description Runs an update that MockDml fails, and catches its DmlException */
 	private static void failUpdate() {
 		Lead record = DatabaseLayerLoggerTest.mockLead();
 		MockDml.shouldFail();
@@ -262,15 +266,20 @@ private class DatabaseLayerLoggerTest {
 	 * @param errorLevel The LoggerErrorLevel value
 	 */
 	private static void mockLogLevels(String preAndPostLevel, String errorLevel) {
-		DatabaseLayerParameter__mdt preAndPostParam = new DatabaseLayerParameter__mdt(
-			DeveloperName = 'LoggerPreAndPostLevel',
-			Value__c = preAndPostLevel
-		);
-		DatabaseLayerParameter__mdt errorParam = new DatabaseLayerParameter__mdt(
-			DeveloperName = 'LoggerErrorLevel',
-			Value__c = errorLevel
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(preAndPostParam)?.add(errorParam);
+		DatabaseLayerTestUtils.mockParameter('LoggerPreAndPostLevel', preAndPostLevel);
+		DatabaseLayerTestUtils.mockParameter('LoggerErrorLevel', errorLevel);
+	}
+
+	/**
+	 * @description Runs each of a logger's DML hooks once, so a test can check that none of them built an entry
+	 * @param logger The logger to run
+	 */
+	private static void runDmlHooks(DatabaseLayerLogger logger) {
+		CountingRequest request = new CountingRequest();
+		System.DmlException error = new System.DmlException();
+		logger?.processPreDml(request);
+		logger?.processPostDml(request, null);
+		logger?.processDmlError(request, error);
 	}
 
 	/**
@@ -287,11 +296,9 @@ private class DatabaseLayerLoggerTest {
 		return nebula;
 	}
 
-	/**
-	 * @description A DML request that counts each time JSON.serialize reads it
-	 */
+	/** @description A DML request that counts each time JSON.serialize reads it */
 	private class CountingRequest extends Dml.Request {
-		/** @description Counts each read in DatabaseLayerLoggerTest.numRequestReads **/
+		/** @description Counts each read in DatabaseLayerLoggerTest.numRequestReads */
 		public Integer readCount {
 			get {
 				DatabaseLayerLoggerTest.numRequestReads++;
@@ -299,23 +306,19 @@ private class DatabaseLayerLoggerTest {
 			}
 		}
 
-		/**
-		 * @description Creates an update request with no records
-		 */
+		/** @description Creates an update request with no records */
 		private CountingRequest() {
 			super(Dml.Operation.DO_UPDATE, new List<SObject>{});
 		}
 	}
 
-	/**
-	 * @description Stands in for Nebula Logger's CallableLogger, which CI orgs don't have installed
-	 */
+	/** @description Stands in for Nebula Logger's CallableLogger, which CI orgs don't have installed */
 	private class FakeCallableLogger implements System.Callable {
-		/** @description Arguments of each newEntry call **/
+		/** @description Arguments of each newEntry call */
 		public final List<Map<String, Object>> entries;
-		/** @description Types passed to each ignoreOrigin call **/
+		/** @description Types passed to each ignoreOrigin call */
 		public final List<System.Type> ignoredOrigins;
-		/** @description Whether this Nebula version has the ignoreOrigin action and databaseResultList argument **/
+		/** @description Whether this Nebula version has the ignoreOrigin action and databaseResultList argument */
 		private final Boolean hasIgnoreOrigin;
 
 		/**
@@ -329,7 +332,8 @@ private class DatabaseLayerLoggerTest {
 		}
 
 		/**
-		 * @description Records each call. Like CallableLogger, reports an unknown action as a failure instead of throwing
+		 * @description Records each call
+		 * Like CallableLogger, reports an unknown action as a failure instead of throwing
 		 * @param action The CallableLogger action, ex: newEntry
 		 * @param arguments The action's named arguments
 		 * @return The output map, with isSuccess

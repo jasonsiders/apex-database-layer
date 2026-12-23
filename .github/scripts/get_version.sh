@@ -9,8 +9,9 @@ shopt -s inherit_errexit
 
 # Prints the package's #.#.# version from sfdx-project.json, without the build component (NEXT or a number):
 read_project_version() {
-  jq -r --arg pkg "$PACKAGE" \
-    '.packageDirectories[] | select(.package == $pkg) | .versionNumber | split(".")[:3] | join(".")' sfdx-project.json
+  jq -r --arg package "$PACKAGE" \
+    '.packageDirectories[] | select(.package == $package) | .versionNumber | split(".")[:3] | join(".")' \
+    sfdx-project.json
 }
 
 # Increments the patch number of a #.#.# version:
@@ -21,14 +22,14 @@ bump_patch() {
 }
 
 # Prints the higher of two #.#.# versions:
-max_version() {
+pick_higher_version() {
   printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1
 }
 
 # Prints the highest released version in the Dev Hub; nothing for a package with none:
-latest_released_version() {
+fetch_latest_released_version() {
   local package_id
-  package_id=$(jq -r --arg pkg "$PACKAGE" '.packageAliases[$pkg] // empty' sfdx-project.json)
+  package_id=$(jq -r --arg package "$PACKAGE" '.packageAliases[$package] // empty' sfdx-project.json)
   if [[ -n "$package_id" ]]; then
     sf package version list --packages "$package_id" --released --json | \
       jq -r '[.result[]?] | sort_by(.MajorVersion, .MinorVersion, .PatchVersion) | last // empty |
@@ -38,12 +39,12 @@ latest_released_version() {
 
 # Prints the requested version, raised to one patch above the latest release:
 pick_version() {
-  local released floor
-  released=$(latest_released_version)
-  if [[ -n "$released" ]]; then
-    floor=$(bump_patch "$released")
-    echo "Requested $1; latest released $released" >&2
-    max_version "$1" "$floor"
+  local latest_release floor
+  latest_release=$(fetch_latest_released_version)
+  if [[ -n "$latest_release" ]]; then
+    floor=$(bump_patch "$latest_release")
+    echo "Requested $1; latest released $latest_release" >&2
+    pick_higher_version "$1" "$floor"
   else
     echo "Requested $1; no released versions" >&2
     echo "$1"

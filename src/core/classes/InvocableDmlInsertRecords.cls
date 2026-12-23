@@ -1,18 +1,9 @@
-/**
- * @description Flow action that inserts records via `DatabaseLayer.Dml`, exposing the access level, all-or-none
- * behavior, and every `Database.DmlOptions` setting
- */
+/** @description Lets flows insert records via `DatabaseLayer.Dml`, with access level and all DML options */
 public inherited sharing class InvocableDmlInsertRecords extends InvocableDml {
-	/** @description Only the invocable method creates instances, so callers go through it, like Flow does **/
-	@SuppressWarnings('PMD.EmptyStatementBlock')
-	private InvocableDmlInsertRecords() {
-		// Nothing to initialize
-	}
-
 	// **** PUBLIC **** //
 	/**
-	 * @description Inserts every input's records in a single DML operation, using the first input's settings, so a
-	 * bulk run can't exhaust the DML statement limit
+	 * @description Inserts every input's records in one DML operation, so a bulk run can't exhaust the DML limit
+	 * One operation takes one set of settings, so the first input's apply to all
 	 * @param inputs One input per flow interview
 	 * @return One output per input, in the same order
 	 */
@@ -27,7 +18,6 @@ public inherited sharing class InvocableDmlInsertRecords extends InvocableDml {
 		return new InvocableDmlInsertRecords()?.run(inputs);
 	}
 
-	// **** PROTECTED **** //
 	/**
 	 * @description Goes through DatabaseLayer.Dml, so plugins and MockDml apply to flows too
 	 * @param records The records to insert
@@ -39,5 +29,10 @@ public inherited sharing class InvocableDmlInsertRecords extends InvocableDml {
 		System.AccessLevel accessLevel = settings?.getAccessLevel();
 		List<Database.SaveResult> results = DatabaseLayer.Dml?.doInsert(records, options, accessLevel);
 		return InvocableDmlResult.fromList(results);
+	}
+
+	// **** PRIVATE **** //
+	/** @description Only the invocable method creates instances, so callers go through it, like Flow does */
+	private InvocableDmlInsertRecords() {
 	}
 }

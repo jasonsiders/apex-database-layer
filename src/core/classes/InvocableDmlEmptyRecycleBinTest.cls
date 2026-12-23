@@ -1,4 +1,3 @@
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class InvocableDmlEmptyRecycleBinTest {
 	static {
@@ -27,23 +26,31 @@ private class InvocableDmlEmptyRecycleBinTest {
 		// Successful EmptyRecycleBinResults have null errors, unlike other results:
 		Assert.isTrue(success?.errors?.isEmpty(), 'Success has errors: ' + success?.errors);
 		Assert.isFalse(failure?.isSuccess, 'Invalid record succeeded');
-		Assert.isTrue(failure?.errors?.get(0)?.startsWith('INVALID_ID_FIELD: '), 'Wrong error: ' + failure?.errors);
+		Boolean isInvalidId = failure?.errors?.get(0)?.startsWith('INVALID_ID_FIELD: ');
+		Assert.isTrue(isInvalidId, 'Wrong error: ' + failure?.errors);
 	}
 
 	@IsTest
 	private static void shouldUseDatabaseLayer() {
 		DatabaseLayer.useMockDml();
 		InvocableDml.Input input = new InvocableDml.Input();
-		input.record = new Account(Id = MockRecord.initRecordId(Account.SObjectType));
+		Id accountId = MockRecord.initRecordId(Account.SObjectType);
+		input.record = new Account(Id = accountId);
 
 		Test.startTest();
 		InvocableDmlEmptyRecycleBinTest.invoke(input);
 		Test.stopTest();
 
-		Assert.areEqual(1, MockDml.PURGED?.getRecords(Account.SObjectType)?.size(), 'Wrong # of purged records');
+		List<SObject> purged = MockDml.PURGED?.getRecords(Account.SObjectType);
+		Assert.areEqual(1, purged?.size(), 'Wrong # of purged records');
 	}
 
 	// **** HELPER **** //
+	/**
+	 * @description Runs the action for a single interview, since most tests need only one
+	 * @param input The interview's input
+	 * @return The interview's output
+	 */
 	private static InvocableDml.Output invoke(InvocableDml.Input input) {
 		List<InvocableDml.Input> inputs = new List<InvocableDml.Input>{ input };
 		return InvocableDmlEmptyRecycleBin.invoke(inputs)?.get(0);

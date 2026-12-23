@@ -14,16 +14,16 @@ BUILT_SHA=$(git rev-parse HEAD)
 read_new_aliases() {
   local built_project
   built_project=$(git show "${BUILT_SHA}:sfdx-project.json")
-  jq --argjson built "$built_project" \
-    '.packageAliases | with_entries(select($built.packageAliases[.key] == null))' sfdx-project.json
+  jq --argjson built_project "$built_project" \
+    '.packageAliases | with_entries(select($built_project.packageAliases[.key] == null))' sfdx-project.json
 }
 
 # Writes this run's version and the given aliases into the checked-out sfdx-project.json. Keeps a higher version that a
 # later push set on main, so that push's own run still packages it:
 apply_version() {
-  jq --arg pkg "$PACKAGE" --arg number "$VERSION_NUMBER" --arg name "$VERSION_NAME" --argjson aliases "$1" \
+  jq --arg package "$PACKAGE" --arg number "$VERSION_NUMBER" --arg name "$VERSION_NAME" --argjson aliases "$1" \
     'def parts: split(".")[:3] | map(tonumber);
-    (.packageDirectories[] | select(.package == $pkg)) |=
+    (.packageDirectories[] | select(.package == $package)) |=
       if ($number | parts) >= (.versionNumber | parts) then .versionNumber = $number | .versionName = $name else . end |
       .packageAliases += $aliases' sfdx-project.json > sfdx-project.json.tmp
   mv sfdx-project.json.tmp sfdx-project.json
@@ -36,6 +36,18 @@ rebuild_version_commit() {
   git reset --hard FETCH_HEAD
   apply_version "$1"
   git commit --all --message "Packaged $PACKAGE version $VERSION_NAME"
+}
+
+# Rebuilds the version commit and pushes it; each push that fails because main moved waits longer than the last:
+attempt_push() {
+  ATTEMPT=$((ATTEMPT + 1))
+  rebuild_version_commit "$NEW_ALIASES"
+  if git push origin HEAD:main; then
+    PUSHED=true
+  else
+    echo "main moved during attempt $ATTEMPT of $MAX_ATTEMPTS; retrying"
+    sleep $((ATTEMPT * 5))
+  fi
 }
 
 # Prints the commit to tag: the version commit when nothing landed between it and the packaged commit:
@@ -55,18 +67,12 @@ git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 PUSHED=false
 ATTEMPT=0
 while [[ "$PUSHED" == false && "$ATTEMPT" -lt "$MAX_ATTEMPTS" ]]; do
-  ATTEMPT=$((ATTEMPT + 1))
-  rebuild_version_commit "$NEW_ALIASES"
-  if git push origin HEAD:main; then
-    PUSHED=true
-  else
-    echo "main moved during attempt $ATTEMPT of $MAX_ATTEMPTS; retrying"
-    sleep $((ATTEMPT * 5))
-  fi
+  attempt_push
 done
-if [[ "$PUSHED" == false ]]; then
+if [[ "$PUSHED" == true ]]; then
+  RELEASE_SHA=$(pick_release_sha)
+  echo "release-sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
+else
   echo "::error::Couldn't push the version commit for $PACKAGE $VERSION_NAME after $MAX_ATTEMPTS attempts"
   exit 1
 fi
-RELEASE_SHA=$(pick_release_sha)
-echo "release-sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"

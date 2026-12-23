@@ -1,4 +1,3 @@
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class InvocableDmlUpdateRecordsTest {
 	static {
@@ -29,43 +28,53 @@ private class InvocableDmlUpdateRecordsTest {
 		Assert.isTrue(success?.isSuccess, 'Valid record failed: ' + success?.errors);
 		Assert.areEqual(accounts?.get(0)?.Id, success?.id, 'Result does not match its record');
 		Assert.isFalse(failure?.isSuccess, 'Invalid record succeeded');
-		Assert.isTrue(
-			failure?.errors?.get(0)?.startsWith('REQUIRED_FIELD_MISSING: '),
-			'Wrong error: ' + failure?.errors
-		);
-		Assert.areEqual(1, [SELECT COUNT() FROM Account WHERE Name = 'After'], 'Valid record was not updated');
+		Boolean isMissingName = failure?.errors?.get(0)?.startsWith('REQUIRED_FIELD_MISSING: ');
+		Assert.isTrue(isMissingName, 'Wrong error: ' + failure?.errors);
+		Integer numUpdated = [SELECT COUNT() FROM Account WHERE Name = 'After'];
+		Assert.areEqual(1, numUpdated, 'Valid record was not updated');
 	}
 
 	@IsTest
-	private static void shouldThrowOnRecordListedTwice() {
-		Account existing = new Account(Name = 'Test');
+	private static void shouldMergeRecordsThatShareAnId() {
+		Account existing = new Account(Name = 'Before');
 		insert existing;
-		InvocableDml.Input input = new InvocableDml.Input();
-		input.record = new Account(Id = existing?.Id);
-		List<InvocableDml.Input> inputs = new List<InvocableDml.Input>{ input, input };
+		// Ex: a record-triggered flow on two opportunities of the same account, where each interview updates it:
+		InvocableDml.Input first = new InvocableDml.Input();
+		first.record = new Account(Id = existing?.Id, Description = 'First', Name = 'First');
+		InvocableDml.Input second = new InvocableDml.Input();
+		second.record = new Account(Id = existing?.Id, Name = 'Second', Phone = '555-0100');
+		List<InvocableDml.Input> inputs = new List<InvocableDml.Input>{ first, second };
 
 		Test.startTest();
-		Exception caughtError;
-		try {
-			InvocableDmlUpdateRecords.invoke(inputs);
-		} catch (System.ListException error) {
-			caughtError = error;
-		}
+		// The platform rejects an Id listed twice in one operation, so this only succeeds with one merged record:
+		List<InvocableDml.Output> outputs = InvocableDmlUpdateRecords.invoke(inputs);
 		Test.stopTest();
 
-		// Like a DML statement, the operation rejects an Id listed twice:
-		Assert.isNotNull(caughtError, 'Did not throw a System.ListException');
+		InvocableDmlResult firstResult = outputs?.get(0)?.result;
+		InvocableDmlResult secondResult = outputs?.get(1)?.result;
+		Assert.isTrue(firstResult?.isSuccess, 'First interview failed: ' + firstResult?.errors);
+		Assert.areEqual(existing?.Id, firstResult?.id, 'First result does not match its record');
+		Assert.isTrue(secondResult?.isSuccess, 'Second interview failed: ' + secondResult?.errors);
+		Assert.areEqual(existing?.Id, secondResult?.id, 'Second result does not match its record');
+		Account updated = [SELECT Description, Name, Phone FROM Account WHERE Id = :existing.Id];
+		Assert.areEqual('First', updated?.Description, 'Lost the first record\'s field');
+		Assert.areEqual('Second', updated?.Name, 'The later record did not win');
+		Assert.areEqual('555-0100', updated?.Phone, 'Lost the second record\'s field');
+		Boolean isPhoneSet = first?.record?.isSet(Account.Phone);
+		Assert.isFalse(isPhoneSet, 'Changed an input record');
 	}
 
 	@IsTest
 	private static void shouldApplyAllOptions() {
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
 		DatabaseLayer.useMockDml();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
 		InvocableDml.Input input = new InvocableDml.Input();
 		input.accessLevel = 'SYSTEM_MODE';
 		input.allOrNone = false;
 		input.allowFieldTruncation = true;
-		input.record = new Account(Id = MockRecord.initRecordId(Account.SObjectType), Name = 'Test');
+		Id accountId = MockRecord.initRecordId(Account.SObjectType);
+		input.record = new Account(Id = accountId, Name = 'Test');
 
 		Test.startTest();
 		InvocableDmlUpdateRecordsTest.invoke(input);
@@ -76,7 +85,8 @@ private class InvocableDmlUpdateRecordsTest {
 		Assert.areEqual(System.AccessLevel.SYSTEM_MODE, request?.accessLevel, 'Wrong access level');
 		Assert.isFalse(request?.options?.OptAllOrNone, 'Wrong OptAllOrNone');
 		Assert.isTrue(request?.options?.AllowFieldTruncation, 'Wrong AllowFieldTruncation');
-		Assert.areEqual(1, MockDml.UPDATED?.getRecords(Account.SObjectType)?.size(), 'Wrong # of updated records');
+		List<SObject> updated = MockDml.UPDATED?.getRecords(Account.SObjectType);
+		Assert.areEqual(1, updated?.size(), 'Wrong # of updated records');
 	}
 
 	@IsTest
@@ -97,11 +107,8 @@ private class InvocableDmlUpdateRecordsTest {
 
 	@IsTest
 	private static void shouldApplySharingWhenParameterIsFalse() {
-		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
-			DeveloperName = 'InvocableDmlSystemModeWithoutSharing',
-			Value__c = 'false'
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemModeWithoutSharing', 'false');
 		DatabaseLayer.Plugins.init();
 		InvocableDml.Input input = new InvocableDml.Input();
 		input.accessLevel = 'SYSTEM_MODE';
@@ -115,11 +122,7 @@ private class InvocableDmlUpdateRecordsTest {
 
 	@IsTest
 	private static void shouldIgnoreSharingInSystemModeWhenConfigured() {
-		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
-			DeveloperName = 'InvocableDmlSystemModeWithoutSharing',
-			Value__c = 'true'
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemModeWithoutSharing', 'true');
 		DatabaseLayer.Plugins.init();
 		InvocableDml.Input input = InvocableDmlUpdateRecordsTest.initHiddenTaskInput();
 		User viewer = DatabaseLayerTestUtils.insertUser('Standard User');
@@ -136,6 +139,11 @@ private class InvocableDmlUpdateRecordsTest {
 	}
 
 	// **** HELPER **** //
+	/**
+	 * @description Runs the action for a single interview, since most tests need only one
+	 * @param input The interview's input
+	 * @return The interview's output
+	 */
 	private static InvocableDml.Output invoke(InvocableDml.Input input) {
 		List<InvocableDml.Input> inputs = new List<InvocableDml.Input>{ input };
 		return InvocableDmlUpdateRecords.invoke(inputs)?.get(0);
@@ -146,6 +154,7 @@ private class InvocableDmlUpdateRecordsTest {
 	 * @return A SYSTEM_MODE, partial-success input that renames the task
 	 */
 	private static InvocableDml.Input initHiddenTaskInput() {
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
 		Task hidden = new Task(Subject = 'Hidden');
 		insert hidden;
 		hidden.Subject = 'Renamed';

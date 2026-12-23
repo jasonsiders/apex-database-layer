@@ -3,7 +3,7 @@
  * parents' fields through its relationships, as deep as SOQL allows.
  */
 import getFields from "@salesforce/apex/InvocableSoql.getFields";
-import { initSection, parsePath } from "c/flowResourceMenu";
+import { initSection, joinPath, parsePath } from "c/flowResourceMenu";
 
 // SOQL rejects a seventh relationship: "cannot query foreign key relationships more than 5 levels away from the root"
 const MAX_RELATIONSHIPS = 6;
@@ -89,7 +89,7 @@ export function getAllFieldsPath(field) {
 function resolveLevel(objectApiName, segments) {
 	const start = objectApiName ? initLevel(objectApiName, null, 0) : Promise.resolve(null);
 	// Each level needs the one above it, so the levels load in order
-	return segments.reduce((pending, segment) => pending.then((level) => descendTo(level, segment)), start);
+	return segments.reduce((pending, segment) => pending.then((level) => followSegment(level, segment)), start);
 }
 
 /**
@@ -98,9 +98,9 @@ function resolveLevel(objectApiName, segments) {
  * @param {String} segment The relationship name, ex: `Owner`
  * @returns {Promise<Object>} The related object's level, or null if the segment isn't a relationship
  */
-function descendTo(level, segment) {
+function followSegment(level, segment) {
 	const relationship = level?.fields.find((field) => isRelationship(field) && field.relationshipName === segment);
-	return relationship && level.depth < MAX_RELATIONSHIPS ? descend(level, relationship) : null;
+	return relationship && level.depth < MAX_RELATIONSHIPS ? followRelationship(level, relationship) : null;
 }
 
 /**
@@ -121,7 +121,7 @@ async function initLevel(objectApiName, option, depth) {
  * @param {Object} relationship The lookup field
  * @returns {Promise<Object>} The related object's level
  */
-function descend(level, relationship) {
+function followRelationship(level, relationship) {
 	// Labeled by its lookup, like Flow Builder: `Account ID`
 	const option = joinPath(level.option, relationship.relationshipName, relationship.label);
 	return initLevel(relationship.referenceTo, option, level.depth + 1);
@@ -145,36 +145,15 @@ function isRelationship(field) {
  * @returns {Array} An All Fields section, then "Relationship Fields" and "Record Fields"
  */
 function initSections(level, filter, storedFields) {
-	const stored = new Set(storedFields);
-	const isStored = (name) => {
-		const path = joinPath(level.option, name);
-		return stored.has(path.value);
-	};
+	const storedPaths = new Set(storedFields);
 	// A level whose fields are all stored already offers only its parents' fields, through its lookups
-	const isCovered = isStored(ALL_FIELDS);
+	const isCovered = isStored(level, ALL_FIELDS, storedPaths);
 	const isUsable = (field) =>
-		!isCovered &&
-		!isStored(field.apiName) &&
-		(!filter || (filter === "filterable" ? field.isFilterable : field.isSortable));
-	const canDrill = level.depth < MAX_RELATIONSHIPS;
+		!isCovered && !isStored(level, field.apiName, storedPaths) && passesFilter(field, filter);
 	const sharedLabels = findSharedLabels(level.fields);
-	const usable = level.fields.filter(isUsable);
-	const lookupOptions = level.fields
-		.filter(isRelationship)
-		.map((field) => {
-			const isSelectable = isUsable(field);
-			return initLookupOption(field, level.option, sharedLabels, isSelectable, canDrill);
-		})
-		.filter((option) => option.isSelectable || option.isDrillable);
-	const recordOptions = usable
-		.filter((field) => !isRelationship(field))
-		.map((field) => initFieldOption(field, level.option, sharedLabels));
-	// Conditions and sorts take one field, so only stored fields offer All Fields, and only for an object with fields.
-	// It stays when each field is stored already, since it also stores fields added later
-	const canSelectAll = !filter && !isCovered && level.fields.length > 0;
-	const allFieldsOptions = canSelectAll ? [initAllFieldsOption(level)] : [];
-	// All Fields leads the menu in a section of its own, which has no header, set apart by a divider
-	const allFieldsSection = { ...initSection("", allFieldsOptions), hasDivider: true };
+	const allFieldsSection = initAllFieldsSection(level, filter, isCovered);
+	const lookupOptions = initLookupOptions(level, isUsable, sharedLabels);
+	const recordOptions = initRecordOptions(level, isUsable, sharedLabels);
 	return [
 		allFieldsSection,
 		initSection("Relationship Fields", lookupOptions),
@@ -183,32 +162,88 @@ function initSections(level, filter, storedFields) {
 }
 
 /**
+ * @description Whether another row stores a field of a level already, ex: `Account.Name` for `Name` under `Account`
+ * @param {Object} level The level from `resolveLevel`
+ * @param {String} name The field's API name, or `*` for All Fields
+ * @param {Set} storedPaths The fields other rows store
+ * @returns {Boolean} True if the field's path is stored
+ */
+function isStored(level, name, storedPaths) {
+	const path = joinPath(level.option, name);
+	return storedPaths.has(path.value);
+}
+
+/**
+ * @description Whether a field can do what the picker offers fields for
+ * @param {Object} field The field
+ * @param {String} filter `filterable` or `sortable` to offer only fields that can filter or sort; blank for any
+ * @returns {Boolean} True if the field passes the filter
+ */
+function passesFilter(field, filter) {
+	return !filter || (filter === "filterable" ? field.isFilterable : field.isSortable);
+}
+
+/**
+ * @description Builds the section that leads the menu with All Fields, which has no header, set apart by a divider
+ * @param {Object} level The level from `resolveLevel`
+ * @param {String} filter `filterable` or `sortable` to offer only fields that can filter or sort; blank for any
+ * @param {Boolean} isCovered Whether another row stores the level's All Fields already
+ * @returns {Object} The section, empty when the level can't offer All Fields
+ */
+function initAllFieldsSection(level, filter, isCovered) {
+	// Conditions and sorts take one field, so only stored fields offer All Fields, and only for an object with fields.
+	// It stays when each field is stored already, since it also stores fields added later
+	const canSelectAll = !filter && !isCovered && level.fields.length > 0;
+	const allFieldsOptions = canSelectAll ? [initAllFieldsOption(level)] : [];
+	const section = initSection("", allFieldsOptions);
+	return { ...section, hasDivider: true };
+}
+
+/**
+ * @description Lists a level's lookups that can be picked or drilled into: each selects its ID while usable, and
+ * drills into its object while SOQL allows another relationship
+ * @param {Object} level The level from `resolveLevel`
+ * @param {Function} isUsable Whether a field can be picked
+ * @param {Set} sharedLabels The labels more than one of the level's fields has
+ * @returns {Array} The lookup options
+ */
+function initLookupOptions(level, isUsable, sharedLabels) {
+	const canDrill = level.depth < MAX_RELATIONSHIPS;
+	return level.fields
+		.filter(isRelationship)
+		.map((field) => {
+			const isSelectable = isUsable(field);
+			return initLookupOption(field, level.option, sharedLabels, isSelectable, canDrill);
+		})
+		.filter((option) => option.isSelectable || option.isDrillable);
+}
+
+/**
+ * @description Lists a level's other fields that can be picked
+ * @param {Object} level The level from `resolveLevel`
+ * @param {Function} isUsable Whether a field can be picked
+ * @param {Set} sharedLabels The labels more than one of the level's fields has
+ * @returns {Array} The field options
+ */
+function initRecordOptions(level, isUsable, sharedLabels) {
+	return level.fields
+		.filter((field) => isUsable(field) && !isRelationship(field))
+		.map((field) => initFieldOption(field, level.option, sharedLabels));
+}
+
+/**
  * @description Finds the labels more than one of a level's fields has, ex: a standard and a custom Status
  * @param {Array} fields The level's fields
  * @returns {Set} The shared labels
  */
 function findSharedLabels(fields) {
-	const seen = new Set();
-	const shared = new Set();
+	const seenLabels = new Set();
+	const sharedLabels = new Set();
 	fields.forEach((field) => {
-		const labels = seen.has(field.label) ? shared : seen;
+		const labels = seenLabels.has(field.label) ? sharedLabels : seenLabels;
 		labels.add(field.label);
 	});
-	return shared;
-}
-
-/**
- * @description Extends a parent's path by one step
- * @param {Object} parent The drilled-into relationship's option, or null at the top
- * @param {String} name The step's API name
- * @param {String} label The step's label
- * @returns {Object} `{ value, pathLabel, trailLabels }`, ex: `Account.Name`, `Account ID > Account Name`, and
- * each step's label
- */
-function joinPath(parent, name, label) {
-	const trailLabels = [...(parent?.trailLabels ?? []), label];
-	const value = parent ? `${parent.value}.${name}` : name;
-	return { value, pathLabel: trailLabels.join(" > "), trailLabels };
+	return sharedLabels;
 }
 
 /**

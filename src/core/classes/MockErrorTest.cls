@@ -1,6 +1,6 @@
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class MockErrorTest {
+	// **** TESTS **** //
 	@IsTest
 	private static void shouldConstructDatabaseError() {
 		MockError mock = new MockError();
@@ -15,14 +15,14 @@ private class MockErrorTest {
 
 	@IsTest
 	private static void shouldConstructDatabaseErrorWithCustomException() {
-		Exception customEx = new System.HandledException('Testing 123');
-		MockError mock = new MockError(customEx);
+		Exception customError = new System.HandledException('Testing 123');
+		MockError mock = new MockError(customError);
 
 		Test.startTest();
 		Database.Error error = mock?.toDatabaseError();
 		Test.stopTest();
 
-		Assert.areEqual(customEx?.getMessage(), error?.getMessage(), 'Wrong message');
+		Assert.areEqual(customError?.getMessage(), error?.getMessage(), 'Wrong message');
 		Assert.isNotNull(error?.getStatusCode(), 'Missing status code');
 	}
 
@@ -31,10 +31,11 @@ private class MockErrorTest {
 		MockError mock = new MockError();
 
 		Test.startTest();
-		Exception ex = mock?.toDmlException();
+		Exception error = mock?.toDmlException();
 		Test.stopTest();
 
-		Assert.isInstanceOfType(ex, System.DmlException.class, 'Not a DML Exception');
-		Assert.isTrue(ex?.getMessage()?.startsWith('DML failed'), 'Missing message');
+		Boolean hasDmlMessage = error?.getMessage()?.startsWith('DML failed');
+		Assert.isInstanceOfType(error, System.DmlException.class, 'Not a DML Exception');
+		Assert.isTrue(hasDmlMessage, 'Missing message');
 	}
 }

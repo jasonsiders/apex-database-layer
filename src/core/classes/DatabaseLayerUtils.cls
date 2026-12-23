@@ -1,59 +1,36 @@
-/**
- * @description Internal utility class providing framework-specific functionality in a pseudo-namespace pattern.
- */
-// Inner utilities count toward the class total; no single method scores above 3
-@SuppressWarnings('PMD.CognitiveComplexity')
+/** @description Framework helpers, grouped under properties that read like a namespace, ex: Utils.Schema */
 public without sharing class DatabaseLayerUtils {
-	// Matches the SOQL date literal grammar: the fixed keywords, plus the parameterized <LITERAL>:<n> forms.
-	// See https://developer.salesforce.com/docs/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql_select_dateformats.htm
+	// **** CONSTANTS **** //
+	/**
+	 * @description Matches SOQL's date literal grammar: the fixed keywords, plus the parameterized <LITERAL>:<n> forms
+	 * Per "Date Formats and Date Literals" in the SOQL and SOSL Reference
+	 */
 	private static final Pattern DATE_LITERAL_PATTERN = Pattern.compile(
 		'(?i)^(YESTERDAY|TODAY|TOMORROW|(LAST|THIS|NEXT)_(WEEK|MONTH|QUARTER|YEAR|FISCAL_QUARTER|FISCAL_YEAR)|' +
 			'(LAST|NEXT)_90_DAYS|(LAST_N|NEXT_N)_(DAYS|WEEKS|MONTHS|QUARTERS|YEARS|FISCAL_QUARTERS|FISCAL_YEARS):\\d+|' +
 			'N_(DAYS|WEEKS|MONTHS|QUARTERS|YEARS|FISCAL_QUARTERS|FISCAL_YEARS)_AGO:\\d+)$'
 	);
-	// Note: These properties do not use traditional naming conventions to support a 'namespace-like' API
-	/**
-	 * @description Utility for converting System.AccessLevel to and from its name.
-	 */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
+
+	// **** PUBLIC **** //
+	/** @description Utility for converting System.AccessLevel to and from its name */
 	public final DatabaseLayerUtils.AccessLevels AccessLevels { get; private set; }
-	/**
-	 * @description Utility for managing Schema.ChildRelationship objects.
-	 */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
+	/** @description Utility for managing Schema.ChildRelationship objects */
 	public final DatabaseLayerUtils.ChildRelationships ChildRelationships { get; private set; }
 	/**
-	 * @description Checks the transaction's governor limits before an operation spends them. Tests replace it to fake
-	 * a spent budget.
+	 * @description Checks the transaction's governor limits before an operation spends them
+	 * Tests replace it to fake a spent budget
 	 */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
 	@TestVisible
 	public DatabaseLayerUtils.Limits Limits { get; private set; }
-	/**
-	 * @description Utility for describing objects and fields the way SOQL reads them.
-	 */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
+	/** @description Utility for describing objects and fields the way SOQL reads them */
 	public final DatabaseLayerUtils.Schema Schema { get; private set; }
-
-	/**
-	 * @description Utility for working with SObject instances.
-	 */
-	@SuppressWarnings('PMD.PropertyNamingConventions')
+	/** @description Utility for working with SObject instances */
 	public DatabaseLayerUtils.SObjects SObjects { get; private set; }
 
-	private Map<String, String> parameters {
-		get {
-			this.parameters = this.parameters ?? this.loadParameters();
-			return this.parameters;
-		}
-		private set;
-	}
-
 	/**
-	 * @description Constructor that initializes all utility sub-components
+	 * @description Takes the factory, which only DatabaseLayer has, so callers go through DatabaseLayer.Utils
 	 * @param factory The DatabaseLayer factory instance
 	 */
-	@SuppressWarnings('PMD.EmptyStatementBlock')
 	public DatabaseLayerUtils(DatabaseLayer factory) {
 		this.AccessLevels = new DatabaseLayerUtils.AccessLevels();
 		this.ChildRelationships = new DatabaseLayerUtils.ChildRelationships();
@@ -63,12 +40,21 @@ public without sharing class DatabaseLayerUtils {
 	}
 
 	/**
-	 * @description Retrieves the value of a named DatabaseLayerParameter__mdt record.
+	 * @description Retrieves the value of a named DatabaseLayerParameter__mdt record
 	 * @param developerName The DeveloperName of the parameter to retrieve
 	 * @return The Value__c of the matching parameter, or null if not found
 	 */
 	public String getParameter(String developerName) {
 		return this.parameters?.get(developerName);
+	}
+
+	/**
+	 * @description Parameters that opt an org in to a behavior are on only when set to "true"
+	 * @param developerName The parameter's DeveloperName
+	 * @return True when the parameter's value is "true"
+	 */
+	public Boolean isParameterEnabled(String developerName) {
+		return this.getParameter(developerName) == 'true';
 	}
 
 	/**
@@ -80,39 +66,20 @@ public without sharing class DatabaseLayerUtils {
 		return value != null && DatabaseLayerUtils.DATE_LITERAL_PATTERN?.matcher(value)?.matches() == true;
 	}
 
-	private Map<String, String> loadParameters() {
-		Map<String, String> result = new Map<String, String>();
-		Map<String, SObject> allParameters = DatabaseLayer.Cmdt
-			?.ofType(DatabaseLayerParameter__mdt.SObjectType)
-			?.getAll();
-		if (allParameters != null) {
-			for (SObject record : allParameters.values()) {
-				DatabaseLayerParameter__mdt param = (DatabaseLayerParameter__mdt) record;
-				result.put(param.DeveloperName, param.Value__c);
-			}
-		}
-		return result;
-	}
-
-	/**
-	 * @description Clears the cached DatabaseLayerParameter__mdt values, so the next read queries them again
-	 */
+	/** @description Clears the cached DatabaseLayerParameter__mdt values, so the next read reads them again */
 	public void resetParameters() {
 		this.parameters = null;
 	}
 
-	// **** INNER **** //
 	/**
-	 * @description Utility for converting System.AccessLevel, which has no name() and doesn't serialize, to and from
-	 * its name, ex: for flow inputs and JSON output
+	 * @description Converts System.AccessLevel to and from its name, since it has no name() and doesn't serialize
+	 * Flow inputs and JSON output use the name
 	 */
 	public class AccessLevels {
-		/** @description Flows pass access levels as text, so each valid value maps to its System.AccessLevel **/
+		/** @description Flows pass access levels as text, so each valid value maps to its System.AccessLevel */
 		private final Map<String, System.AccessLevel> levelsByName;
 
-		/**
-		 * @description Private, so only this file constructs it
-		 */
+		/** @description Private, so only this file constructs it */
 		private AccessLevels() {
 			this.levelsByName = new Map<String, System.AccessLevel>{
 				'SYSTEM_MODE' => System.AccessLevel.SYSTEM_MODE,
@@ -130,8 +97,8 @@ public without sharing class DatabaseLayerUtils {
 		}
 
 		/**
-		 * @description Blank runs in the safer USER_MODE; anything else must name an access level exactly, so a typo fails
-		 * instead of running in a mode the caller didn't ask for
+		 * @description Blank runs in the safer USER_MODE
+		 * Anything else must name an access level exactly, so a typo fails instead of running in another mode
 		 * @param name The access level's name, ex: from a flow input
 		 * @return The matching System.AccessLevel
 		 * @throws System.IllegalArgumentException When the value isn't blank, USER_MODE, or SYSTEM_MODE
@@ -139,30 +106,52 @@ public without sharing class DatabaseLayerUtils {
 		public System.AccessLevel parse(String name) {
 			String levelName = String.isBlank(name) ? 'USER_MODE' : name;
 			System.AccessLevel level = this.levelsByName?.get(levelName);
-			if (level == null) {
-				throw new IllegalArgumentException('Invalid access level: ' + levelName);
+			if (level != null) {
+				return level;
+			} else {
+				String message = 'Invalid access level: ' + levelName;
+				IllegalArgumentException error = new IllegalArgumentException(message);
+				throw error;
 			}
-			return level;
+		}
+
+		/**
+		 * @description Like {@link parse}, but SYSTEM_MODE needs an opt-in, since it ignores object and field security
+		 * Anyone with access to a flow action's class can call it through the REST API
+		 * @param name The access level's name, ex: from a flow input
+		 * @param parameterName The DatabaseLayerParameter__mdt that must be "true" to allow SYSTEM_MODE
+		 * @return The matching System.AccessLevel
+		 * @throws System.IllegalArgumentException When the value isn't valid, or is SYSTEM_MODE without the opt-in
+		 */
+		public System.AccessLevel parseOptedIn(String name, String parameterName) {
+			System.AccessLevel level = this.parse(name);
+			Boolean isOptedIn = DatabaseLayer.Utils?.isParameterEnabled(parameterName) == true;
+			if (level != System.AccessLevel.SYSTEM_MODE || isOptedIn) {
+				return level;
+			} else {
+				String message =
+					'SYSTEM_MODE is off in this org: set the ' +
+					parameterName +
+					' Database Layer Parameter to "true"';
+				IllegalArgumentException error = new IllegalArgumentException(message);
+				throw error;
+			}
 		}
 	}
 
-	/**
-	 * @description Utility for retrieving and caching Schema.ChildRelationship objects from SObjectFields.
-	 * Provides efficient access to relationship metadata with built-in caching for performance.
-	 */
+	/** @description Finds the child relationship behind a lookup, caching each parent's, since describing is slow */
 	public class ChildRelationships {
+		/** @description Each parent object's child relationships, by object */
 		@TestVisible
 		private Map<SObjectType, DatabaseLayerUtils.CachedDescribe> describes;
 
-		/**
-		 * @description Constructor for ChildRelationships class
-		 */
+		/** @description Private, so only this file constructs it */
 		private ChildRelationships() {
-			this.describes = new Map<SObjectType, DatabaseLayerUtils.CachedDescribe>();
+			this.describes = new Map<SObjectType, DatabaseLayerUtils.CachedDescribe>{};
 		}
 
 		/**
-		 * @description Retrieves the child relationship for a lookup field on a specific parent object type.
+		 * @description Retrieves the child relationship for a lookup field on a specific parent object type
 		 * @param lookupField The lookup field to find the relationship for
 		 * @param referenceTo The parent SObject type
 		 * @return The corresponding Schema.ChildRelationship
@@ -172,32 +161,33 @@ public without sharing class DatabaseLayerUtils {
 		}
 
 		/**
-		 * @description Retrieves the child relationship for a non-polymorphic lookup field.
+		 * @description Retrieves the child relationship for a non-polymorphic lookup field
 		 * @param lookupField The lookup field to find the relationship for
 		 * @return The corresponding Schema.ChildRelationship
 		 */
 		public Schema.ChildRelationship getChildRelationshipFrom(SObjectField lookupField) {
 			List<SObjectType> references = lookupField?.getDescribe()?.getReferenceTo();
-			// Note: the Schema.getReferenceTo() method returns a List<SObjectType>, not a single SObjectType.
-			// Typically, a field is only be related to a single SObjectType; excluding polymorphic fields (ie, Task.WhatId).
+			// Polymorphic lookups, ex: Task.WhatId, reference several objects; this takes the first
 			SObjectType referenceTo = references?.isEmpty() == false ? references?.get(0) : null;
 			return this.getChildRelationshipFrom(lookupField, referenceTo);
 		}
 
+		/**
+		 * @description Describes an object's child relationships, once per object per transaction
+		 * @param objectType The parent object
+		 * @return The object's child relationships, by lookup field
+		 */
 		private DatabaseLayerUtils.CachedDescribe getDescribeFromCache(SObjectType objectType) {
-			// Retrieves a CachedDescribe object, which represents a cached Schema.ChildRelationships for the SObjectType
-			DatabaseLayerUtils.CachedDescribe describe = this.describes?.containsKey(objectType)
-				? this.describes?.get(objectType)
-				: new DatabaseLayerUtils.CachedDescribe(objectType);
+			DatabaseLayerUtils.CachedDescribe describe = this.describes?.get(objectType) ??
+				new DatabaseLayerUtils.CachedDescribe(objectType);
 			this.describes?.put(objectType, describe);
 			return describe;
 		}
 	}
 
 	/**
-	 * @description Checks a governor limit before an operation spends it, and throws a catchable
-	 * {@link DatabaseLayer.LimitException} where the platform would throw an uncatchable System.LimitException.
-	 * Tests extend it to report a spent budget.
+	 * @description Throws a catchable {@link DatabaseLayer.LimitException} before an operation exceeds a governor limit
+	 * Tests extend it to report a spent budget
 	 */
 	public virtual class Limits {
 		/**
@@ -223,8 +213,8 @@ public without sharing class DatabaseLayerUtils {
 		}
 
 		/**
-		 * @description Checks that one more cursor fetch, and the rows it fetches, fit the budget. Each fetch also spends
-		 * a SOQL query.
+		 * @description Checks that one more cursor fetch, and the rows it fetches, fit the budget
+		 * Each fetch also spends a SOQL query
 		 * @param numRows The number of rows the fetch spends
 		 * @throws DatabaseLayer.LimitException When the fetch, its query, or its rows would exceed the limit
 		 */
@@ -316,28 +306,27 @@ public without sharing class DatabaseLayerUtils {
 		}
 	}
 
-	/**
-	 * @description Utility for describing objects and fields the way SOQL reads them.
-	 */
+	/** @description Describes objects and fields the way SOQL reads them, caching each describe per transaction */
 	public class Schema {
-		/** @description Each object's lookups by relationship name, since indexing them describes every field **/
+		/** @description Each object's lookups by relationship name, since indexing them describes every field */
 		private final Map<String, Map<String, SObjectField>> lookupsByObject;
-		/** @description The object SOQL resolves a name-pointing lookup to, ex: Case.Owner **/
+		/** @description Each object's describe by lower-cased name, since query building describes each path step */
+		private final Map<String, DescribeSObjectResult> objectsByName;
+		/** @description The object SOQL resolves a name-pointing lookup to, ex: Case.Owner */
 		private final String polymorphicEntity;
-		/** @description Objects SOQL resolves their name-pointing lookups to, ex: ObjectPermissions.Parent **/
+		/** @description Objects SOQL resolves their name-pointing lookups to, ex: ObjectPermissions.Parent */
 		private final Set<String> selfResolvingEntities;
 
-		/**
-		 * @description Private, so only this file constructs it
-		 */
+		/** @description Private, so only this file constructs it */
 		private Schema() {
 			this.lookupsByObject = new Map<String, Map<String, SObjectField>>{};
+			this.objectsByName = new Map<String, DescribeSObjectResult>{};
 			this.polymorphicEntity = 'Name';
 			this.selfResolvingEntities = new Set<String>{ 'LegalEntity', 'PermissionSet' };
 		}
 
 		/**
-		 * @description Lightning only shows an AuraHandledException's message, so editors that call this show the reason
+		 * @description Lightning shows only an AuraHandledException's message, so editors calling this show the reason
 		 * @param objectApiName The object to describe
 		 * @return The object's fields
 		 * @throws System.AuraHandledException When the object doesn't exist
@@ -348,24 +337,22 @@ public without sharing class DatabaseLayerUtils {
 				return objectDescribe?.fields?.getMap()?.values();
 			} catch (System.InvalidParameterValueException error) {
 				String message = error?.getMessage();
-				throw new System.AuraHandledException(message);
+				System.AuraHandledException auraError = new System.AuraHandledException(message);
+				throw auraError;
 			}
 		}
 
 		/**
-		 * @description Describes an object, DEFERRED so its fields are only described once read
+		 * @description Describes an object, once per object per transaction
 		 * @param objectApiName The object's API name
 		 * @return The object's describe
 		 * @throws System.InvalidParameterValueException When the object doesn't exist
 		 */
 		public DescribeSObjectResult describeObject(String objectApiName) {
-			List<String> objectApiNames = new List<String>{ objectApiName };
-			// This class's name hides the Schema namespace's methods
-			List<DescribeSObjectResult> objects = System.Schema.describeSObjects(
-				objectApiNames,
-				SObjectDescribeOptions.DEFERRED
-			);
-			return objects?.get(0);
+			String key = objectApiName?.toLowerCase();
+			DescribeSObjectResult objectDescribe = this.objectsByName?.get(key) ?? this.describeByName(objectApiName);
+			this.objectsByName?.put(key, objectDescribe);
+			return objectDescribe;
 		}
 
 		/**
@@ -384,44 +371,14 @@ public without sharing class DatabaseLayerUtils {
 		 * @return The lookup, or null when the object has no relationship by that name
 		 */
 		public SObjectField findLookup(DescribeSObjectResult objectDescribe, String relationshipName) {
-			Map<String, SObjectField> lookups = this.mapLookups(objectDescribe);
+			Map<String, SObjectField> lookupsByName = this.mapLookups(objectDescribe);
 			String key = relationshipName?.toLowerCase();
-			return lookups?.get(key);
+			return lookupsByName?.get(key);
 		}
 
 		/**
-		 * @description Maps an object's lookups by relationship name, once per object per transaction
-		 * @param objectDescribe The object holding the lookups
-		 * @return The lookups, by lower-cased relationship name
-		 */
-		private Map<String, SObjectField> mapLookups(DescribeSObjectResult objectDescribe) {
-			String objectName = objectDescribe?.getName();
-			Map<String, SObjectField> lookups = this.lookupsByObject?.get(objectName) ??
-				this.indexLookups(objectDescribe);
-			this.lookupsByObject?.put(objectName, lookups);
-			return lookups;
-		}
-
-		/**
-		 * @description Indexes an object's lookups by relationship name, describing each of its fields
-		 * @param objectDescribe The object holding the lookups
-		 * @return The lookups, by lower-cased relationship name
-		 */
-		private Map<String, SObjectField> indexLookups(DescribeSObjectResult objectDescribe) {
-			Map<String, SObjectField> lookups = new Map<String, SObjectField>{};
-			List<SObjectField> fields = objectDescribe?.fields?.getMap()?.values() ?? new List<SObjectField>{};
-			for (SObjectField field : fields) {
-				String key = field?.getDescribe()?.getRelationshipName()?.toLowerCase();
-				if (key != null) {
-					lookups?.put(key, field);
-				}
-			}
-			return lookups;
-		}
-
-		/**
-		 * @description Follows relationships from an object to the lookups that reach a parent, ex: Contact.AccountId,
-		 * then Account.OwnerId, for "Account.Owner" from Contact
+		 * @description Follows a relationship path from an object to the lookups along it
+		 * ex: Contact.AccountId, then Account.OwnerId, for "Account.Owner" from Contact
 		 * @param objectDescribe The object the path starts from
 		 * @param relationshipPath Relationship names joined by dots, in any case
 		 * @return The lookups, in order; empty for a blank path, the object itself
@@ -430,7 +387,7 @@ public without sharing class DatabaseLayerUtils {
 		public List<SObjectField> findLookups(DescribeSObjectResult objectDescribe, String relationshipPath) {
 			List<String> relationshipNames = String.isBlank(relationshipPath)
 				? new List<String>{}
-				: relationshipPath.split('\\.');
+				: relationshipPath?.split('\\.');
 			List<SObjectField> lookups = new List<SObjectField>{};
 			SObjectField lookup;
 			for (String relationshipName : relationshipNames) {
@@ -443,19 +400,17 @@ public without sharing class DatabaseLayerUtils {
 		}
 
 		/**
-		 * @description Names the object SOQL resolves a lookup's relationship to. A name-pointing lookup, ex: Case.OwnerId
-		 * or AccountHistory.CreatedById, resolves to the Name object, the only one whose fields SOQL allows on it without
-		 * TYPEOF, unless it points only to an object in selfResolvingEntities. Other lookups resolve to their first
-		 * object, even with several, ex: Document.FolderId to Folder
-		 * @param lookup The lookup's describe
+		 * @description A lookup resolves to its first object, even with several, ex: Document.FolderId to Folder
+		 * A name-pointing lookup, ex: Case.OwnerId, resolves to Name, the only object SOQL reads without TYPEOF
+		 * @param lookupDescribe The lookup's describe
 		 * @return The object's name, or null for a field that isn't a lookup
 		 */
-		public String toEntityName(DescribeFieldResult lookup) {
-			List<SObjectType> parentTypes = lookup?.getReferenceTo();
+		public String toEntityName(DescribeFieldResult lookupDescribe) {
+			List<SObjectType> parentTypes = lookupDescribe?.getReferenceTo();
 			String firstParent = parentTypes?.isEmpty() == false ? parentTypes?.get(0)?.toString() : null;
 			// Apex's describe can't tell these apart; probing every target type in an org found only these
 			Boolean isSelfResolving = parentTypes?.size() == 1 && this.selfResolvingEntities?.contains(firstParent);
-			Boolean isPolymorphic = lookup?.isNamePointing() == true && isSelfResolving == false;
+			Boolean isPolymorphic = lookupDescribe?.isNamePointing() == true && isSelfResolving == false;
 			return isPolymorphic ? this.polymorphicEntity : firstParent;
 		}
 
@@ -468,6 +423,61 @@ public without sharing class DatabaseLayerUtils {
 			DescribeFieldResult lookupDescribe = lookup?.getDescribe();
 			String parentName = this.toEntityName(lookupDescribe);
 			return this.describeObject(parentName);
+		}
+
+		/**
+		 * @description Describes an object, DEFERRED so its fields are only described once read
+		 * @param objectApiName The object's API name
+		 * @return The object's describe
+		 * @throws System.InvalidParameterValueException When the object doesn't exist
+		 */
+		private DescribeSObjectResult describeByName(String objectApiName) {
+			List<String> objectApiNames = new List<String>{ objectApiName };
+			// This class's name hides the Schema namespace's methods
+			List<DescribeSObjectResult> objects = System.Schema.describeSObjects(
+				objectApiNames,
+				SObjectDescribeOptions.DEFERRED
+			);
+			return objects?.get(0);
+		}
+
+		/**
+		 * @description Maps an object's lookups by relationship name, once per object per transaction
+		 * @param objectDescribe The object holding the lookups
+		 * @return The lookups, by lower-cased relationship name
+		 */
+		private Map<String, SObjectField> mapLookups(DescribeSObjectResult objectDescribe) {
+			String objectName = objectDescribe?.getName();
+			Map<String, SObjectField> lookupsByName = this.lookupsByObject?.get(objectName) ??
+				this.indexLookups(objectDescribe);
+			this.lookupsByObject?.put(objectName, lookupsByName);
+			return lookupsByName;
+		}
+
+		/**
+		 * @description Indexes an object's lookups by relationship name, describing each of its fields
+		 * @param objectDescribe The object holding the lookups
+		 * @return The lookups, by lower-cased relationship name
+		 */
+		private Map<String, SObjectField> indexLookups(DescribeSObjectResult objectDescribe) {
+			Map<String, SObjectField> lookupsByName = new Map<String, SObjectField>{};
+			List<SObjectField> fields = objectDescribe?.fields?.getMap()?.values() ?? new List<SObjectField>{};
+			for (SObjectField field : fields) {
+				this.indexLookup(lookupsByName, field);
+			}
+			return lookupsByName;
+		}
+
+		/**
+		 * @description Skips fields without a relationship name, which aren't lookups
+		 * @param lookupsByName The lookups indexed so far, by lower-cased relationship name
+		 * @param field The field to index
+		 */
+		private void indexLookup(Map<String, SObjectField> lookupsByName, SObjectField field) {
+			String key = field?.getDescribe()?.getRelationshipName()?.toLowerCase();
+			if (key != null) {
+				lookupsByName?.put(key, field);
+			}
 		}
 
 		/**
@@ -484,31 +494,30 @@ public without sharing class DatabaseLayerUtils {
 			String relationshipPath
 		) {
 			SObjectField lookup = this.findLookup(child, relationshipName);
-			if (lookup == null) {
+			if (lookup != null) {
+				return lookup;
+			} else {
 				String objectName = child?.getName();
-				throw new IllegalArgumentException('Invalid relationship for ' + objectName + ': ' + relationshipPath);
+				String message = 'Invalid relationship for ' + objectName + ': ' + relationshipPath;
+				IllegalArgumentException error = new IllegalArgumentException(message);
+				throw error;
 			}
-			return lookup;
 		}
 	}
 
-	/**
-	 * @description Utility for working with SObject instances and performing common transformations.
-	 */
+	/** @description Builds SObjects from record Ids, ex: to pass Ids where an API takes records */
 	public class SObjects {
-		@SuppressWarnings('PMD.EmptyStatementBlock')
+		/** @description Private, so only this file constructs it */
 		private SObjects() {
-			// Don't allow construction outside of this file
 		}
 
 		/**
-		 * @description Converts a collection of record IDs into a list of SObject instances with those IDs.
+		 * @description Converts a collection of record IDs into a list of SObject instances with those IDs
 		 * @param recordIds The collection of record IDs to convert
 		 * @return List of SObject instances with the provided IDs
 		 */
 		public List<SObject> newSObjects(Iterable<Id> recordIds) {
-			// Converts a List<Id> into a List<SObject> with those Ids:
-			List<SObject> records = new List<SObject>();
+			List<SObject> records = new List<SObject>{};
 			for (Id recordId : recordIds) {
 				SObject record = recordId?.getSObjectType()?.newSObject(recordId);
 				records?.add(record);
@@ -517,50 +526,98 @@ public without sharing class DatabaseLayerUtils {
 		}
 
 		/**
-		 * @description Converts a single record ID into an SObject instance with that ID.
+		 * @description Converts a single record ID into an SObject instance with that ID
 		 * @param recordId The record ID to convert
 		 * @return SObject instance with the provided ID
 		 */
 		public SObject newSObject(Id recordId) {
-			return this.newSObjects(new List<Id>{ recordId })?.get(0);
+			List<Id> recordIds = new List<Id>{ recordId };
+			return this.newSObjects(recordIds)?.get(0);
 		}
 	}
 
+	// **** PRIVATE **** //
+	/** @description DatabaseLayerParameter__mdt values by DeveloperName, loaded on first read */
+	private Map<String, String> parameters {
+		get {
+			this.parameters = this.parameters ?? this.loadParameters();
+			return this.parameters;
+		}
+		private set;
+	}
+
+	/**
+	 * @description Reads every DatabaseLayerParameter__mdt through DatabaseLayer.Cmdt, so tests can mock them
+	 * @return Each parameter's value, by DeveloperName
+	 */
+	private Map<String, String> loadParameters() {
+		Map<String, SObject> parametersByName = DatabaseLayer.Cmdt
+			?.ofType(DatabaseLayerParameter__mdt.SObjectType)
+			?.getAll();
+		List<SObject> records = parametersByName?.values() ?? new List<SObject>{};
+		return this.mapParameterValues(records);
+	}
+
+	/**
+	 * @description Maps parameter records to their values
+	 * @param records The DatabaseLayerParameter__mdt records
+	 * @return Each parameter's value, by DeveloperName
+	 */
+	private Map<String, String> mapParameterValues(List<SObject> records) {
+		Map<String, String> valuesByName = new Map<String, String>{};
+		for (SObject record : records) {
+			DatabaseLayerParameter__mdt parameter = (DatabaseLayerParameter__mdt) record;
+			valuesByName?.put(parameter.DeveloperName, parameter.Value__c);
+		}
+		return valuesByName;
+	}
+
+	/**
+	 * @description One object's child relationships by lookup field
+	 * Cached, since the platform doesn't cache child relationship describes
+	 */
 	private class CachedDescribe {
-		// Object used to map & cache Schema.ChildRelationships by their lookup field.
-		// Useful since the operation to retrieve Schema.ChildRelationships from an object can be expensive,
-		// and Salesforce's built in Schema caching mechanism doesn't seem to handle this.
-		// Note: In the future, consider upgrading this to use actual System.Cache.
-		private Map<SObjectField, Schema.ChildRelationship> relationshipMap;
+		/** @description The object's child relationships, by the lookup field each one uses */
+		private Map<SObjectField, Schema.ChildRelationship> relationshipsByField;
 
 		/**
-		 * @description Constructor that initializes the cached relationships for the specified object type.
+		 * @description Describes the object's child relationships once, for every later read
 		 * @param objectType The SObject type to cache relationships for
 		 */
 		public CachedDescribe(SObjectType objectType) {
-			this.mapRelationships(objectType);
+			this.relationshipsByField = new Map<SObjectField, Schema.ChildRelationship>{};
+			this.addRelationships(objectType);
 		}
 
 		/**
-		 * @description Retrieves the cached child relationship for the specified field.
+		 * @description Retrieves the cached child relationship for the specified field
 		 * @param field The SObjectField to get the relationship for
 		 * @return The corresponding Schema.ChildRelationship or null if not found
 		 */
 		public Schema.ChildRelationship get(SObjectField field) {
-			return this.relationshipMap?.get(field);
+			return this.relationshipsByField?.get(field);
 		}
 
-		private List<Schema.ChildRelationship> getRelationshipList(SObjectType objectType) {
+		/**
+		 * @description Maps an object's child relationships by the lookup field each one uses
+		 * @param objectType The parent object
+		 */
+		private void addRelationships(SObjectType objectType) {
+			List<Schema.ChildRelationship> relationships = this.describeRelationships(objectType);
+			for (Schema.ChildRelationship relationship : relationships) {
+				SObjectField field = relationship?.getField();
+				this.relationshipsByField?.put(field, relationship);
+			}
+		}
+
+		/**
+		 * @description Describes an object's child relationships
+		 * @param objectType The parent object
+		 * @return The child relationships, or an empty list without an object
+		 */
+		private List<Schema.ChildRelationship> describeRelationships(SObjectType objectType) {
 			DescribeSObjectResult objectDescribe = DatabaseLayer.Utils.Schema.describeObject(objectType);
 			return objectDescribe?.getChildRelationships() ?? new List<Schema.ChildRelationship>{};
-		}
-
-		private void mapRelationships(SObjectType objectType) {
-			this.relationshipMap = new Map<SObjectField, Schema.ChildRelationship>();
-			for (Schema.ChildRelationship relationship : this.getRelationshipList(objectType)) {
-				SObjectField field = relationship?.getField();
-				this.relationshipMap?.put(field, relationship);
-			}
 		}
 	}
 }

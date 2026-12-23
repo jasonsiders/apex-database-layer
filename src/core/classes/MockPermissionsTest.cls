@@ -1,4 +1,3 @@
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class MockPermissionsTest {
 	private static final String PERMISSION_NAME = 'Some_Permission';
@@ -8,6 +7,7 @@ private class MockPermissionsTest {
 		DatabaseLayer.useMocks();
 	}
 
+	// **** TESTS **** //
 	@IsTest
 	private static void shouldNotHavePermissionUnlessGranted() {
 		Test.startTest();
@@ -29,18 +29,24 @@ private class MockPermissionsTest {
 
 	@IsTest
 	private static void shouldGrantToSpecificUser() {
-		String otherPermissionName = 'Other_Permission';
-		User otherUser = (User) new MockRecord(User.SObjectType)?.withId()?.toSObject();
-
 		Test.startTest();
 		MockPermissions.grant(PERMISSION_NAME, RUNNING_USER);
-		MockPermissions.grant(otherPermissionName, otherUser);
 		Test.stopTest();
 
 		Boolean result = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
-		Boolean otherResult = DatabaseLayer.Permissions?.hasPermission(otherPermissionName);
 		Assert.isTrue(result, 'Running user was not granted');
-		Assert.isFalse(otherResult, 'Running user has a permission granted to another user');
+	}
+
+	@IsTest
+	private static void shouldNotGrantToOtherUsers() {
+		User otherUser = (User) new MockRecord(User.SObjectType)?.withId()?.toSObject();
+
+		Test.startTest();
+		MockPermissions.grant(PERMISSION_NAME, otherUser);
+		Test.stopTest();
+
+		Boolean result = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
+		Assert.isFalse(result, 'Running user has a permission granted to another user');
 	}
 
 	@IsTest
@@ -57,16 +63,16 @@ private class MockPermissionsTest {
 
 	@IsTest
 	private static void shouldGrantToUserRunningCode() {
-		User testUser = MockPermissionsTest.insertUser();
-		Boolean testUserResult;
+		User testUser = DatabaseLayerTestUtils.insertUser('Standard User');
 
 		Test.startTest();
 		MockPermissions.grant(PERMISSION_NAME, testUser);
+		Test.stopTest();
+
+		Boolean testUserResult;
 		System.runAs(testUser) {
 			testUserResult = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
 		}
-		Test.stopTest();
-
 		Boolean runningUserResult = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
 		Assert.isTrue(testUserResult, 'User running code was not granted');
 		Assert.isFalse(runningUserResult, 'Granted to the wrong user');
@@ -86,16 +92,16 @@ private class MockPermissionsTest {
 
 	@IsTest
 	private static void shouldGrantToAllUsers() {
-		User testUser = MockPermissionsTest.insertUser();
-		Boolean testUserResult;
+		User testUser = DatabaseLayerTestUtils.insertUser('Standard User');
 
 		Test.startTest();
 		MockPermissions.grantToAll(PERMISSION_NAME);
+		Test.stopTest();
+
+		Boolean testUserResult;
 		System.runAs(testUser) {
 			testUserResult = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
 		}
-		Test.stopTest();
-
 		Boolean runningUserResult = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
 		Assert.isTrue(runningUserResult, 'Running user was not granted');
 		Assert.isTrue(testUserResult, 'Other user was not granted');
@@ -150,33 +156,53 @@ private class MockPermissionsTest {
 	}
 
 	@IsTest
-	private static void shouldNotStackRepeatedGrants() {
+	private static void shouldIgnoreRepeatedGrant() {
 		MockPermissions.grant(PERMISSION_NAME);
 
 		Test.startTest();
 		MockPermissions.grant(PERMISSION_NAME);
-		Boolean grantedResult = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
+		Test.stopTest();
+
+		Boolean result = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
+		Assert.isTrue(result, 'Repeated grant was not a no-op');
+	}
+
+	@IsTest
+	private static void shouldNotStackRepeatedGrants() {
+		MockPermissions.grant(PERMISSION_NAME);
+		MockPermissions.grant(PERMISSION_NAME);
+
+		Test.startTest();
 		MockPermissions.revoke(PERMISSION_NAME);
 		Test.stopTest();
 
-		Boolean revokedResult = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
-		Assert.isTrue(grantedResult, 'Repeated grant was not a no-op');
-		Assert.isFalse(revokedResult, 'One revoke should undo two grants');
+		Boolean result = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
+		Assert.isFalse(result, 'One revoke should undo two grants');
+	}
+
+	@IsTest
+	private static void shouldIgnoreRepeatedRevoke() {
+		MockPermissions.revoke(PERMISSION_NAME);
+
+		Test.startTest();
+		MockPermissions.revoke(PERMISSION_NAME);
+		Test.stopTest();
+
+		Boolean result = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
+		Assert.isFalse(result, 'Repeated revoke was not a no-op');
 	}
 
 	@IsTest
 	private static void shouldNotStackRepeatedRevokes() {
 		MockPermissions.revoke(PERMISSION_NAME);
+		MockPermissions.revoke(PERMISSION_NAME);
 
 		Test.startTest();
-		MockPermissions.revoke(PERMISSION_NAME);
-		Boolean revokedResult = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
 		MockPermissions.grant(PERMISSION_NAME);
 		Test.stopTest();
 
-		Boolean grantedResult = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
-		Assert.isFalse(revokedResult, 'Repeated revoke was not a no-op');
-		Assert.isTrue(grantedResult, 'One grant should undo two revokes');
+		Boolean result = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
+		Assert.isTrue(result, 'One grant should undo two revokes');
 	}
 
 	@IsTest
@@ -193,13 +219,20 @@ private class MockPermissionsTest {
 	private static void shouldReturnFalseForBlankPermissionName() {
 		Test.startTest();
 		MockPermissions.grantToAll('');
+		Test.stopTest();
+
+		Boolean result = DatabaseLayer.Permissions?.hasPermission('');
+		Assert.isFalse(result, 'Blank permission name should return false');
+	}
+
+	@IsTest
+	private static void shouldReturnFalseForNullPermissionName() {
+		Test.startTest();
 		MockPermissions.grantToAll(null);
 		Test.stopTest();
 
-		Boolean blankResult = DatabaseLayer.Permissions?.hasPermission('');
-		Boolean nullResult = DatabaseLayer.Permissions?.hasPermission(null);
-		Assert.isFalse(blankResult, 'Blank permission name should return false');
-		Assert.isFalse(nullResult, 'Null permission name should return false');
+		Boolean result = DatabaseLayer.Permissions?.hasPermission(null);
+		Assert.isFalse(result, 'Null permission name should return false');
 	}
 
 	@IsTest
@@ -212,24 +245,5 @@ private class MockPermissionsTest {
 
 		Boolean result = DatabaseLayer.Permissions?.hasPermission(PERMISSION_NAME);
 		Assert.isFalse(result, 'Used a mock grant');
-	}
-
-	// **** HELPER **** //
-	private static User insertUser() {
-		// System.runAs requires a user that exists in the database
-		String username = 'mock-permissions-' + Crypto.getRandomInteger() + '@apex-database-layer.com';
-		User testUser = new User(
-			Alias = 'mockperm',
-			Email = username,
-			EmailEncodingKey = 'UTF-8',
-			LanguageLocaleKey = 'en_US',
-			LastName = 'MockPermissionsTest',
-			LocaleSidKey = 'en_US',
-			ProfileId = UserInfo.getProfileId(),
-			TimeZoneSidKey = 'America/Chicago',
-			Username = username
-		);
-		insert testUser;
-		return testUser;
 	}
 }

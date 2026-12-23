@@ -1,4 +1,3 @@
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class DatabaseLayerPluginsTest {
 	// **** TESTS **** //
@@ -6,30 +5,23 @@ private class DatabaseLayerPluginsTest {
 	private static void shouldInitPluginObjectFromCustomMetadata() {
 		String parameterName = 'DmlPreAndPostProcessor';
 		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
-		DatabaseLayerParameter__mdt mockParam = new DatabaseLayerParameter__mdt(
-			DeveloperName = parameterName,
-			Value__c = pluginName
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(mockParam);
+		DatabaseLayerTestUtils.mockParameter(parameterName, pluginName);
 
 		Test.startTest();
-		Dml.PreAndPostProcessor example = (Dml.PreAndPostProcessor) DatabaseLayer.Plugins.initPlugin(parameterName);
+		Dml.PreAndPostProcessor plugin = (Dml.PreAndPostProcessor) DatabaseLayer.Plugins?.initPlugin(parameterName);
 		Test.stopTest();
 
-		Assert.isNotNull(example, 'Did not generate an object from CMDT');
+		Assert.isNotNull(plugin, 'Did not generate an object from CMDT');
 	}
 
 	@IsTest
 	private static void shouldReturnNullPluginIfPluginNotConstructable() {
 		String parameterName = 'DmlPreAndPostProcessor';
-		DatabaseLayerParameter__mdt mockParam = new DatabaseLayerParameter__mdt(
-			DeveloperName = parameterName,
-			Value__c = 'Soql' // No public 0-arg constructor
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(mockParam);
+		// No public 0-arg constructor:
+		DatabaseLayerTestUtils.mockParameter(parameterName, 'Soql');
 
 		Test.startTest();
-		Object plugin = DatabaseLayer.Plugins.initPlugin(parameterName);
+		Object plugin = DatabaseLayer.Plugins?.initPlugin(parameterName);
 		Test.stopTest();
 
 		Assert.isNull(plugin, 'Did not return null plugin');
@@ -38,14 +30,10 @@ private class DatabaseLayerPluginsTest {
 	@IsTest
 	private static void shouldReturnNullPluginIfPluginInvalid() {
 		String parameterName = 'DmlPreAndPostProcessor';
-		DatabaseLayerParameter__mdt mockParam = new DatabaseLayerParameter__mdt(
-			DeveloperName = parameterName,
-			Value__c = 'not a real object name'
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(mockParam);
+		DatabaseLayerTestUtils.mockParameter(parameterName, 'not a real object name');
 
 		Test.startTest();
-		Object plugin = DatabaseLayer.Plugins.initPlugin(parameterName);
+		Object plugin = DatabaseLayer.Plugins?.initPlugin(parameterName);
 		Test.stopTest();
 
 		Assert.isNull(plugin, 'Did not return null plugin');
@@ -54,14 +42,10 @@ private class DatabaseLayerPluginsTest {
 	@IsTest
 	private static void shouldReturnNullPluginIfMissingPluginName() {
 		String parameterName = 'DmlPreAndPostProcessor';
-		DatabaseLayerParameter__mdt mockParam = new DatabaseLayerParameter__mdt(
-			DeveloperName = parameterName,
-			Value__c = null
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(mockParam);
+		DatabaseLayerTestUtils.mockParameter(parameterName, null);
 
 		Test.startTest();
-		Object plugin = DatabaseLayer.Plugins.initPlugin(parameterName);
+		Object plugin = DatabaseLayer.Plugins?.initPlugin(parameterName);
 		Test.stopTest();
 
 		Assert.isNull(plugin, 'Did not return null plugin');
@@ -72,7 +56,7 @@ private class DatabaseLayerPluginsTest {
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType);
 
 		Test.startTest();
-		Object plugin = DatabaseLayer.Plugins.initPlugin('DmlPreAndPostProcessor');
+		Object plugin = DatabaseLayer.Plugins?.initPlugin('DmlPreAndPostProcessor');
 		Test.stopTest();
 
 		Assert.isNull(plugin, 'Did not return null plugin');
@@ -82,11 +66,7 @@ private class DatabaseLayerPluginsTest {
 	private static void shouldLoadPluginsWhenTheFrameworkStarts() {
 		// Mock before anything touches DatabaseLayer, so its static initializer reads the mock:
 		String pluginName = DatabaseLayerPluginsTest.QueryingPlugin.class.getName();
-		DatabaseLayerParameter__mdt param = new DatabaseLayerParameter__mdt(
-			DeveloperName = 'DmlPreAndPostProcessor',
-			Value__c = pluginName
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(param);
+		DatabaseLayerTestUtils.mockParameter('DmlPreAndPostProcessor', pluginName);
 
 		Test.startTest();
 		Dml.PreAndPostProcessor plugin = DatabaseLayer.Plugins.Dml;
@@ -121,15 +101,13 @@ private class DatabaseLayerPluginsTest {
 
 	// **** HELPER **** //
 	/**
-	 * @description A plugin that queries while it loads. Reading the real parameters does the same, and both queries
-	 * go through the plugins that are still loading.
+	 * @description A plugin that queries while it loads, as reading the real parameters does
+	 * Both queries go through the plugins that are still loading
 	 */
 	public class QueryingPlugin extends DatabaseLayerTestUtils.SamplePlugin {
-		/**
-		 * @description Runs a query through DatabaseLayer.Soql
-		 */
+		/** @description Runs a query through DatabaseLayer.Soql */
 		public QueryingPlugin() {
-			DatabaseLayer.Soql.newQuery(User.SObjectType)?.query();
+			DatabaseLayer.Soql?.newQuery(User.SObjectType)?.query();
 		}
 	}
 }

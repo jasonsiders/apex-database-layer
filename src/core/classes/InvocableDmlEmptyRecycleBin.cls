@@ -1,17 +1,8 @@
-/**
- * @description Flow action that permanently deletes records from the Recycle Bin via `DatabaseLayer.Dml`
- */
+/** @description Lets flows permanently delete records from the Recycle Bin via `DatabaseLayer.Dml` */
 public inherited sharing class InvocableDmlEmptyRecycleBin extends InvocableDml {
-	/** @description Only the invocable method creates instances, so callers go through it, like Flow does **/
-	@SuppressWarnings('PMD.EmptyStatementBlock')
-	private InvocableDmlEmptyRecycleBin() {
-		// Nothing to initialize
-	}
-
 	// **** PUBLIC **** //
 	/**
-	 * @description Permanently deletes every input's records in a single DML operation, so a bulk run can't exhaust
-	 * the DML statement limit
+	 * @description Purges every input's records in one DML operation, so a bulk run can't exhaust the DML limit
 	 * @param inputs One input per flow interview
 	 * @return One output per input, in the same order
 	 */
@@ -26,7 +17,6 @@ public inherited sharing class InvocableDmlEmptyRecycleBin extends InvocableDml 
 		return new InvocableDmlEmptyRecycleBin()?.run(inputs);
 	}
 
-	// **** PROTECTED **** //
 	/**
 	 * @description Goes through DatabaseLayer.Dml, so plugins and MockDml apply to flows too
 	 * @param records The deleted records to remove from the Recycle Bin
@@ -36,5 +26,10 @@ public inherited sharing class InvocableDmlEmptyRecycleBin extends InvocableDml 
 	protected override List<InvocableDmlResult> doDml(List<SObject> records, InvocableDml.Input settings) {
 		List<Database.EmptyRecycleBinResult> results = DatabaseLayer.Dml?.emptyRecycleBin(records);
 		return InvocableDmlResult.fromList(results);
+	}
+
+	// **** PRIVATE **** //
+	/** @description Only the invocable method creates instances, so callers go through it, like Flow does */
+	private InvocableDmlEmptyRecycleBin() {
 	}
 }

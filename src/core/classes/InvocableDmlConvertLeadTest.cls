@@ -1,7 +1,5 @@
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class InvocableDmlConvertLeadTest {
-	// **** VARIABLES **** //
 	private static final Integer TEST_SIZE = 200;
 	private static final String CONVERTED_STATUS = [
 		SELECT MasterLabel
@@ -19,6 +17,7 @@ private class InvocableDmlConvertLeadTest {
 	// **** TESTS **** //
 	@IsTest
 	private static void shouldConvertLeadsAndReportErrors() {
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
 		Lead validLead = DatabaseLayerTestUtils.initLead();
 		Lead invalidLead = DatabaseLayerTestUtils.initLead();
 		// A distinct email, so a subscriber org's unique or duplicate checks on Email don't reject the second lead:
@@ -31,11 +30,10 @@ private class InvocableDmlConvertLeadTest {
 		valid.allOrNone = false;
 		InvocableDmlConvertLead.Input invalid = InvocableDmlConvertLeadTest.initInput(leads?.get(1)?.Id);
 		invalid.convertedStatus = 'Not a real status';
+		List<InvocableDmlConvertLead.Input> inputs = new List<InvocableDmlConvertLead.Input>{ valid, invalid };
 
 		Test.startTest();
-		List<InvocableDmlConvertLead.Output> outputs = InvocableDmlConvertLead.invoke(
-			new List<InvocableDmlConvertLead.Input>{ valid, invalid }
-		);
+		List<InvocableDmlConvertLead.Output> outputs = InvocableDmlConvertLead.invoke(inputs);
 		Test.stopTest();
 
 		InvocableDmlConvertLead.Output success = outputs?.get(0);
@@ -47,16 +45,13 @@ private class InvocableDmlConvertLeadTest {
 		Assert.isNotNull(success?.opportunityId, 'No opportunity Id');
 		Assert.isFalse(failure?.result?.isSuccess, 'Invalid lead succeeded');
 		Assert.isFalse(failure?.result?.errors?.isEmpty(), 'Failure has no errors');
-		Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE IsConverted = TRUE], 'Wrong # of converted leads');
+		Integer numConverted = [SELECT COUNT() FROM Lead WHERE IsConverted = TRUE];
+		Assert.areEqual(1, numConverted, 'Wrong # of converted leads');
 	}
 
 	@IsTest
 	private static void shouldIgnoreSharingInSystemModeWhenConfigured() {
-		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(
-			DeveloperName = 'InvocableDmlSystemModeWithoutSharing',
-			Value__c = 'true'
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemModeWithoutSharing', 'true');
 		DatabaseLayer.Plugins.init();
 		List<InvocableDmlConvertLead.Input> inputs = InvocableDmlConvertLeadTest.initHiddenLeadInputs();
 		User viewer = DatabaseLayerTestUtils.insertUser('Standard User');
@@ -74,6 +69,7 @@ private class InvocableDmlConvertLeadTest {
 
 	@IsTest
 	private static void shouldApplyAllOptions() {
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
 		DatabaseLayer.useMockDml();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
 		Id leadId = MockRecord.initRecordId(Lead.SObjectType);
@@ -88,12 +84,10 @@ private class InvocableDmlConvertLeadTest {
 		input.ownerId = ownerId;
 		input.runDuplicateRulesAsCurrentUser = true;
 		input.sendNotificationEmail = true;
+		List<InvocableDmlConvertLead.Input> inputs = new List<InvocableDmlConvertLead.Input>{ input };
 
 		Test.startTest();
-		InvocableDmlConvertLead.Output output = InvocableDmlConvertLead.invoke(
-				new List<InvocableDmlConvertLead.Input>{ input }
-			)
-			?.get(0);
+		InvocableDmlConvertLead.Output output = InvocableDmlConvertLead.invoke(inputs)?.get(0);
 		Test.stopTest();
 
 		Dml.Request request = DatabaseLayerTestUtils.DmlPluginSpy?.lastDmlRequest;
@@ -118,9 +112,8 @@ private class InvocableDmlConvertLeadTest {
 		DatabaseLayer.useMockDml();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
 		List<InvocableDmlConvertLead.Input> inputs = new List<InvocableDmlConvertLead.Input>{};
-		for (Integer i = 0; i < TEST_SIZE; i++) {
-			Id leadId = MockRecord.initRecordId(Lead.SObjectType);
-			InvocableDmlConvertLead.Input input = InvocableDmlConvertLeadTest.initInput(leadId);
+		for (Integer index = 0; index < TEST_SIZE; index++) {
+			InvocableDmlConvertLead.Input input = InvocableDmlConvertLeadTest.initMockLeadInput();
 			inputs?.add(input);
 		}
 
@@ -130,8 +123,8 @@ private class InvocableDmlConvertLeadTest {
 
 		Assert.areEqual(1, DatabaseLayerTestUtils.DmlPluginSpy?.numPreCalls, 'Wrong # of DML operations');
 		Assert.areEqual(TEST_SIZE, outputs?.size(), 'Wrong # of outputs');
-		for (Integer i = 0; i < TEST_SIZE; i++) {
-			Assert.areEqual(inputs?.get(i)?.leadId, outputs?.get(i)?.result?.id, 'Output is out of order');
+		for (Integer index = 0; index < TEST_SIZE; index++) {
+			Assert.areEqual(inputs?.get(index)?.leadId, outputs?.get(index)?.result?.id, 'Output is out of order');
 		}
 	}
 
@@ -139,11 +132,10 @@ private class InvocableDmlConvertLeadTest {
 	private static void shouldDoNothingWithoutInputs() {
 		DatabaseLayer.useMockDml();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
+		List<InvocableDmlConvertLead.Input> inputs = new List<InvocableDmlConvertLead.Input>{};
 
 		Test.startTest();
-		List<InvocableDmlConvertLead.Output> outputs = InvocableDmlConvertLead.invoke(
-			new List<InvocableDmlConvertLead.Input>{}
-		);
+		List<InvocableDmlConvertLead.Output> outputs = InvocableDmlConvertLead.invoke(inputs);
 		Test.stopTest();
 
 		Assert.areEqual(0, DatabaseLayerTestUtils.DmlPluginSpy?.numPreCalls, 'Performed DML without inputs');
@@ -152,19 +144,22 @@ private class InvocableDmlConvertLeadTest {
 
 	@IsTest
 	private static void shouldConstructEmptyOutput() {
+		Test.startTest();
 		// Flow constructs outputs via their no-arg constructor
 		InvocableDmlConvertLead.Output output = new InvocableDmlConvertLead.Output();
+		Test.stopTest();
 
 		Assert.isFalse(output?.result?.isSuccess, 'Empty output succeeded');
 	}
 
 	// **** HELPER **** //
 	/**
-	 * @description Lead sharing varies by org, so this proves sharing is ignored only where leads are private;
-	 * elsewhere it covers the without-sharing path
+	 * @description Lead sharing varies by org, so this proves sharing is ignored only where leads are private
+	 * Elsewhere, it covers the without-sharing path
 	 * @return A SYSTEM_MODE, partial-success input that converts the lead
 	 */
 	private static List<InvocableDmlConvertLead.Input> initHiddenLeadInputs() {
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
 		Lead hidden = DatabaseLayerTestUtils.initLead();
 		insert as system hidden;
 		InvocableDmlConvertLead.Input input = InvocableDmlConvertLeadTest.initInput(hidden?.Id);
@@ -173,10 +168,24 @@ private class InvocableDmlConvertLeadTest {
 		return new List<InvocableDmlConvertLead.Input>{ input };
 	}
 
+	/**
+	 * @description Sets only what conversion requires, so each test sets just the options it checks
+	 * @param leadId The lead to convert
+	 * @return An input that converts the lead to the org's converted status
+	 */
 	private static InvocableDmlConvertLead.Input initInput(Id leadId) {
 		InvocableDmlConvertLead.Input input = new InvocableDmlConvertLead.Input();
 		input.convertedStatus = CONVERTED_STATUS;
 		input.leadId = leadId;
 		return input;
+	}
+
+	/**
+	 * @description Converts a mock lead, for tests that check what reaches MockDml
+	 * @return An input that converts a new mock lead Id
+	 */
+	private static InvocableDmlConvertLead.Input initMockLeadInput() {
+		Id leadId = MockRecord.initRecordId(Lead.SObjectType);
+		return InvocableDmlConvertLeadTest.initInput(leadId);
 	}
 }

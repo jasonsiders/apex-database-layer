@@ -51,23 +51,43 @@ See [Plugin: Soql.PreAndPostProcessor](./Plugin:-Soql.PreAndPostProcessor) for f
 | **Value**         | A `System.LoggingLevel` name, in any case, ex: `WARN`. Any other value, or no record, uses `ERROR`                          |
 | **Example Value** | `WARN`                                                                                                                      |
 
+### `InvocableSoqlSystemMode`
+
+|                   |                                                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------- |
+| **Purpose**       | Allows the [SOQL flow action](./Performing-SOQL-in-Flow)'s `SYSTEM_MODE`, which ignores object and field permissions |
+| **Value**         | `true` to allow `SYSTEM_MODE`. Any other value, or no record, fails any interview that asks for it                   |
+| **Example Value** | `true`                                                                                                               |
+
+> _**Warning**: Anyone with access to the `InvocableSoql` Apex class can call the action through the REST API and choose the query. With this parameter on, they can read any field on the records they can see._
+
 ### `InvocableSoqlSystemModeWithoutSharing`
 
-|                   |                                                                                                          |
-| ----------------- | -------------------------------------------------------------------------------------------------------- |
-| **Purpose**       | Makes the [SOQL flow action](./Performing-SOQL-in-Flow)'s `SYSTEM_MODE` ignore sharing, like Get Records |
-| **Value**         | `true` to ignore sharing. Any other value, or no record, applies sharing                                 |
-| **Example Value** | `true`                                                                                                   |
+|                   |                                                                                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Purpose**       | Makes the [SOQL flow action](./Performing-SOQL-in-Flow)'s `SYSTEM_MODE` ignore sharing, like Get Records. Needs [`InvocableSoqlSystemMode`](#invocablesoqlsystemmode) too |
+| **Value**         | `true` to ignore sharing. Any other value, or no record, applies sharing                                                                                                  |
+| **Example Value** | `true`                                                                                                                                                                    |
 
 > _**Warning**: Anyone with access to the `InvocableSoql` Apex class can call the action through the REST API and choose the query. With this parameter on, they can read any record in the org._
 
+### `InvocableDmlSystemMode`
+
+|                   |                                                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
+| **Purpose**       | Allows the [DML flow actions](./Performing-DML-in-Flow)' `SYSTEM_MODE`, which ignores object and field permissions |
+| **Value**         | `true` to allow `SYSTEM_MODE`. Any other value, or no record, fails any call that asks for it                      |
+| **Example Value** | `true`                                                                                                             |
+
+> _**Warning**: Anyone with access to an `InvocableDml` Apex class can call its action through the REST API and choose the records. With this parameter on, they can write any field on the records they can access._
+
 ### `InvocableDmlSystemModeWithoutSharing`
 
-|                   |                                                                                                                               |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| **Purpose**       | Makes the [DML flow actions](./Performing-DML-in-Flow)' `SYSTEM_MODE` ignore sharing, like Create, Update, and Delete Records |
-| **Value**         | `true` to ignore sharing. Any other value, or no record, applies sharing                                                      |
-| **Example Value** | `true`                                                                                                                        |
+|                   |                                                                                                                                                                                              |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Purpose**       | Makes the [DML flow actions](./Performing-DML-in-Flow)' `SYSTEM_MODE` ignore sharing, like Create, Update, and Delete Records. Needs [`InvocableDmlSystemMode`](#invocabledmlsystemmode) too |
+| **Value**         | `true` to ignore sharing. Any other value, or no record, applies sharing                                                                                                                     |
+| **Example Value** | `true`                                                                                                                                                                                       |
 
 > _**Warning**: Anyone with access to an `InvocableDml` Apex class can call its action through the REST API and choose the records. With this parameter on, they can change any record in the org._
 

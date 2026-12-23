@@ -1,6 +1,6 @@
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class DatabaseLayerUtilsTest {
+	// **** TESTS **** //
 	@IsTest
 	private static void shouldGetChildRelationshipFromLookupField() {
 		SObjectField field = Contact.AccountId;
@@ -33,14 +33,14 @@ private class DatabaseLayerUtilsTest {
 		// Asserts on the cache itself, since CPU time is too coarse (1ms) to compare reliably.
 		SObjectField field = Contact.AccountId;
 		DatabaseLayerUtils.ChildRelationships relationships = DatabaseLayer.Utils.ChildRelationships;
-		relationships.getChildRelationshipFrom(field);
-		Object cached = relationships.describes.get(Account.SObjectType);
+		relationships?.getChildRelationshipFrom(field);
+		Object cached = relationships?.describes?.get(Account.SObjectType);
 
 		Test.startTest();
-		relationships.getChildRelationshipFrom(field);
+		relationships?.getChildRelationshipFrom(field);
 		Test.stopTest();
 
-		Object current = relationships.describes.get(Account.SObjectType);
+		Object current = relationships?.describes?.get(Account.SObjectType);
 		Assert.isNotNull(cached, 'Did not cache the Account describe');
 		Assert.isTrue(cached === current, 'Rebuilt the cached Account describe');
 	}
@@ -149,47 +149,45 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldReturnWhateverMetadataIsDefinedInOrg() {
-		// Verify that getParameter() retrieves real org data without using SOQL:
 		String parameterName = 'DmlPreAndPostProcessor';
 		String expected = DatabaseLayerParameter__mdt.getInstance(parameterName)?.Value__c;
 		DatabaseLayerUtils utils = DatabaseLayer.Utils;
 
 		Test.startTest();
 		String result = utils?.getParameter(parameterName);
-		Assert.areEqual(0, Limits.getQueries(), 'Should not retrieve CMDT via SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Should not retrieve CMDT via SOQL');
 		Assert.areEqual(expected, result, 'Wrong DatabaseLayerParameter__mdt value');
 	}
 
 	@IsTest
 	private static void shouldReturnMockedMetadata() {
-		// To force your test to use a specific DatabaseLayerParameter__mdt record, add it to the mock:
 		String parameterName = 'Test_123';
-		DatabaseLayerParameter__mdt mockParam = new DatabaseLayerParameter__mdt(
-			DeveloperName = parameterName,
-			Value__c = 'TestValue'
-		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(mockParam);
+		String parameterValue = 'TestValue';
+		DatabaseLayerTestUtils.mockParameter(parameterName, parameterValue);
 
 		Test.startTest();
 		String result = DatabaseLayer.Utils.getParameter(parameterName);
-		Assert.areEqual(0, Limits.getQueries(), 'Should not retrieve CMDT via SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
-		Assert.areEqual(mockParam?.Value__c, result, 'Wrong parameter value');
+		Assert.areEqual(0, queryCount, 'Should not retrieve CMDT via SOQL');
+		Assert.areEqual(parameterValue, result, 'Wrong parameter value');
 	}
 
 	@IsTest
-	private static void shouldReturnNullIfMockedEmtpyList() {
+	private static void shouldReturnNullIfMockedEmptyList() {
 		// Define an empty mock to ignore any defined DatabaseLayerParameter__mdt records in an org:
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType);
 
 		Test.startTest();
 		String result = DatabaseLayer.Utils.getParameter('DmlPreAndPostProcessor');
-		Assert.areEqual(0, Limits.getQueries(), 'Should not retrieve CMDT via SOQL');
+		Integer queryCount = Limits.getQueries();
 		Test.stopTest();
 
+		Assert.areEqual(0, queryCount, 'Should not retrieve CMDT via SOQL');
 		Assert.isNull(result, 'Should not have returned a parameter value');
 	}
 
@@ -202,15 +200,15 @@ private class DatabaseLayerUtilsTest {
 		Test.stopTest();
 
 		Assert.isInstanceOfType(record, User.class, 'Did not create a User');
-		Assert.areEqual(record?.Id, recordId, 'Wrong Id');
+		Assert.areEqual(recordId, record?.Id, 'Wrong Id');
 	}
 
 	@IsTest
 	private static void shouldNameTheObjectALookupPointsTo() {
-		DescribeFieldResult lookup = Contact.AccountId?.getDescribe();
+		DescribeFieldResult lookupDescribe = Contact.AccountId?.getDescribe();
 
 		Test.startTest();
-		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookup);
+		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookupDescribe);
 		Test.stopTest();
 
 		Assert.areEqual('Account', entityName, 'Wrong lookup object');
@@ -218,10 +216,10 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldNameTheNameObjectForAPolymorphicLookup() {
-		DescribeFieldResult lookup = Case.OwnerId?.getDescribe();
+		DescribeFieldResult lookupDescribe = Case.OwnerId?.getDescribe();
 
 		Test.startTest();
-		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookup);
+		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookupDescribe);
 		Test.stopTest();
 
 		Assert.areEqual('Name', entityName, 'Wrong polymorphic lookup object');
@@ -230,10 +228,10 @@ private class DatabaseLayerUtilsTest {
 	@IsTest
 	private static void shouldNameTheNameObjectForANamePointingLookupToOneObject() {
 		// SOQL resolves by isNamePointing, not by how many objects the lookup references
-		DescribeFieldResult lookup = AccountHistory.CreatedById?.getDescribe();
+		DescribeFieldResult lookupDescribe = AccountHistory.CreatedById?.getDescribe();
 
 		Test.startTest();
-		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookup);
+		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookupDescribe);
 		Test.stopTest();
 
 		Assert.areEqual('Name', entityName, 'Wrong name-pointing lookup object');
@@ -241,10 +239,10 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldNameTheFirstObjectForALookupToSeveralObjects() {
-		DescribeFieldResult lookup = Document.FolderId?.getDescribe();
+		DescribeFieldResult lookupDescribe = Document.FolderId?.getDescribe();
 
 		Test.startTest();
-		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookup);
+		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookupDescribe);
 		Test.stopTest();
 
 		Assert.areEqual('Folder', entityName, 'Wrong multi-object lookup object');
@@ -252,10 +250,10 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldNameTheObjectForASelfResolvingLookup() {
-		DescribeFieldResult lookup = ObjectPermissions.ParentId?.getDescribe();
+		DescribeFieldResult lookupDescribe = ObjectPermissions.ParentId?.getDescribe();
 
 		Test.startTest();
-		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookup);
+		String entityName = DatabaseLayer.Utils.Schema.toEntityName(lookupDescribe);
 		Test.stopTest();
 
 		Assert.areEqual('PermissionSet', entityName, 'Wrong object for a name-pointing lookup SOQL resolves directly');
@@ -263,10 +261,10 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldNameNoObjectForAFieldThatIsNotALookup() {
-		DescribeFieldResult field = Account.Name?.getDescribe();
+		DescribeFieldResult fieldDescribe = Account.Name?.getDescribe();
 
 		Test.startTest();
-		String entityName = DatabaseLayer.Utils.Schema.toEntityName(field);
+		String entityName = DatabaseLayer.Utils.Schema.toEntityName(fieldDescribe);
 		Test.stopTest();
 
 		Assert.isNull(entityName, 'Named an object for a field that is not a lookup');
@@ -283,7 +281,7 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldFindALookupByItsRelationshipName() {
-		DescribeSObjectResult contactDescribe = Contact.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED);
+		DescribeSObjectResult contactDescribe = Contact.SObjectType?.getDescribe(SObjectDescribeOptions.DEFERRED);
 
 		Test.startTest();
 		SObjectField lookup = DatabaseLayer.Utils.Schema.findLookup(contactDescribe, 'account');
@@ -294,7 +292,7 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldNotFindALookupByAFieldName() {
-		DescribeSObjectResult contactDescribe = Contact.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED);
+		DescribeSObjectResult contactDescribe = Contact.SObjectType?.getDescribe(SObjectDescribeOptions.DEFERRED);
 
 		Test.startTest();
 		SObjectField lookup = DatabaseLayer.Utils.Schema.findLookup(contactDescribe, 'LastName');
@@ -315,7 +313,7 @@ private class DatabaseLayerUtilsTest {
 	@IsTest
 	private static void shouldFindTheLookupsAlongARelationshipPath() {
 		List<SObjectField> expected = new List<SObjectField>{ Case.ContactId, Contact.AccountId, Account.OwnerId };
-		DescribeSObjectResult caseDescribe = Case.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED);
+		DescribeSObjectResult caseDescribe = Case.SObjectType?.getDescribe(SObjectDescribeOptions.DEFERRED);
 
 		Test.startTest();
 		List<SObjectField> lookups = DatabaseLayer.Utils.Schema.findLookups(caseDescribe, 'contact.Account.Owner');
@@ -327,7 +325,7 @@ private class DatabaseLayerUtilsTest {
 	@IsTest
 	private static void shouldFindLookupsThroughAPolymorphicRelationship() {
 		List<SObjectField> expected = new List<SObjectField>{ Case.OwnerId };
-		DescribeSObjectResult caseDescribe = Case.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED);
+		DescribeSObjectResult caseDescribe = Case.SObjectType?.getDescribe(SObjectDescribeOptions.DEFERRED);
 
 		Test.startTest();
 		List<SObjectField> lookups = DatabaseLayer.Utils.Schema.findLookups(caseDescribe, 'Owner');
@@ -338,23 +336,21 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldRejectAnUnknownRelationshipInAPath() {
-		DescribeSObjectResult caseDescribe = Case.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED);
-		Exception caught;
+		DescribeSObjectResult caseDescribe = Case.SObjectType?.getDescribe(SObjectDescribeOptions.DEFERRED);
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Utils.Schema.findLookups(caseDescribe, 'Contact.Bogus');
-		} catch (IllegalArgumentException error) {
-			caught = error;
+			Assert.fail('Did not reject an unknown relationship');
+		} catch (IllegalArgumentException expected) {
+			// As expected...
 		}
 		Test.stopTest();
-
-		Assert.isNotNull(caught, 'Did not reject an unknown relationship');
 	}
 
 	@IsTest
 	private static void shouldFindNoLookupsForABlankRelationshipPath() {
-		DescribeSObjectResult caseDescribe = Case.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED);
+		DescribeSObjectResult caseDescribe = Case.SObjectType?.getDescribe(SObjectDescribeOptions.DEFERRED);
 
 		Test.startTest();
 		List<SObjectField> lookups = DatabaseLayer.Utils.Schema.findLookups(caseDescribe, null);
@@ -379,5 +375,45 @@ private class DatabaseLayerUtilsTest {
 		Test.stopTest();
 
 		Assert.areEqual(Contact.SObjectType, describe?.getSObjectType(), 'Wrong object');
+	}
+
+	@IsTest
+	private static void shouldRejectSystemModeWithoutTheOptIn() {
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.AccessLevels.parseOptedIn('SYSTEM_MODE', 'InvocableSoqlSystemMode');
+			Assert.fail('Allowed SYSTEM_MODE without the opt-in');
+		} catch (System.IllegalArgumentException error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Boolean hasParameterName = caught?.getMessage()?.contains('InvocableSoqlSystemMode');
+		Assert.isTrue(hasParameterName, 'Did not name the parameter');
+	}
+
+	@IsTest
+	private static void shouldAllowSystemModeWithTheOptIn() {
+		DatabaseLayerTestUtils.mockParameter('InvocableSoqlSystemMode', 'true');
+
+		Test.startTest();
+		System.AccessLevel level = DatabaseLayer.Utils.AccessLevels.parseOptedIn(
+			'SYSTEM_MODE',
+			'InvocableSoqlSystemMode'
+		);
+		Test.stopTest();
+
+		Assert.areEqual(System.AccessLevel.SYSTEM_MODE, level, 'Wrong access level');
+	}
+
+	@IsTest
+	private static void shouldAllowUserModeWithoutTheOptIn() {
+		Test.startTest();
+		System.AccessLevel level = DatabaseLayer.Utils.AccessLevels.parseOptedIn(null, 'InvocableSoqlSystemMode');
+		Test.stopTest();
+
+		Assert.areEqual(System.AccessLevel.USER_MODE, level, 'Did not default to USER_MODE');
 	}
 }

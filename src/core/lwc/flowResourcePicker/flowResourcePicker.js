@@ -6,6 +6,7 @@ import {
 	findItem,
 	getChildSections,
 	getRootSections,
+	GLOBAL_CONSTANT_PREFIX,
 	isAssignable,
 	parseInput,
 	parsePath,
@@ -14,7 +15,6 @@ import {
 	resolveItem
 } from "c/flowResourceMenu";
 
-const GLOBAL_CONSTANT_PREFIX = "$GlobalConstant.";
 // The text each typed input takes as a literal of its type; anything else is text. Dates also need a real day,
 // which isCalendarDate checks
 const LITERAL_PATTERNS = {
@@ -24,6 +24,8 @@ const LITERAL_PATTERNS = {
 	Number: /^[+-]?(\d+(\.\d*)?|\.\d+)$/,
 	Time: /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,3})?)?Z?$/
 };
+// Rendering every match, ex: an org's 1,500+ objects, each with an icon, slows every keystroke
+const MAX_OPTIONS = 200;
 const ROOT_LABEL = "All Resources";
 
 /**
@@ -65,6 +67,23 @@ function isCalendarDate(text) {
 	const [year, month, date] = day.split("-").map(Number);
 	const timestamp = Date.UTC(year, month - 1, date);
 	return new Date(timestamp).toISOString().startsWith(day);
+}
+
+/**
+ * @description Keeps the first options across a menu's sections, in order
+ * @param {Array} sections The menu's sections
+ * @param {Number} limit The most options to keep
+ * @returns {Array} The sections, cut off after `limit` options, without any left empty
+ */
+function limitSections(sections, limit) {
+	let remaining = limit;
+	return sections
+		.map((section) => {
+			const items = section.items.slice(0, remaining);
+			remaining -= items.length;
+			return { ...section, items };
+		})
+		.filter((section) => section.items.length);
 }
 
 /**
@@ -174,12 +193,13 @@ export default class FlowResourcePicker extends LightningElement {
 	_activeIndex = -1;
 	_builderContext;
 	_describeNames;
-	_describes = new Map();
+	_describesByObject = new Map();
 	_isDirty = false;
 	_isEditing = false;
 	_isTouched = false;
 	_isOpen = false;
 	_loadOptions;
+	_matchCount = 0;
 	_menuLoad = Promise.resolve();
 	_objectLabels = {};
 	_refreshId = 0;
@@ -193,6 +213,9 @@ export default class FlowResourcePicker extends LightningElement {
 	_valueDataType;
 
 	// **** LIFECYCLE **** //
+	/**
+	 * @description Moves focus back into the input once it renders, ex: after the pill it replaces is clicked
+	 */
 	renderedCallback() {
 		if (this._shouldFocus) {
 			this._shouldFocus = false;
@@ -280,27 +303,12 @@ export default class FlowResourcePicker extends LightningElement {
 	 * @returns {Array} Sections of options, ready for the template
 	 */
 	get menu() {
-		// Field pickers list fields as SLDS entities, like Flow Builder's own
-		const typeClass = this.isPicklistOnly ? " slds-listbox__option_entity" : " picker-option";
-		let index = 0;
-		return this._sections.map((section) => ({
-			...section,
-			// A section without a label, ex: a host's leading shortcut, has no header
-			hasHeader: this.isResourceMenu && Boolean(section.label),
-			items: section.items.map((item) => {
-				const isActive = index === this._activeIndex;
-				const activeClass = isActive ? " slds-has-focus" : "";
-				const option = {
-					...item,
-					domId: `option-${index}`,
-					isActive: String(isActive),
-					isCurrent: item.value === this._value,
-					className: "slds-media slds-media_center slds-listbox__option" + typeClass + activeClass
-				};
-				index++;
-				return option;
-			})
-		}));
+		let offset = 0;
+		return this._sections.map((section) => {
+			const menuSection = this._initMenuSection(section, offset);
+			offset += section.items.length;
+			return menuSection;
+		});
 	}
 
 	get optionTextClass() {
@@ -336,6 +344,18 @@ export default class FlowResourcePicker extends LightningElement {
 
 	get text() {
 		return this._text;
+	}
+
+	/**
+	 * @description Says how many matches the menu leaves out, if any
+	 * @returns {String} The note, or null when every match is listed
+	 */
+	get truncationNote() {
+		const shownCount = this.options.length;
+		const isTruncated = this._matchCount > shownCount;
+		const shown = shownCount.toLocaleString();
+		const total = this._matchCount.toLocaleString();
+		return isTruncated ? `Showing ${shown} of ${total}. Type to narrow.` : null;
 	}
 
 	// **** API SETTERS **** //
@@ -398,23 +418,14 @@ export default class FlowResourcePicker extends LightningElement {
 
 	// **** WIRED **** //
 	/**
-	 * @description Settles each pending describe; results arrive in the order their objects were requested. A failed
-	 * describe is forgotten, so the next request for it retries.
+	 * @description Settles each pending describe; results arrive in the order their objects were requested.
 	 * @param {Object} response The wire's `{ data, error }`
 	 */
 	@wire(getObjectInfos, { objectApiNames: "$_describeNames" })
 	wiredDescribes({ data, error }) {
 		this._describeNames?.forEach((objectApiName, index) => {
 			const response = data?.results?.[index];
-			const request = this._describes.get(objectApiName);
-			const isSuccess = response?.statusCode === 200;
-			const isFailure = Boolean(error) || (response != null && !isSuccess);
-			if (isSuccess) {
-				request?.resolve(response.result);
-			} else if (isFailure) {
-				this._describes.delete(objectApiName);
-				request?.reject(new Error(`Couldn't describe ${objectApiName}`));
-			}
+			this._settleDescribe(objectApiName, response, error);
 		});
 	}
 
@@ -478,12 +489,12 @@ export default class FlowResourcePicker extends LightningElement {
 	 * @param {KeyboardEvent} event Keydown on the text field
 	 */
 	handleKeyDown(event) {
-		const active = this.isOpen ? this.options[this._activeIndex] : null;
+		const activeOption = this.isOpen ? this.options[this._activeIndex] : null;
 		const actions = {
 			ArrowDown: () => this._moveActive(1),
 			ArrowUp: () => this._moveActive(-1),
 			// Otherwise ArrowRight moves the caret, so keyboard users can drill into a row that Enter selects
-			ArrowRight: active?.isDrillable ? () => this._drill(active) : null,
+			ArrowRight: activeOption?.isDrillable ? () => this._drill(activeOption) : null,
 			Enter: () => this._chooseActive(),
 			// Flow Builder closes its editor on Escape, so an open menu keeps it; a closed one passes it on
 			Escape: this.isOpen ? () => this._dismiss(event) : null
@@ -526,11 +537,7 @@ export default class FlowResourcePicker extends LightningElement {
 		event.preventDefault();
 		// Unlike the input and the remove button, the pill's link has no disabled state of its own
 		if (!this.disabled) {
-			this._isEditing = true;
-			const path = this._selection.value;
-			this._text = this._loadOptions ? path : `{!${path}}`;
-			this._shouldFocus = true;
-			this._open();
+			this._editSelection();
 		}
 	}
 
@@ -541,7 +548,7 @@ export default class FlowResourcePicker extends LightningElement {
 		this._selection = null;
 		this._text = "";
 		this._shouldFocus = true;
-		this._emitChange(null, null);
+		this._setValue(null, null);
 	}
 
 	// **** PRIVATE **** //
@@ -552,15 +559,15 @@ export default class FlowResourcePicker extends LightningElement {
 	 * @returns {Promise<Object>} The object's UI API object info
 	 */
 	_describeObject = (objectApiName) => {
-		if (!this._describes.has(objectApiName)) {
+		if (!this._describesByObject.has(objectApiName)) {
 			const names = this._describeNames ?? [];
 			const isNew = !names.includes(objectApiName);
 			const deferred = initDeferred();
-			this._describes.set(objectApiName, deferred);
+			this._describesByObject.set(objectApiName, deferred);
 			// A new array even when retrying, so the wire fetches again
 			this._describeNames = isNew ? [...names, objectApiName] : [...names];
 		}
-		return this._describes.get(objectApiName).promise;
+		return this._describesByObject.get(objectApiName).promise;
 	};
 
 	/**
@@ -607,9 +614,7 @@ export default class FlowResourcePicker extends LightningElement {
 		} else {
 			this._refreshSelection();
 		}
-		this._isDirty = false;
-		this._isEditing = false;
-		this._close();
+		this._endEditing();
 	}
 
 	/**
@@ -632,24 +637,34 @@ export default class FlowResourcePicker extends LightningElement {
 	}
 
 	/**
-	 * @description Fires `change`, unless the value is unchanged.
-	 * @param {String} value The new value, or null to clear it
-	 * @param {String} valueDataType `reference`, the literal's data type, or null
+	 * @description Fires `change` with the current value
 	 * @param {Object} selection For references, the chosen item; records add its `objectType` and `isCollection`
 	 */
-	_emitChange(value, valueDataType, selection) {
-		// The host's options are always paths, so only the value can change; hosts needn't pass a valueDataType
-		const isSameType = Boolean(this._loadOptions) || valueDataType === this._valueDataType;
-		const isUnchanged = value === this._value && isSameType;
-		if (!isUnchanged) {
-			this._value = value;
-			this._valueDataType = valueDataType;
-			const { objectType, isCollection } = selection ?? {};
-			const detail = objectType
-				? { name: this.name, value, valueDataType, objectType, isCollection }
-				: { name: this.name, value, valueDataType };
-			this.dispatchEvent(new CustomEvent("change", { detail }));
-		}
+	_dispatchChange(selection) {
+		const { objectType, isCollection } = selection ?? {};
+		const change = { name: this.name, value: this._value, valueDataType: this._valueDataType };
+		const detail = objectType ? { ...change, objectType, isCollection } : change;
+		this.dispatchEvent(new CustomEvent("change", { detail }));
+	}
+
+	/**
+	 * @description Edits the pill's reference as typed text: a dotted path for the host's options, or else a merge field
+	 */
+	_editSelection() {
+		this._isEditing = true;
+		const path = this._selection.value;
+		this._text = this._loadOptions ? path : `{!${path}}`;
+		this._shouldFocus = true;
+		this._open();
+	}
+
+	/**
+	 * @description Ends typing and closes the menu, once the value is saved or restored.
+	 */
+	_endEditing() {
+		this._isDirty = false;
+		this._isEditing = false;
+		this._close();
 	}
 
 	/**
@@ -660,7 +675,8 @@ export default class FlowResourcePicker extends LightningElement {
 	}
 
 	/**
-	 * @description Builds the menu for the current text: the options in the drilled-into item, or at the top
+	 * @description Builds the menu for the current text: the first matching options in the drilled-into item, or at
+	 * the top
 	 */
 	async _buildMenu() {
 		const requestId = ++this._requestId;
@@ -670,21 +686,33 @@ export default class FlowResourcePicker extends LightningElement {
 			: await this._loadResources(parentPath);
 		// An unresolved parent (ex: "$GlobalConstant") searches the root for the whole path instead
 		const term = parent || !parentPath ? searchTerm : path;
+		// An older load can finish after a newer one, so only the newest shows
 		if (requestId === this._requestId) {
-			this._sections = filterSections(sections, term);
-			this._trail = this._initTrail(parent);
-			this._activeIndex = this._findActiveIndex();
+			this._showMenu(parent, sections, term);
 		}
 	}
 
 	/**
 	 * @description The option to highlight. Like Flow Builder, a resource menu highlights nothing, and a field picker
-	 * highlights the current value if listed, else the first option, so Enter on open doesn't swap the value.
+	 * highlights the option the user typed, else the current value if listed, else the first option, so Enter saves
+	 * what Tab would, and Enter on open doesn't swap the value.
 	 * @returns {Number} The option's index, or -1 for none
 	 */
 	_findActiveIndex() {
+		const typedIndex = this._findTypedIndex();
 		const currentIndex = this.options.findIndex((item) => item.value === this._value);
-		return this.isPicklistOnly && this.options.length > 0 ? Math.max(currentIndex, 0) : -1;
+		const preferredIndex = typedIndex >= 0 ? typedIndex : currentIndex;
+		return this.isPicklistOnly && this.options.length > 0 ? Math.max(preferredIndex, 0) : -1;
+	}
+
+	/**
+	 * @description Finds the option whose label or value is the typed text, ignoring case like the search does
+	 * @returns {Number} The option's index, or -1 for none
+	 */
+	_findTypedIndex() {
+		const typedText = this._text.trim().toLowerCase();
+		const isTyped = (name) => name?.toLowerCase() === typedText;
+		return this.options.findIndex((item) => isTyped(item.label) || isTyped(item.value));
 	}
 
 	/**
@@ -705,22 +733,39 @@ export default class FlowResourcePicker extends LightningElement {
 	 * their resources like Flow Builder.
 	 */
 	async _loadObjectLabels() {
-		const lookupObjects = (this._builderContext?.recordLookups ?? []).map((lookup) => lookup.object);
-		const triggerObject = this._builderContext?.start?.object;
-		const objectApiNames = [...lookupObjects, triggerObject].filter(Boolean);
-		const objects = new Set(objectApiNames);
-		const requests = [...objects].map((objectApiName) =>
-			this._describeObject(objectApiName)
-				.then((describe) => [objectApiName, { label: describe.label, labelPlural: describe.labelPlural }])
-				// Without labels, outputs fall back to the object's API name, as the menu still works
-				.catch(() => null)
-		);
+		const objectApiNames = this._findLabeledObjects();
+		const requests = objectApiNames.map((objectApiName) => this._loadObjectLabel(objectApiName));
 		const entries = await Promise.all(requests);
 		const labeledEntries = entries.filter(Boolean);
 		this._objectLabels = Object.fromEntries(labeledEntries);
 		if (this._isOpen) {
 			this._loadMenu();
 		}
+	}
+
+	/**
+	 * @description Fetches an object's labels
+	 * @param {String} objectApiName The object
+	 * @returns {Promise<Array>} `[objectApiName, { label, labelPlural }]`, or null if the object can't be described
+	 */
+	_loadObjectLabel(objectApiName) {
+		// Without labels, outputs fall back to the object's API name, as the menu still works
+		return this._describeObject(objectApiName)
+			.then((describe) => [objectApiName, { label: describe.label, labelPlural: describe.labelPlural }])
+			.catch(() => null);
+	}
+
+	/**
+	 * @description Lists the objects whose labels name resources: the triggering object, and those Get Records
+	 * elements query
+	 * @returns {Array} The objects' API names, each once
+	 */
+	_findLabeledObjects() {
+		const lookupObjects = (this._builderContext?.recordLookups ?? []).map((lookup) => lookup.object);
+		const triggerObject = this._builderContext?.start?.object;
+		const objectApiNames = [...lookupObjects, triggerObject].filter(Boolean);
+		const uniqueNames = new Set(objectApiNames);
+		return [...uniqueNames];
 	}
 
 	/**
@@ -736,6 +781,39 @@ export default class FlowResourcePicker extends LightningElement {
 	}
 
 	/**
+	 * @description Builds a menu section for the template
+	 * @param {Object} section The section
+	 * @param {Number} offset How many options the sections above it list
+	 * @returns {Object} The section, with its options
+	 */
+	_initMenuSection(section, offset) {
+		const items = section.items.map((item, position) => this._initOption(item, offset + position));
+		// A section without a label, ex: a host's leading shortcut, has no header
+		const hasHeader = this.isResourceMenu && Boolean(section.label);
+		return { ...section, hasHeader, items };
+	}
+
+	/**
+	 * @description Builds an option for the template, with its DOM id, highlight, and checkmark for the current value
+	 * @param {Object} item The menu item
+	 * @param {Number} index The option's position in the whole menu
+	 * @returns {Object} The option
+	 */
+	_initOption(item, index) {
+		const isActive = index === this._activeIndex;
+		const activeClass = isActive ? " slds-has-focus" : "";
+		// Field pickers list fields as SLDS entities, like Flow Builder's own
+		const typeClass = this.isPicklistOnly ? " slds-listbox__option_entity" : " picker-option";
+		return {
+			...item,
+			domId: `option-${index}`,
+			isActive: String(isActive),
+			isCurrent: item.value === this._value,
+			className: "slds-media slds-media_center slds-listbox__option" + typeClass + activeClass
+		};
+	}
+
+	/**
 	 * @description Finds the item for a reference: one of the host's options, or a flow resource
 	 * @param {String} path The reference path
 	 * @returns {Promise<Object>} The item, or null if the path doesn't name one
@@ -747,7 +825,8 @@ export default class FlowResourcePicker extends LightningElement {
 	}
 
 	/**
-	 * @description Moves the highlight through the options, opening the menu first if it's closed.
+	 * @description Moves the highlight through the options, opening the menu first if it's closed. With nothing
+	 * highlighted, down lands on the first option and up on the last.
 	 * @param {Number} offset 1 to move down, -1 to move up
 	 */
 	async _moveActive(offset) {
@@ -756,8 +835,9 @@ export default class FlowResourcePicker extends LightningElement {
 		// Waits for the latest load, so the highlight lands on fresh options, not ones the typing replaced
 		await this._menuLoad;
 		const count = this.options.length;
-		const next = wasOpen ? (this._activeIndex + offset + count) % count : Math.max(this._activeIndex, 0);
-		this._activeIndex = count ? next : -1;
+		const currentIndex = offset < 0 ? Math.max(this._activeIndex, 0) : this._activeIndex;
+		const nextIndex = wasOpen ? (currentIndex + offset + count) % count : Math.max(this._activeIndex, 0);
+		this._activeIndex = count ? nextIndex : -1;
 	}
 
 	/**
@@ -784,11 +864,8 @@ export default class FlowResourcePicker extends LightningElement {
 	 */
 	async _refreshSelection() {
 		const refreshId = ++this._refreshId;
-		const value = this._value;
-		const isConstant = String(value).startsWith(GLOBAL_CONSTANT_PREFIX);
-		const isPath = this._valueDataType === REFERENCE || isConstant || Boolean(this._loadOptions);
-		const path = isPath ? value : null;
-		this._text = path || value == null ? "" : String(value);
+		const path = this._getSelectionPath();
+		this._text = path || this._value == null ? "" : String(this._value);
 		// Flow Builder sets builderContext, value, and valueDataType together, so only the last one's refresh resolves
 		await Promise.resolve();
 		const isLatest = refreshId === this._refreshId;
@@ -800,6 +877,16 @@ export default class FlowResourcePicker extends LightningElement {
 	}
 
 	/**
+	 * @description The current value's path, if it shows as a pill: references, global constants, and host options
+	 * @returns {String} The path, or null for a literal
+	 */
+	_getSelectionPath() {
+		const isConstant = String(this._value).startsWith(GLOBAL_CONSTANT_PREFIX);
+		const isPath = this._valueDataType === REFERENCE || isConstant || Boolean(this._loadOptions);
+		return isPath ? this._value : null;
+	}
+
+	/**
 	 * @description Saves the typed text as a reference (`{!path}`) or a literal of the input's type, ex: `42` in a
 	 * Number input. An unfinished merge field (ex: `{!accountVar.`), or a literal the input doesn't take, is discarded,
 	 * restoring the previous value.
@@ -807,21 +894,39 @@ export default class FlowResourcePicker extends LightningElement {
 	_saveText() {
 		const parsed = this._parseText();
 		const referencePath = parsed.isComplete ? parsed.path : null;
-		const isUnfinished = parsed.isReference && !parsed.isComplete;
+		const literal = this._toLiteral();
+		if (referencePath) {
+			this._selectReference(referencePath);
+		} else if (this._isRejected(parsed, literal)) {
+			this._refreshSelection();
+		} else {
+			this._setValue(literal.value, literal.dataType);
+		}
+	}
+
+	/**
+	 * @description Reads the typed text as a literal of the input's type, or else as text
+	 * @returns {Object} `{ value, dataType, isLiteral }`, with a null value and data type when the text is blank
+	 */
+	_toLiteral() {
 		const trimmed = this._text.trim();
 		const hasText = trimmed !== "";
 		const dataType = toLiteralType(this._text, this.type, this.allowsDateLiterals);
 		// Apex parses other literals strictly, so spaces around them would fail every run
 		const text = dataType === "String" ? this._text : trimmed;
-		const literal = { value: text, dataType, isLiteral: true };
-		const isInvalid = isUnfinished || (hasText && !isAssignable(literal, this.target));
-		if (referencePath) {
-			this._selectReference(referencePath);
-		} else if (isInvalid) {
-			this._refreshSelection();
-		} else {
-			this._emitChange(hasText ? text : null, hasText ? dataType : null);
-		}
+		return { value: hasText ? text : null, dataType: hasText ? dataType : null, isLiteral: true };
+	}
+
+	/**
+	 * @description Whether typed text can't be saved: an unfinished merge field, ex: `{!accountVar.`, or a literal
+	 * the input doesn't take
+	 * @param {Object} parsed The typed text, from `_parseText`
+	 * @param {Object} literal The typed text as a literal, from `_toLiteral`
+	 * @returns {Boolean} True if the previous value should be restored
+	 */
+	_isRejected(parsed, literal) {
+		const isUnfinished = parsed.isReference && !parsed.isComplete;
+		return isUnfinished || (literal.value != null && !isAssignable(literal, this.target));
 	}
 
 	/**
@@ -836,6 +941,26 @@ export default class FlowResourcePicker extends LightningElement {
 	}
 
 	/**
+	 * @description Settles a pending describe with the wire's result for its object; a failed describe is forgotten,
+	 * so the next request for it retries
+	 * @param {String} objectApiName The described object
+	 * @param {Object} response The object's result, if the wire returned one
+	 * @param {Object} error The wire's error, if the whole request failed
+	 */
+	_settleDescribe(objectApiName, response, error) {
+		const request = this._describesByObject.get(objectApiName);
+		const isSuccess = response?.statusCode === 200;
+		const isFailure = Boolean(error) || (response != null && !isSuccess);
+		if (isSuccess) {
+			request?.resolve(response.result);
+		} else if (isFailure) {
+			this._describesByObject.delete(objectApiName);
+			const describeError = new Error(`Couldn't describe ${objectApiName}`);
+			request?.reject(describeError);
+		}
+	}
+
+	/**
 	 * @description Saves a menu item: literals as text, everything else as a reference.
 	 * @param {Object} item The chosen item
 	 */
@@ -843,16 +968,14 @@ export default class FlowResourcePicker extends LightningElement {
 		if (item.isLiteral) {
 			this._selection = null;
 			this._text = item.value;
-			this._emitChange(item.value, "String");
+			this._setValue(item.value, "String");
 		} else {
 			this._selection = item;
 			this._text = "";
 			const valueDataType = toValueDataType(item);
-			this._emitChange(item.value, valueDataType, item);
+			this._setValue(item.value, valueDataType, item);
 		}
-		this._isDirty = false;
-		this._isEditing = false;
-		this._close();
+		this._endEditing();
 	}
 
 	/**
@@ -870,6 +993,39 @@ export default class FlowResourcePicker extends LightningElement {
 		} else {
 			this._refreshSelection();
 		}
+	}
+
+	/**
+	 * @description Saves a new value and fires `change`, unless the value is unchanged.
+	 * @param {String} value The new value, or null to clear it
+	 * @param {String} valueDataType `reference`, the literal's data type, or null
+	 * @param {Object} selection For references, the chosen item; records add its `objectType` and `isCollection`
+	 */
+	_setValue(value, valueDataType, selection) {
+		// The host's options are always paths, so only the value can change; hosts needn't pass a valueDataType
+		const isSameType = Boolean(this._loadOptions) || valueDataType === this._valueDataType;
+		const isUnchanged = value === this._value && isSameType;
+		if (!isUnchanged) {
+			this._value = value;
+			this._valueDataType = valueDataType;
+			this._dispatchChange(selection);
+		}
+	}
+
+	/**
+	 * @description Shows the options that match the search term, the first `MAX_OPTIONS` of them, with the drilled-into
+	 * item's breadcrumbs
+	 * @param {Object} parent The drilled-into item, or null at the root
+	 * @param {Array} sections The options to search
+	 * @param {String} term The search term
+	 */
+	_showMenu(parent, sections, term) {
+		const matches = filterSections(sections, term);
+		this._matchCount = matches.reduce((count, section) => count + section.items.length, 0);
+		// shortcut: an exact match past MAX_OPTIONS isn't listed, so Enter can't pick it; keep it if that bites
+		this._sections = limitSections(matches, MAX_OPTIONS);
+		this._trail = this._initTrail(parent);
+		this._activeIndex = this._findActiveIndex();
 	}
 
 	/**

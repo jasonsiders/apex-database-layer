@@ -204,10 +204,13 @@ const SCOPES = new WeakMap();
 // Each target's listed values as a set, since every menu item checks them, ex: thousands of objects
 const LISTED_VALUES = new WeakMap();
 
-const GLOBAL_CONSTANTS = [
-	{ value: "$GlobalConstant.False", label: "False", dataType: "Boolean" },
-	{ value: "$GlobalConstant.True", label: "True", dataType: "Boolean" },
-	{ value: "$GlobalConstant.EmptyString", label: "Blank Value (Empty String)", dataType: "String" }
+// Starts every global constant Flow Builder saves, ex: `$GlobalConstant.True`
+export const GLOBAL_CONSTANT_PREFIX = "$GlobalConstant.";
+// Flow Builder's global constants, each with the text a SOQL query definition saves in its place
+export const GLOBAL_CONSTANTS = [
+	{ value: `${GLOBAL_CONSTANT_PREFIX}False`, label: "False", dataType: "Boolean", text: "false" },
+	{ value: `${GLOBAL_CONSTANT_PREFIX}True`, label: "True", dataType: "Boolean", text: "true" },
+	{ value: `${GLOBAL_CONSTANT_PREFIX}EmptyString`, label: "Blank Value (Empty String)", dataType: "String", text: "" }
 ];
 
 /**
@@ -254,9 +257,7 @@ export async function getChildSections(item, context, target, describeObject) {
  */
 export function filterSections(sections, searchTerm) {
 	const term = searchTerm?.trim()?.toLowerCase() ?? "";
-	return sections
-		.map((section) => ({ ...section, items: section.items.filter((item) => matchesSearch(item, term)) }))
-		.filter((section) => section.items.length);
+	return sections.map((section) => filterSection(section, term)).filter((section) => section.items.length);
 }
 
 /**
@@ -267,20 +268,15 @@ export function filterSections(sections, searchTerm) {
  * @returns {Promise<Object>} The matching item, or null if the reference doesn't exist
  */
 export async function resolveItem(path, context, describeObject) {
-	let sections = getRootSections(context, null);
-	let item = null;
-	let value = "";
-	for (const segment of path?.split(".") ?? []) {
-		value = value ? `${value}.${segment}` : segment;
-		const match = findItem(sections, value);
-		item = match ?? item;
-		// The last item's children aren't needed, so its object isn't described
-		if (match && value !== path) {
-			// eslint-disable-next-line no-await-in-loop
-			sections = await getChildSections(match, context, null, describeObject);
-		}
+	const segments = path?.split(".") ?? [];
+	const rootSections = getRootSections(context, null);
+	let step = { item: null, sections: rootSections, value: "" };
+	for (const segment of segments) {
+		// Each step searches the menu the step before it drilled into, so the steps run in order
+		// eslint-disable-next-line no-await-in-loop
+		step = await resolveStep(step, segment, path, context, describeObject);
 	}
-	return item?.value === path ? item : null;
+	return step.item?.value === path ? step.item : null;
 }
 
 /**
@@ -308,15 +304,9 @@ export function parseInput(text) {
 	const isComplete = isReference && trimmed.endsWith("}");
 	const body = isReference ? trimmed.slice(2) : trimmed;
 	const path = isComplete ? body.slice(0, -1) : body;
-	const lastDot = isReference ? path.lastIndexOf(".") : -1;
-	const parentEnd = Math.max(lastDot, 0);
-	return {
-		isReference,
-		isComplete,
-		path,
-		parentPath: path.slice(0, parentEnd),
-		searchTerm: path.slice(lastDot + 1)
-	};
+	// Plain text searches the top of the menu for all of it, dots included
+	const segments = isReference ? splitPath(path) : { parentPath: "", searchTerm: path };
+	return { isReference, isComplete, path, ...segments };
 }
 
 /**
@@ -327,15 +317,25 @@ export function parseInput(text) {
  */
 export function parsePath(text) {
 	const path = text?.trim() ?? "";
-	const lastDot = path.lastIndexOf(".");
 	const hasPath = path !== "";
-	return {
-		isReference: hasPath,
-		isComplete: hasPath && !path.endsWith("."),
-		path,
-		parentPath: path.slice(0, Math.max(lastDot, 0)),
-		searchTerm: path.slice(lastDot + 1)
-	};
+	const isComplete = hasPath && !path.endsWith(".");
+	const segments = splitPath(path);
+	return { isReference: hasPath, isComplete, path, ...segments };
+}
+
+/**
+ * @description Extends a parent's path by one step.
+ * @param {Object} parent The drilled-into item or option, or null at the top
+ * @param {String} name The step's API name
+ * @param {String} label The step's label
+ * @returns {Object} `{ value, pathLabel, trailLabels }`, ex: `Account.Name`, `Account ID > Account Name`, and the
+ * parent's `trailLabels`, if any, then this step's label
+ */
+export function joinPath(parent, name, label) {
+	const value = parent ? `${parent.value}.${name}` : name;
+	const pathLabel = parent ? `${parent.pathLabel} > ${label}` : label;
+	const trailLabels = [...(parent?.trailLabels ?? []), label];
+	return { value, pathLabel, trailLabels };
 }
 
 /**
@@ -409,17 +409,27 @@ export function initSection(label, items, isSorted = true) {
  */
 function applyTarget(sections, target, context) {
 	return sections
-		.map((section) => ({
-			...section,
-			items: section.items
-				.map((item) => ({
-					...item,
-					isSelectable: isAssignable(item, target),
-					isDrillable: canDrill(item, target, context)
-				}))
-				.filter((item) => item.isSelectable || item.isDrillable)
-		}))
+		.map((section) => applyTargetToSection(section, target, context))
 		.filter((section) => section.items.length);
+}
+
+/**
+ * @description Marks each of a section's items as selectable and/or drillable for the target, dropping items that
+ * are neither
+ * @param {Object} section The section to evaluate
+ * @param {Object} target The input being configured. Null includes everything.
+ * @param {Object} context Used to look up action outputs
+ * @returns {Object} The section, with its remaining items
+ */
+function applyTargetToSection(section, target, context) {
+	const items = section.items
+		.map((item) => ({
+			...item,
+			isSelectable: isAssignable(item, target),
+			isDrillable: canDrill(item, target, context)
+		}))
+		.filter((item) => item.isSelectable || item.isDrillable);
+	return { ...section, items };
 }
 
 /**
@@ -428,12 +438,19 @@ function applyTarget(sections, target, context) {
  * @returns {Set} The values
  */
 function toListedValues(picklistValues) {
-	if (!LISTED_VALUES.has(picklistValues)) {
-		const values = picklistValues.map(({ value }) => value);
-		const valueSet = new Set(values);
-		LISTED_VALUES.set(picklistValues, valueSet);
-	}
-	return LISTED_VALUES.get(picklistValues);
+	return LISTED_VALUES.get(picklistValues) ?? cacheListedValues(picklistValues);
+}
+
+/**
+ * @description Builds the values a target lists, as a set, and keeps it for the target's other items
+ * @param {Array} picklistValues The target's `{ value }` options
+ * @returns {Set} The values
+ */
+function cacheListedValues(picklistValues) {
+	const values = picklistValues.map(({ value }) => value);
+	const listedValues = new Set(values);
+	LISTED_VALUES.set(picklistValues, listedValues);
+	return listedValues;
 }
 
 /**
@@ -534,6 +551,15 @@ function initActionItems(builderContext, context, scope) {
 }
 
 /**
+ * @description Builds a global constant's item, without the text only SOQL query definitions save.
+ * @param {Object} constant The global constant's definition
+ * @returns {Object} The global constant's item
+ */
+function initConstantItem(constant) {
+	return initItem({ value: constant.value, label: constant.label, dataType: constant.dataType });
+}
+
+/**
  * @description Builds an item for an object field.
  * @param {Object} field The field's describe
  * @param {Object} parent The record the field belongs to
@@ -541,8 +567,8 @@ function initActionItems(builderContext, context, scope) {
  */
 function initFieldItem(field, parent) {
 	const dataType = FLOW_TYPES_BY_FIELD_TYPE[field.dataType] ?? "String";
-	const value = `${parent.value}.${field.apiName}`;
-	return initItem({ value, label: field.label, pathLabel: `${parent.pathLabel} > ${field.label}`, dataType });
+	const { value, pathLabel } = joinPath(parent, field.apiName, field.label);
+	return initItem({ value, label: field.label, pathLabel, dataType });
 }
 
 /**
@@ -591,17 +617,25 @@ function initFilterItem(filter, source, context) {
  * @returns {Object} `{ label, items }`
  */
 function initGlobal(global) {
+	const parent = initGlobalItem(global);
 	const items = Object.entries(global.fields).flatMap(([dataType, names]) =>
-		names.map((name) =>
-			initItem({
-				value: `${global.value}.${name}`,
-				label: name,
-				pathLabel: `${global.value} > ${name}`,
-				dataType
-			})
-		)
+		initGlobalFields(parent, dataType, names)
 	);
 	return { label: global.label, items };
+}
+
+/**
+ * @description Builds a global variable's fields of one data type as items.
+ * @param {Object} parent The global variable's item
+ * @param {String} dataType The fields' Flow data type
+ * @param {Array} names The fields' API names
+ * @returns {Array} The field items
+ */
+function initGlobalFields(parent, dataType, names) {
+	return names.map((name) => {
+		const { value, pathLabel } = joinPath(parent, name, name);
+		return initItem({ value, label: name, pathLabel, dataType });
+	});
 }
 
 /**
@@ -621,16 +655,16 @@ function initGlobalItem(global) {
 
 /**
  * @description Applies defaults to an item, deriving its icon and drill-down from its data type.
- * @param {Object} props The item's properties
+ * @param {Object} properties The item's properties
  * @returns {Object} The item
  */
-function initItem(props) {
-	const isRecord = props.dataType === SOBJECT;
-	const recordIcon = props.isCollection ? ICON_RECORD_COLLECTION : ICON_RECORD;
-	const typeIcon = TYPE_ICONS[props.dataType] ?? "utility:text";
+function initItem(properties) {
+	const isRecord = properties.dataType === SOBJECT;
+	const recordIcon = properties.isCollection ? ICON_RECORD_COLLECTION : ICON_RECORD;
+	const typeIcon = TYPE_ICONS[properties.dataType] ?? "utility:text";
 	const icon = isRecord ? recordIcon : typeIcon;
 	const drillType = isRecord ? DRILL_RECORD : null;
-	return { icon, isCollection: false, isLiteral: false, drillType, pathLabel: props.label, ...props };
+	return { icon, isCollection: false, isLiteral: false, drillType, pathLabel: properties.label, ...properties };
 }
 
 /**
@@ -653,6 +687,19 @@ function initLoopItems(builderContext, collections, context, scope) {
 				objectType: collection?.objectType
 			});
 		});
+}
+
+/**
+ * @description Builds the item for each Get Records element that stores its output automatically.
+ * @param {Object} builderContext The CPE's builder context
+ * @param {Object} context Supplies the objects' labels, once known
+ * @param {Object} scope Which Get Records elements can run before the element being edited
+ * @returns {Array} The lookup items
+ */
+function initLookupItems(builderContext, context, scope) {
+	return (builderContext.recordLookups ?? [])
+		.filter((lookup) => lookup.storeOutputAutomatically && scope.isUpstream(lookup.name))
+		.map((lookup) => initLookupItem(lookup, context));
 }
 
 /**
@@ -683,21 +730,31 @@ function initLookupItem(lookup, context) {
 function initOutputItems(action, context) {
 	const outputs = context?.automaticOutputVariables?.[action.value] ?? [];
 	return outputs
-		.map((output) => {
-			const dataType = FLOW_TYPES_BY_OUTPUT_TYPE[output.dataType] ?? "String";
-			return initItem({
-				value: `${action.value}.${output.name}`,
-				label: output.label ?? output.name,
-				pathLabel: `${action.pathLabel} > ${output.label ?? output.name}`,
-				dataType,
-				objectType: output.sobjectType,
-				isCollection: output.maxOccurs > 1
-			});
-		})
+		.map((output) => initOutputItem(action, output))
 		.sort(
 			(first, second) =>
 				Number(second.dataType === SOBJECT) - Number(first.dataType === SOBJECT) || compareLabels(first, second)
 		);
+}
+
+/**
+ * @description Builds the item for one of an action's outputs.
+ * @param {Object} action The action's item
+ * @param {Object} output The output, from `automaticOutputVariables`
+ * @returns {Object} The output's item
+ */
+function initOutputItem(action, output) {
+	const dataType = FLOW_TYPES_BY_OUTPUT_TYPE[output.dataType] ?? "String";
+	const label = output.label ?? output.name;
+	const { value, pathLabel } = joinPath(action, output.name, label);
+	return initItem({
+		value,
+		label,
+		pathLabel,
+		dataType,
+		objectType: output.sobjectType,
+		isCollection: output.maxOccurs > 1
+	});
 }
 
 /**
@@ -721,10 +778,11 @@ function initPicklistItem(picklistValue) {
  * @returns {Object} The relationship's item
  */
 function initRelationshipItem(field, parent) {
+	const { value, pathLabel } = joinPath(parent, field.relationshipName, field.label);
 	return initItem({
-		value: `${parent.value}.${field.relationshipName}`,
+		value,
 		label: field.label,
-		pathLabel: `${parent.pathLabel} > ${field.label}`,
+		pathLabel,
 		dataType: SOBJECT,
 		// shortcut: polymorphic lookups (ex: Owner on Case) drill into their first type; list each type if users ask
 		objectType: field.referenceToInfos[0].apiName
@@ -740,9 +798,7 @@ function initResourceSections(context) {
 	const builderContext = context?.builderContext ?? {};
 	const scope = getScope(builderContext, context?.elementName);
 	const variables = (builderContext.variables ?? []).map(initVariableItem);
-	const lookups = (builderContext.recordLookups ?? [])
-		.filter((lookup) => lookup.storeOutputAutomatically && scope.isUpstream(lookup.name))
-		.map((lookup) => initLookupItem(lookup, context));
+	const lookups = initLookupItems(builderContext, context, scope);
 	const filters = initFilterItems(builderContext, [...variables, ...lookups], context, scope);
 	const loops = initLoopItems(builderContext, [...variables, ...lookups, ...filters], context, scope);
 	const triggers = initTriggerItems(builderContext, context);
@@ -758,7 +814,7 @@ function initResourceSections(context) {
 	const simpleVariables = variables.filter((item) => item.dataType !== SOBJECT);
 	const stages = (builderContext.stages ?? []).map(initStageItem);
 	const textTemplates = (builderContext.textTemplates ?? []).map(initTextTemplateItem);
-	const globalConstants = GLOBAL_CONSTANTS.map((constant) => initItem(constant));
+	const globalConstants = GLOBAL_CONSTANTS.map(initConstantItem);
 	const globalVariables = GLOBAL_VARIABLES.map(initGlobalItem);
 	return [
 		// Flow Builder divides quick resources from the rest of the menu
@@ -787,9 +843,9 @@ function initResourceSections(context) {
  * @returns {Array} The screen component items
  */
 function initScreenItems(builderContext, scope) {
-	const flatten = (fields) => fields.flatMap((field) => [field, ...flatten(field.fields ?? [])]);
+	const flattenFields = (fields) => fields.flatMap((field) => [field, ...flattenFields(field.fields ?? [])]);
 	const screens = (builderContext.screens ?? []).filter((screen) => scope.isUpstream(screen.name));
-	const fields = screens.flatMap((screen) => flatten(screen.fields ?? []));
+	const fields = screens.flatMap((screen) => flattenFields(screen.fields ?? []));
 	return fields.filter((field) => field.dataType).map(initTypedItem);
 }
 
@@ -826,13 +882,43 @@ function initTypedItem({ name, dataType }) {
  * @returns {Object} The variable's item
  */
 function initVariableItem(variable) {
+	const isCollection = Boolean(variable.isCollection);
 	return initItem({
 		value: variable.name,
 		label: variable.name,
 		dataType: variable.dataType,
 		objectType: variable.objectType,
-		isCollection: Boolean(variable.isCollection)
+		isCollection
 	});
+}
+
+/**
+ * @description Splits a dotted path at its last dot, ex: `accountVar.Na` into `accountVar` and `Na`.
+ * @param {String} path The path
+ * @returns {Object} `{ parentPath, searchTerm }`, where a path without a dot has no parent and is all search term
+ */
+function splitPath(path) {
+	const lastDot = path.lastIndexOf(".");
+	const parentEnd = Math.max(lastDot, 0);
+	return { parentPath: path.slice(0, parentEnd), searchTerm: path.slice(lastDot + 1) };
+}
+
+/**
+ * @description Resolves one more segment of a reference, drilling into the item it matches
+ * @param {Object} step `{ item, sections, value }`: the last item matched, the menu to search, and the path so far
+ * @param {String} segment The next segment, ex: `Owner`
+ * @param {String} path The whole reference
+ * @param {Object} context `{ builderContext, automaticOutputVariables, objectLabels }`
+ * @param {Function} describeObject Resolves an object's describe, given its API name
+ * @returns {Promise<Object>} The step after this segment
+ */
+async function resolveStep(step, segment, path, context, describeObject) {
+	const value = step.value ? `${step.value}.${segment}` : segment;
+	const match = findItem(step.sections, value);
+	// The last item's children aren't needed, so its object isn't described
+	const isParent = Boolean(match) && value !== path;
+	const sections = isParent ? await getChildSections(match, context, null, describeObject) : step.sections;
+	return { item: match ?? step.item, sections, value };
 }
 
 /**
@@ -843,6 +929,17 @@ function initVariableItem(variable) {
  */
 function matchesSearch(item, term) {
 	return `${item.label}\n${item.value}\n${item.drillValue ?? ""}`.toLowerCase().includes(term);
+}
+
+/**
+ * @description Narrows a section to items whose label or value contains the search term.
+ * @param {Object} section The section to filter
+ * @param {String} term Lowercase search term
+ * @returns {Object} The section, with only its matching items
+ */
+function filterSection(section, term) {
+	const items = section.items.filter((item) => matchesSearch(item, term));
+	return { ...section, items };
 }
 
 /**
@@ -875,16 +972,33 @@ function resolveOutput(reference, context) {
  * @returns {Set} The API names of elements that lead to the target; includes the target if it's in a loop
  */
 function findSources(elements, target) {
-	const sourcesByTarget = new Map();
-	elements.forEach((element) => {
-		getTargets(element).forEach((next) => {
-			const sources = sourcesByTarget.get(next) ?? [];
-			sourcesByTarget.set(next, [...sources, element.name]);
-		});
-	});
+	const sourcesByTarget = mapSourcesByTarget(elements);
 	const getSources = (name) => sourcesByTarget.get(name) ?? [];
 	const firstSources = getSources(target);
-	return walk(firstSources, getSources);
+	return findReachableNames(firstSources, getSources);
+}
+
+/**
+ * @description Indexes the flow's connectors backwards, so a walk can follow them from an element to its sources
+ * @param {Array} elements Every element in the flow
+ * @returns {Map} The API names of the elements that connect to each element, by its API name
+ */
+function mapSourcesByTarget(elements) {
+	const sourcesByTarget = new Map();
+	elements.forEach((element) => indexSources(sourcesByTarget, element));
+	return sourcesByTarget;
+}
+
+/**
+ * @description Records an element as a source of each element it connects to
+ * @param {Map} sourcesByTarget The sources found so far, by their target's API name
+ * @param {Object} element A flow element
+ */
+function indexSources(sourcesByTarget, element) {
+	getTargets(element).forEach((targetName) => {
+		const sources = sourcesByTarget.get(targetName) ?? [];
+		sourcesByTarget.set(targetName, [...sources, element.name]);
+	});
 }
 
 /**
@@ -900,7 +1014,7 @@ function findLoopBody(elementsByName, loop) {
 		// Reaching the loop again ends an iteration
 		return name === loop.name ? [] : getTargets(element);
 	};
-	const body = walk(firstTargets, getNext);
+	const body = findReachableNames(firstTargets, getNext);
 	body.delete(loop.name);
 	return body;
 }
@@ -930,16 +1044,27 @@ function getTargets(element) {
  * @param {Function} getNext Lists the API names one step on from an element
  * @returns {Set} The API names reached, including the first ones
  */
-function walk(firstNames, getNext) {
+function findReachableNames(firstNames, getNext) {
 	const reached = new Set(firstNames);
 	const queue = [...reached];
 	// An index, not shift(), keeps the walk linear in large flows
 	for (let index = 0; index < queue.length; index++) {
-		const unseen = getNext(queue[index]).filter((name) => !reached.has(name));
-		unseen.forEach((name) => reached.add(name));
-		queue.push(...unseen);
+		visitElement(queue[index], getNext, reached, queue);
 	}
 	return reached;
+}
+
+/**
+ * @description Takes one step on from an element, queueing the API names the walk hasn't reached yet
+ * @param {String} name The element's API name
+ * @param {Function} getNext Lists the API names one step on from an element
+ * @param {Set} reached The API names reached so far
+ * @param {Array} queue The API names still to step on from
+ */
+function visitElement(name, getNext, reached, queue) {
+	const unseen = getNext(name).filter((nextName) => !reached.has(nextName));
+	unseen.forEach((nextName) => reached.add(nextName));
+	queue.push(...unseen);
 }
 
 /**
@@ -958,12 +1083,24 @@ function initScope(builderContext, elementName) {
 	const isKnown = Boolean(elementName) && elementsByName.has(elementName);
 	const sources = isKnown ? findSources(elements, elementName) : null;
 	const loops = sources ? (builderContext.loops ?? []) : [];
-	const containingLoops = loops.filter((loop) => findLoopBody(elementsByName, loop).has(elementName));
-	const loopNames = new Set(containingLoops.map((loop) => loop.name));
+	const loopNames = findContainingLoopNames(loops, elementsByName, elementName);
 	return {
 		isInLoop: (loop) => !sources || loopNames.has(loop.name),
 		isUpstream: (name) => !sources || sources.has(name)
 	};
+}
+
+/**
+ * @description Finds the loops whose "For Each" path contains an element
+ * @param {Array} loops The flow's loops
+ * @param {Map} elementsByName Every element in the flow, by API name
+ * @param {String} elementName The element's API name
+ * @returns {Set} The API names of the loops that contain the element
+ */
+function findContainingLoopNames(loops, elementsByName, elementName) {
+	const containingLoops = loops.filter((loop) => findLoopBody(elementsByName, loop).has(elementName));
+	const containingLoopNames = containingLoops.map((loop) => loop.name);
+	return new Set(containingLoopNames);
 }
 
 /**
@@ -998,7 +1135,8 @@ function initTriggerItems(builderContext, context) {
 		{ value: "$Record__Prior", label: `Prior Values of Triggering ${objectLabel}` }
 	];
 	const count = hasPriorValues ? 2 : 1;
-	return (start.object ? triggers.slice(0, count) : []).map((trigger) =>
+	const availableTriggers = start.object ? triggers.slice(0, count) : [];
+	return availableTriggers.map((trigger) =>
 		initItem({
 			...trigger,
 			pathLabel: trigger.value,

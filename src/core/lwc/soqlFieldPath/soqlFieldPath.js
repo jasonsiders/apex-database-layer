@@ -48,7 +48,7 @@ export default class SoqlFieldPath extends LightningElement {
 	 * @param {String} parentPath The relationships drilled into
 	 * @returns {Promise<Object>} `{ parent, sections }`
 	 */
-	loadOptions = (parentPath) => getFieldOptions(this.objectApiName, parentPath, this.filter, this.storedFields);
+	_loadOptions = (parentPath) => getFieldOptions(this.objectApiName, parentPath, this.filter, this.storedFields);
 
 	// **** HANDLERS **** //
 	/**

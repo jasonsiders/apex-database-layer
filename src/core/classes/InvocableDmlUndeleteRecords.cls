@@ -1,18 +1,9 @@
-/**
- * @description Flow action that undeletes records via `DatabaseLayer.Dml`, exposing the access level and all-or-none
- * behavior
- */
+/** @description Lets flows undelete records via `DatabaseLayer.Dml`, with access level and all-or-none options */
 public inherited sharing class InvocableDmlUndeleteRecords extends InvocableDml {
-	/** @description Only the invocable method creates instances, so callers go through it, like Flow does **/
-	@SuppressWarnings('PMD.EmptyStatementBlock')
-	private InvocableDmlUndeleteRecords() {
-		// Nothing to initialize
-	}
-
 	// **** PUBLIC **** //
 	/**
-	 * @description Undeletes every input's records in a single DML operation, using the first input's settings, so a
-	 * bulk run can't exhaust the DML statement limit
+	 * @description Undeletes every input's records in one DML operation, so a bulk run can't exhaust the DML limit
+	 * One operation takes one set of settings, so the first input's apply to all
 	 * @param inputs One input per flow interview
 	 * @return One output per input, in the same order
 	 */
@@ -27,7 +18,6 @@ public inherited sharing class InvocableDmlUndeleteRecords extends InvocableDml 
 		return new InvocableDmlUndeleteRecords()?.run(inputs);
 	}
 
-	// **** PROTECTED **** //
 	/**
 	 * @description Goes through DatabaseLayer.Dml, so plugins and MockDml apply to flows too
 	 * @param records The records to undelete
@@ -39,5 +29,10 @@ public inherited sharing class InvocableDmlUndeleteRecords extends InvocableDml 
 		System.AccessLevel accessLevel = settings?.getAccessLevel();
 		List<Database.UndeleteResult> results = DatabaseLayer.Dml?.doUndelete(records, allOrNone, accessLevel);
 		return InvocableDmlResult.fromList(results);
+	}
+
+	// **** PRIVATE **** //
+	/** @description Only the invocable method creates instances, so callers go through it, like Flow does */
+	private InvocableDmlUndeleteRecords() {
 	}
 }

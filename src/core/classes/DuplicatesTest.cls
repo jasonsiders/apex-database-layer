@@ -1,8 +1,7 @@
 /**
- * @description Tests for Duplicates wrapper functionality.
- * Note: Full integration tests require Datacloud API access and duplicate rules configured in the org.
+ * @description Tests for Duplicates wrapper functionality
+ * Note: Full integration tests require Datacloud API access and duplicate rules configured in the org
  */
-@SuppressWarnings('PMD.ApexUnitTestClassShouldHaveRunAs')
 @IsTest
 private class DuplicatesTest {
 	private static final String TEST_ACCOUNT_NAME;
@@ -24,37 +23,18 @@ private class DuplicatesTest {
 		TEST_ZIP = '98765';
 	}
 
-	@TestSetup
-	private static void setup() {
-		// Create test records which would (normally) trip standard duplicate rules:
-		Account account = new Account(
-			BillingCity = TEST_CITY,
-			BillingPostalCode = TEST_ZIP,
-			BillingStreet = TEST_STREET,
-			Name = TEST_ACCOUNT_NAME,
-			ShippingCity = TEST_CITY,
-			ShippingPostalCode = TEST_ZIP,
-			ShippingStreet = TEST_STREET
-		);
-		Account duplicate = account?.clone();
-		// Bypass the duplicate rules on insert:
-		Database.DmlOptions options = new Database.DmlOptions();
-		options.DuplicateRuleHeader.allowSave = true;
-		// DmlOptions default to partial success; fail setup loudly if the subscriber org rejects the fixture:
-		options.OptAllOrNone = true;
-		// From API 67.0 DML defaults to user mode, so system mode keeps the running user's FLS out of it:
-		Database.insert(new List<Account>{ account, duplicate }, options, System.AccessLevel.SYSTEM_MODE);
-	}
-
+	// **** TESTS **** //
 	@IsTest
 	private static void shouldFindDuplicatesForMultipleRecords() {
+		List<Account> accounts = testAccounts;
+
 		Test.startTest();
-		List<Duplicates.FindDuplicatesResult> results = DatabaseLayer.Duplicates.findDuplicates(testAccounts);
+		List<Duplicates.FindDuplicatesResult> results = DatabaseLayer.Duplicates.findDuplicates(accounts);
 		Test.stopTest();
 
-		Assert.areEqual(testAccounts?.size(), results?.size(), 'Wrong # of FindDuplicatesResults');
+		Assert.areEqual(accounts?.size(), results?.size(), 'Wrong # of FindDuplicatesResults');
 		for (Duplicates.FindDuplicatesResult result : results) {
-			DuplicatesTest.assertOutputIsCorrect(result);
+			DuplicatesTest.assertFindResultIsCorrect(result);
 		}
 	}
 
@@ -68,7 +48,7 @@ private class DuplicatesTest {
 
 		Assert.areEqual(testAccountIds?.size(), results?.size(), 'Wrong # of FindDuplicatesResults');
 		for (Duplicates.FindDuplicatesResult result : results) {
-			DuplicatesTest.assertOutputIsCorrect(result);
+			DuplicatesTest.assertFindResultIsCorrect(result);
 		}
 	}
 
@@ -81,7 +61,7 @@ private class DuplicatesTest {
 		Test.stopTest();
 
 		Assert.isNotNull(result, 'Did not return a FindDuplicatesResult');
-		DuplicatesTest.assertOutputIsCorrect(result);
+		DuplicatesTest.assertFindResultIsCorrect(result);
 	}
 
 	@IsTest
@@ -93,129 +73,183 @@ private class DuplicatesTest {
 		Test.stopTest();
 
 		Assert.isNotNull(result, 'Did not return a FindDuplicatesResult');
-		DuplicatesTest.assertOutputIsCorrect(result);
+		DuplicatesTest.assertFindResultIsCorrect(result);
 	}
 
 	// **** HELPER **** //
-	@SuppressWarnings('PMD.NcssMethodCount,PMD.NcssCount')
-	private static void assertOutputIsCorrect(Duplicates.FindDuplicatesResult findResult) {
+	/** @description Inserts two identical Accounts, which would normally trip the standard duplicate rules */
+	@TestSetup
+	private static void insertDuplicateAccounts() {
+		Account account = new Account(
+			BillingCity = TEST_CITY,
+			BillingPostalCode = TEST_ZIP,
+			BillingStreet = TEST_STREET,
+			Name = TEST_ACCOUNT_NAME,
+			ShippingCity = TEST_CITY,
+			ShippingPostalCode = TEST_ZIP,
+			ShippingStreet = TEST_STREET
+		);
+		Account duplicate = account?.clone();
+		List<Account> accounts = new List<Account>{ account, duplicate };
+		Database.DmlOptions options = DuplicatesTest.initDmlOptions();
+		// From API 67.0 DML defaults to user mode, so system mode keeps the running user's FLS out of it:
+		Database.insert(accounts, options, System.AccessLevel.SYSTEM_MODE);
+	}
+
+	/**
+	 * @description Saves the Accounts despite the duplicate rules they trip
+	 * @return The options for inserting the duplicate Accounts
+	 */
+	private static Database.DmlOptions initDmlOptions() {
+		Database.DmlOptions options = new Database.DmlOptions();
+		options.DuplicateRuleHeader.allowSave = true;
+		// DmlOptions default to partial success; fail setup loudly if the subscriber org rejects the fixture:
+		options.OptAllOrNone = true;
+		return options;
+	}
+
+	/**
+	 * @description Checks that a wrapper and everything under it match the native Datacloud result it wraps
+	 * @param findResult The wrapper to check
+	 */
+	private static void assertFindResultIsCorrect(Duplicates.FindDuplicatesResult findResult) {
 		Datacloud.FindDuplicatesResult nativeFindResult = findResult?.toDatacloudType();
-		Assert.isNotNull(nativeFindResult, 'Missing underlying Datacloud.FindDuplicateResult');
+		Assert.isNotNull(nativeFindResult, 'Missing underlying Datacloud.FindDuplicatesResult');
 		Assert.areEqual(
 			nativeFindResult?.getErrors()?.size(),
 			findResult?.getErrors()?.size(),
 			'Wrong # of getErrors() values'
 		);
 		Assert.areEqual(nativeFindResult?.isSuccess(), findResult?.isSuccess(), 'Wrong isSuccess() value');
-		List<Duplicates.DuplicateResult> dupeResults = findResult?.getDuplicateResults();
+		List<Duplicates.DuplicateResult> duplicateResults = findResult?.getDuplicateResults();
 		Assert.areEqual(
 			nativeFindResult?.getDuplicateResults()?.size(),
-			dupeResults?.size(),
+			duplicateResults?.size(),
 			'Wrong # of DuplicateResults'
 		);
-		for (Duplicates.DuplicateResult dupeResult : dupeResults) {
-			Datacloud.DuplicateResult nativeDupeResult = dupeResult?.toDatacloudType();
-			Assert.isNotNull(nativeDupeResult, 'Missing underlying Datacloud.DuplicateResult');
-			Assert.areEqual(
-				nativeDupeResult?.getDuplicateRule(),
-				dupeResult?.getDuplicateRule(),
-				'Wrong getDuplicateRule() value'
-			);
-			Assert.areEqual(
-				nativeDupeResult?.getDuplicateRuleEntityType(),
-				dupeResult?.getDuplicateRuleEntityType(),
-				'Wrong getDuplicateRuleEntityType() value'
-			);
-			Assert.areEqual(
-				nativeDupeResult?.getErrorMessage(),
-				dupeResult?.getErrorMessage(),
-				'Wrong getErrorMessage() value'
-			);
-			Assert.areEqual(nativeDupeResult?.isAllowSave(), dupeResult?.isAllowSave(), 'Wrong isAllowSave() value');
-			List<Duplicates.MatchResult> matchResults = dupeResult?.getMatchResults();
-			Assert.areEqual(
-				matchResults?.size(),
-				nativeDupeResult?.getMatchResults()?.size(),
-				'Wrong # of MatchResults'
-			);
-			for (Duplicates.MatchResult matchResult : matchResults) {
-				Datacloud.MatchResult nativeMatchResult = matchResult?.toDatacloudType();
-				Assert.isNotNull(nativeMatchResult, 'Missing underlying Datacloud.MatchResult');
-				Assert.areEqual(
-					nativeMatchResult?.getEntityType(),
-					matchResult?.getEntityType(),
-					'Wrong getEntityType() value'
-				);
-				Assert.areEqual(
-					nativeMatchResult?.getErrors()?.size(),
-					matchResult?.getErrors()?.size(),
-					'Wrong # of getErrors() values'
-				);
-				Assert.areEqual(
-					nativeMatchResult?.getMatchEngine(),
-					matchResult?.getMatchEngine(),
-					'Wrong getMatchEngine() value'
-				);
-				Assert.areEqual(nativeMatchResult?.getRule(), matchResult?.getRule(), 'Wrong getRule() value');
-				Assert.areEqual(nativeMatchResult?.getSize(), matchResult?.getSize(), 'Wrong getSize() value');
-				Assert.areEqual(nativeMatchResult?.isSuccess(), matchResult?.isSuccess(), 'Wrong isSuccess() value');
-				List<Duplicates.MatchRecord> matchRecords = matchResult?.getMatchRecords();
-				Assert.areEqual(
-					nativeMatchResult?.getMatchRecords()?.size(),
-					matchRecords?.size(),
-					'Wrong # of MatchRecords'
-				);
-				for (Duplicates.MatchRecord matchRecord : matchRecords) {
-					Datacloud.MatchRecord nativeMatchRecord = matchRecord?.toDatacloudType();
-					Assert.isNotNull(nativeMatchRecord, 'Missing underlying Datacloud.MatchRecord');
-					Assert.areEqual(
-						nativeMatchRecord?.getMatchConfidence(),
-						matchRecord?.getMatchConfidence(),
-						'Wrong getMatchConfidence() value'
-					);
-					Assert.areEqual(
-						nativeMatchRecord?.getRecord()?.Id,
-						matchRecord?.getRecord()?.Id,
-						'Wrong getRecord() value'
-					);
-					List<Duplicates.AdditionalInformationMap> additionalInfos = matchRecord?.getAdditionalInformation();
-					Assert.areEqual(
-						nativeMatchRecord?.getAdditionalInformation()?.size(),
-						additionalInfos?.size(),
-						'Wrong # of AdditionalInformationMaps'
-					);
-					for (Duplicates.AdditionalInformationMap additionalInfo : additionalInfos) {
-						Datacloud.AdditionalInformationMap nativeAdditionalInfo = additionalInfo?.toDatacloudType();
-						Assert.isNotNull(nativeAdditionalInfo, 'Missing underlying Datacloud.AdditionalInformationMap');
-						Assert.areEqual(
-							nativeAdditionalInfo?.getName(),
-							additionalInfo?.getName(),
-							'Wrong getName() value'
-						);
-						Assert.areEqual(
-							nativeAdditionalInfo?.getValue(),
-							additionalInfo?.getValue(),
-							'Wrong getValue() value'
-						);
-					}
-					List<Duplicates.FieldDiff> fieldDiffs = matchRecord?.getFieldDiffs();
-					Assert.areEqual(
-						nativeMatchRecord?.getFieldDiffs()?.size(),
-						fieldDiffs?.size(),
-						'Wrong # of FieldDiffs'
-					);
-					for (Duplicates.FieldDiff fieldDiff : fieldDiffs) {
-						Datacloud.FieldDiff nativeFieldDiff = fieldDiff?.toDatacloudType();
-						Assert.isNotNull(nativeFieldDiff, 'Missing underlying Datacloud.FieldDiff');
-						Assert.areEqual(
-							nativeFieldDiff?.getDifference(),
-							fieldDiff?.getDifference(),
-							'Wrong getDifference() value'
-						);
-						Assert.areEqual(nativeFieldDiff?.getName(), fieldDiff?.getName(), 'Wrong getName() value');
-					}
-				}
-			}
+		for (Duplicates.DuplicateResult duplicateResult : duplicateResults) {
+			DuplicatesTest.assertDuplicateResultIsCorrect(duplicateResult);
 		}
+	}
+
+	/**
+	 * @description Checks that a DuplicateResult and its match results match the native result
+	 * @param duplicateResult The wrapper to check
+	 */
+	private static void assertDuplicateResultIsCorrect(Duplicates.DuplicateResult duplicateResult) {
+		Datacloud.DuplicateResult nativeDuplicateResult = duplicateResult?.toDatacloudType();
+		Assert.isNotNull(nativeDuplicateResult, 'Missing underlying Datacloud.DuplicateResult');
+		Assert.areEqual(
+			nativeDuplicateResult?.getDuplicateRule(),
+			duplicateResult?.getDuplicateRule(),
+			'Wrong getDuplicateRule() value'
+		);
+		Assert.areEqual(
+			nativeDuplicateResult?.getDuplicateRuleEntityType(),
+			duplicateResult?.getDuplicateRuleEntityType(),
+			'Wrong getDuplicateRuleEntityType() value'
+		);
+		Assert.areEqual(
+			nativeDuplicateResult?.getErrorMessage(),
+			duplicateResult?.getErrorMessage(),
+			'Wrong getErrorMessage() value'
+		);
+		Assert.areEqual(
+			nativeDuplicateResult?.isAllowSave(),
+			duplicateResult?.isAllowSave(),
+			'Wrong isAllowSave() value'
+		);
+		List<Duplicates.MatchResult> matchResults = duplicateResult?.getMatchResults();
+		Assert.areEqual(
+			nativeDuplicateResult?.getMatchResults()?.size(),
+			matchResults?.size(),
+			'Wrong # of MatchResults'
+		);
+		for (Duplicates.MatchResult matchResult : matchResults) {
+			DuplicatesTest.assertMatchResultIsCorrect(matchResult);
+		}
+	}
+
+	/**
+	 * @description Checks that a MatchResult and its match records match the native result
+	 * @param matchResult The wrapper to check
+	 */
+	private static void assertMatchResultIsCorrect(Duplicates.MatchResult matchResult) {
+		Datacloud.MatchResult nativeMatchResult = matchResult?.toDatacloudType();
+		Assert.isNotNull(nativeMatchResult, 'Missing underlying Datacloud.MatchResult');
+		Assert.areEqual(
+			nativeMatchResult?.getEntityType(),
+			matchResult?.getEntityType(),
+			'Wrong getEntityType() value'
+		);
+		Assert.areEqual(
+			nativeMatchResult?.getErrors()?.size(),
+			matchResult?.getErrors()?.size(),
+			'Wrong # of getErrors() values'
+		);
+		Assert.areEqual(
+			nativeMatchResult?.getMatchEngine(),
+			matchResult?.getMatchEngine(),
+			'Wrong getMatchEngine() value'
+		);
+		Assert.areEqual(nativeMatchResult?.getRule(), matchResult?.getRule(), 'Wrong getRule() value');
+		Assert.areEqual(nativeMatchResult?.getSize(), matchResult?.getSize(), 'Wrong getSize() value');
+		Assert.areEqual(nativeMatchResult?.isSuccess(), matchResult?.isSuccess(), 'Wrong isSuccess() value');
+		List<Duplicates.MatchRecord> matchRecords = matchResult?.getMatchRecords();
+		Assert.areEqual(nativeMatchResult?.getMatchRecords()?.size(), matchRecords?.size(), 'Wrong # of MatchRecords');
+		for (Duplicates.MatchRecord matchRecord : matchRecords) {
+			DuplicatesTest.assertMatchRecordIsCorrect(matchRecord);
+		}
+	}
+
+	/**
+	 * @description Checks that a MatchRecord, its additional information, and its field diffs match the native record
+	 * @param matchRecord The wrapper to check
+	 */
+	private static void assertMatchRecordIsCorrect(Duplicates.MatchRecord matchRecord) {
+		Datacloud.MatchRecord nativeMatchRecord = matchRecord?.toDatacloudType();
+		Assert.isNotNull(nativeMatchRecord, 'Missing underlying Datacloud.MatchRecord');
+		Assert.areEqual(
+			nativeMatchRecord?.getMatchConfidence(),
+			matchRecord?.getMatchConfidence(),
+			'Wrong getMatchConfidence() value'
+		);
+		Assert.areEqual(nativeMatchRecord?.getRecord()?.Id, matchRecord?.getRecord()?.Id, 'Wrong getRecord() value');
+		List<Duplicates.AdditionalInformationMap> additionalInformation = matchRecord?.getAdditionalInformation();
+		Assert.areEqual(
+			nativeMatchRecord?.getAdditionalInformation()?.size(),
+			additionalInformation?.size(),
+			'Wrong # of AdditionalInformationMaps'
+		);
+		for (Duplicates.AdditionalInformationMap informationMap : additionalInformation) {
+			DuplicatesTest.assertAdditionalInformationIsCorrect(informationMap);
+		}
+		List<Duplicates.FieldDiff> fieldDiffs = matchRecord?.getFieldDiffs();
+		Assert.areEqual(nativeMatchRecord?.getFieldDiffs()?.size(), fieldDiffs?.size(), 'Wrong # of FieldDiffs');
+		for (Duplicates.FieldDiff fieldDiff : fieldDiffs) {
+			DuplicatesTest.assertFieldDiffIsCorrect(fieldDiff);
+		}
+	}
+
+	/**
+	 * @description Checks that an AdditionalInformationMap matches the native map
+	 * @param informationMap The wrapper to check
+	 */
+	private static void assertAdditionalInformationIsCorrect(Duplicates.AdditionalInformationMap informationMap) {
+		Datacloud.AdditionalInformationMap nativeInformationMap = informationMap?.toDatacloudType();
+		Assert.isNotNull(nativeInformationMap, 'Missing underlying Datacloud.AdditionalInformationMap');
+		Assert.areEqual(nativeInformationMap?.getName(), informationMap?.getName(), 'Wrong getName() value');
+		Assert.areEqual(nativeInformationMap?.getValue(), informationMap?.getValue(), 'Wrong getValue() value');
+	}
+
+	/**
+	 * @description Checks that a FieldDiff matches the native diff
+	 * @param fieldDiff The wrapper to check
+	 */
+	private static void assertFieldDiffIsCorrect(Duplicates.FieldDiff fieldDiff) {
+		Datacloud.FieldDiff nativeFieldDiff = fieldDiff?.toDatacloudType();
+		Assert.isNotNull(nativeFieldDiff, 'Missing underlying Datacloud.FieldDiff');
+		Assert.areEqual(nativeFieldDiff?.getDifference(), fieldDiff?.getDifference(), 'Wrong getDifference() value');
+		Assert.areEqual(nativeFieldDiff?.getName(), fieldDiff?.getName(), 'Wrong getName() value');
 	}
 }
