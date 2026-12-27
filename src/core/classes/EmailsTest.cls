@@ -299,9 +299,14 @@ private class EmailsTest {
 		List<String> bodies = new List<String>{ 'Testing' };
 
 		Test.startTest();
-		DatabaseLayer.Emails.renderEmailTemplate(null, null, bodies);
+		List<Emails.RenderEmailTemplateBodyResult> results = DatabaseLayer.Emails.renderEmailTemplate(
+			null,
+			null,
+			bodies
+		);
 		Test.stopTest();
 
+		Assert.areEqual(true, results?.get(0)?.getSuccess(), 'Render failed: ' + results?.get(0)?.getErrors());
 		DatabaseLayerTestUtils.EmailPluginSpy.assertCalls(1, 0, 1);
 	}
 
@@ -312,16 +317,18 @@ private class EmailsTest {
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.emailInvocations = Limits.getLimitEmailInvocations();
 		List<Messaging.Email> emails = new List<Messaging.Email>{ EmailsTest.initEmail() };
+		Exception caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Emails.sendEmail(emails);
 			Assert.fail('Did not throw a DatabaseLayer.LimitException');
 		} catch (DatabaseLayer.LimitException error) {
-			// As expected...
+			caught = error;
 		}
 		Test.stopTest();
 
+		Assert.isNotNull(caught, 'Did not throw');
 		DatabaseLayerTestUtils.EmailPluginSpy.assertCalls(1, 1, 0);
 	}
 

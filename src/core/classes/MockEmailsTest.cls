@@ -71,7 +71,9 @@ private class MockEmailsTest {
 	@IsTest
 	private static void shouldFailEverySendAfterShouldFail() {
 		MockEmails.shouldFail();
-		List<Messaging.Email> emails = new List<Messaging.Email>{ MockEmailsTest.initEmail('jdoe@example.com.invalid') };
+		List<Messaging.Email> emails = new List<Messaging.Email>{
+			MockEmailsTest.initEmail('jdoe@example.com.invalid')
+		};
 
 		Test.startTest();
 		List<Emails.SendEmailResult> results = DatabaseLayer.Emails.sendEmail(emails, false);
@@ -85,7 +87,9 @@ private class MockEmailsTest {
 	@IsTest
 	private static void shouldSucceedAfterShouldSucceed() {
 		MockEmails.shouldFail();
-		List<Messaging.Email> emails = new List<Messaging.Email>{ MockEmailsTest.initEmail('jdoe@example.com.invalid') };
+		List<Messaging.Email> emails = new List<Messaging.Email>{
+			MockEmailsTest.initEmail('jdoe@example.com.invalid')
+		};
 
 		Test.startTest();
 		MockEmails.shouldSucceed();
@@ -160,7 +164,9 @@ private class MockEmailsTest {
 	private static void shouldCheckTheEmailInvocationLimit() {
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.emailInvocations = Limits.getLimitEmailInvocations();
-		List<Messaging.Email> emails = new List<Messaging.Email>{ MockEmailsTest.initEmail('jdoe@example.com.invalid') };
+		List<Messaging.Email> emails = new List<Messaging.Email>{
+			MockEmailsTest.initEmail('jdoe@example.com.invalid')
+		};
 		Exception caught;
 
 		Test.startTest();
@@ -178,7 +184,9 @@ private class MockEmailsTest {
 
 	@IsTest
 	private static void shouldEraseHistory() {
-		List<Messaging.Email> emails = new List<Messaging.Email>{ MockEmailsTest.initEmail('jdoe@example.com.invalid') };
+		List<Messaging.Email> emails = new List<Messaging.Email>{
+			MockEmailsTest.initEmail('jdoe@example.com.invalid')
+		};
 		Id draftId = MockRecord.initRecordId(EmailMessage.SObjectType);
 		List<Id> draftIds = new List<Id>{ draftId };
 		DatabaseLayer.Emails.sendEmail(emails);

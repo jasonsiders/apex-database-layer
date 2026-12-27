@@ -187,7 +187,11 @@ private class DatabaseLayerLoggerTest {
 		Assert.areEqual('ERROR', entry?.get('loggingLevel'), 'Wrong level');
 		Boolean isExpectedEntry = message?.startsWith('Emails: Error processing RENDER_STORED_EMAIL_TEMPLATE');
 		Assert.isTrue(isExpectedEntry, 'Wrong message: ' + message);
-		Assert.isInstanceOfType(entry?.get('exception'), DatabaseLayer.LimitException.class, 'Did not attach the error');
+		Assert.isInstanceOfType(
+			entry?.get('exception'),
+			DatabaseLayer.LimitException.class,
+			'Did not attach the error'
+		);
 	}
 
 	@IsTest
