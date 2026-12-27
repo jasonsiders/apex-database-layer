@@ -36,7 +36,7 @@ The framework includes two plugins that log each DML, email, and SOQL operation.
 Each logger writes an entry just before and just after each operation, and another when an operation fails:
 
 - DML entries show the operation, ex: `DML: Processed UPDATE`, and the serialized [`Dml.Request`](./The-Dml.Request-Class)
-- Email entries show the operation, ex: `Emails: Processed SEND_EMAIL`, and the serialized [`Emails.Request`](./The-Emails.Request-Class). After entries also show the operation's serialized results
+- Email entries show the operation, ex: `Emails: Processed SEND_EMAIL`, and the serialized [`Emails.Request`](./The-Emails.Request-Class). After entries also show the operation's serialized results, without email bodies or attachments
 - SOQL entries show the operation, ex: `SOQL: Processed QUERY`, and the text of the query
 - Entries for a failed operation also show the `Exception`
 

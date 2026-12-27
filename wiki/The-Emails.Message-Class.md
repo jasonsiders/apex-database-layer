@@ -1,4 +1,4 @@
-Represents one email in a send, in an [`Emails.Request`](./The-Emails.Request-Class).
+Represents one email in a send, in an [`Emails.Request`](./The-Emails.Request-Class). The built-in loggers also log a rendered email from `renderStoredEmailTemplate` as its summary.
 
 This class wraps a `Messaging.Email`, single or mass, and summarizes it. The wrapped email is `transient`, so a JSON-serialized request, ex: in a [built-in logger](./The-Plugin-Framework#built-in-loggers)'s entry, includes each email's summary, but not its bodies or attachments.
 
@@ -17,6 +17,17 @@ Each property is read-only.
 | templateId      | Id                 | The email template.                                                                                                           |
 | toAddresses     | List&lt;String&gt; | The To addresses. `null` for a mass email.                                                                                    |
 | whatId          | Id                 | The record whose merge fields the email uses. `null` for a mass email.                                                        |
+
+## Constructors
+
+### `Emails.Message(Messaging.Email email)`
+
+Wraps a single or mass email, ex: so a plugin can log a rendered email without its bodies or attachments.
+
+```apex
+Emails.Message message = new Emails.Message(email);
+System.debug(JSON.serialize(message));
+```
 
 ## Methods
 

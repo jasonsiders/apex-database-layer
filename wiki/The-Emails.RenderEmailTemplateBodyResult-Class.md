@@ -2,13 +2,16 @@ Represents the result of merging one body in a [`renderEmailTemplate`](./The-Ema
 
 This class wraps `Messaging.RenderEmailTemplateBodyResult`, which tests can't build. `renderEmailTemplate` returns one result per body, in the same order as the bodies.
 
+The merged body is `transient`, so a JSON-serialized result, ex: in a [built-in logger](./The-Plugin-Framework#built-in-loggers)'s entry, includes `abbreviatedBody` but not `mergedBody`. Apex code still reads `mergedBody` in full.
+
 ## Properties
 
-| Property Name | Data Type                                                                                  | Details                                                          |
-| ------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| errors        | List&lt;[Emails.RenderEmailTemplateError](./The-Emails.RenderEmailTemplateError-Class)&gt; | The body's merge errors. `null` when the body merged. Read-only. |
-| mergedBody    | String                                                                                     | The body, with its merge fields replaced. Read-only.             |
-| success       | Boolean                                                                                    | Indicates whether the body merged. Read-only.                    |
+| Property Name   | Data Type                                                                                  | Details                                                                |
+| --------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| abbreviatedBody | String                                                                                     | The first 255 characters of the merged body. Read-only.                |
+| errors          | List&lt;[Emails.RenderEmailTemplateError](./The-Emails.RenderEmailTemplateError-Class)&gt; | The body's merge errors. `null` when the body merged. Read-only.       |
+| mergedBody      | String                                                                                     | The body, with its merge fields replaced. Left out of JSON. Read-only. |
+| success         | Boolean                                                                                    | Indicates whether the body merged. Read-only.                          |
 
 ## Methods
 

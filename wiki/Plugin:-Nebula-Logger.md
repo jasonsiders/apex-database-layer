@@ -60,6 +60,7 @@ After an email operation is processed, the logger adds another `FINEST` entry:
 
 - The operation and the serialized [`Emails.Request`](./The-Emails.Request-Class) are shown in the message body
 - The serialized results (ex., [`Emails.SendEmailResult`](./The-Emails.SendEmailResult-Class)) are shown in the message body. They're never shown in the `Related Records` tab, since Nebula only attaches `Database` result objects there
+- Bodies and attachments are left out. A rendered body shows its `abbreviatedBody`, and a rendered email from `renderStoredEmailTemplate` shows its [`Emails.Message`](./The-Emails.Message-Class) summary
 
 If an exception is thrown during an email operation, the logger adds an `ERROR` entry:
 

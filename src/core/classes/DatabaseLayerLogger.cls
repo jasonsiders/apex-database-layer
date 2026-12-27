@@ -71,8 +71,9 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, Em
 		Boolean isPreAndPostLevelEnabled = this.isEnabled(this.preAndPostLevel);
 		if (isPreAndPostLevelEnabled) {
 			DatabaseLayerLogger.LogEntry entry = this.buildEmailEntry(this.preAndPostLevel, 'Processed', request);
+			Object loggableResults = this.summarizeEmail(results);
 			// Written into the message, since Nebula's databaseResultList only takes Database results
-			entry.addSerialized('Results', results);
+			entry.addSerialized('Results', loggableResults);
 			this.writeEntry(entry);
 		}
 	}
@@ -368,6 +369,15 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, Em
 		String header = 'Emails: ' + action + ' ' + request?.operation;
 		List<String> lines = new List<String>{ header, 'Request:\n' + serializedRequest };
 		return new DatabaseLayerLogger.LogEntry(level, lines);
+	}
+
+	/**
+	 * @description Swaps a rendered email for its summary, so the log leaves out its bodies and attachments
+	 * @param results The operation's results
+	 * @return The summary, if the results are an email; otherwise the results
+	 */
+	private Object summarizeEmail(Object results) {
+		return (results instanceof Messaging.Email) ? new Emails.Message((Messaging.Email) results) : results;
 	}
 
 	/**

@@ -268,11 +268,10 @@ global inherited sharing virtual class Emails {
 		}
 
 		/**
-		 * @description Wraps an email; built by Emails.sendEmail
+		 * @description Wraps an email; built by Emails.sendEmail, and by DatabaseLayerLogger to log a rendered email
 		 * @param email The single or mass email
 		 */
-		@TestVisible
-		private Message(Messaging.Email email) {
+		public Message(Messaging.Email email) {
 			this.email = email;
 			this.massEmail = (email instanceof Messaging.MassEmailMessage) ? (Messaging.MassEmailMessage) email : null;
 			this.singleEmail = (email instanceof Messaging.SingleEmailMessage)
@@ -343,10 +342,16 @@ global inherited sharing virtual class Emails {
 	global virtual class RenderEmailTemplateBodyResult {
 		/** @description The wrapped Messaging result, or null for a mock */
 		private transient Messaging.RenderEmailTemplateBodyResult nativeResult;
+		/** @description The start of the merged body, which serializes in its place, ex: in logs */
+		global String abbreviatedBody {
+			get {
+				return this.mergedBody?.abbreviate(Emails.MAX_BODY_LENGTH);
+			}
+		}
 		/** @description The body's merge errors; null when it merged */
 		global List<Emails.RenderEmailTemplateError> errors { get; protected set; }
-		/** @description The body, with its merge fields replaced */
-		global String mergedBody { get; protected set; }
+		/** @description The body, with its merge fields replaced; transient, so serializing the result leaves it out */
+		global transient String mergedBody { get; protected set; }
 		/** @description Whether the body merged */
 		global Boolean success {
 			get {

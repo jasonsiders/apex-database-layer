@@ -433,6 +433,28 @@ private class EmailsTest {
 		Assert.isTrue(serializedMessage.contains('"numAttachments":2'), 'Did not serialize the summary');
 	}
 
+	@IsTest
+	private static void shouldLeaveMergedBodiesOutOfJson() {
+		String body = 'Testing'.repeat(43);
+		List<String> bodies = new List<String>{ body };
+		List<Emails.RenderEmailTemplateBodyResult> results = DatabaseLayer.Emails.renderEmailTemplate(
+			null,
+			null,
+			bodies
+		);
+
+		Test.startTest();
+		String serializedResults = JSON.serialize(results);
+		Test.stopTest();
+
+		Assert.isFalse(serializedResults.contains(body), 'Serialized the whole body');
+		Emails.RenderEmailTemplateBodyResult result = results?.get(0);
+		Assert.areEqual(body.abbreviate(255), result?.abbreviatedBody, 'Wrong abbreviated body');
+		Assert.areEqual(body, result?.mergedBody, 'Lost the merged body');
+		String serializedPreview = JSON.serialize(result?.abbreviatedBody);
+		Assert.isTrue(serializedResults.contains(serializedPreview), 'Did not serialize the abbreviated body');
+	}
+
 	// **** HELPER **** //
 	/**
 	 * @description Checks that a wrapper reads the same values as the Messaging result it wraps

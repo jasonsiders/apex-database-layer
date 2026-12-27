@@ -195,6 +195,25 @@ private class DatabaseLayerLoggerTest {
 	}
 
 	@IsTest
+	private static void shouldLogARenderedEmailWithoutItsAttachments() {
+		FakeCallableLogger nebula = DatabaseLayerLoggerTest.useFakeNebula(true);
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+		Messaging.EmailFileAttachment attachment = new Messaging.EmailFileAttachment();
+		Blob attachmentBody = Blob.valueOf('AttachmentContent');
+		attachment.setBody(attachmentBody);
+		email.setFileAttachments(new List<Messaging.EmailFileAttachment>{ attachment });
+
+		Test.startTest();
+		DatabaseLayer.Plugins.Emails?.processPostEmail(null, email);
+		Test.stopTest();
+
+		String message = (String) nebula.entries?.get(0)?.get('message');
+		String encodedAttachment = EncodingUtil.base64Encode(attachmentBody);
+		Assert.isFalse(message?.contains(encodedAttachment), 'Logged the attachment: ' + message);
+		Assert.isTrue(message?.contains('"numAttachments":1'), 'Did not log the summary: ' + message);
+	}
+
+	@IsTest
 	private static void shouldLogAtConfiguredLevels() {
 		DatabaseLayerLoggerTest.mockLogLevels('debug', 'WARN');
 		FakeCallableLogger nebula = DatabaseLayerLoggerTest.useFakeNebula(true);
