@@ -207,6 +207,27 @@ global inherited sharing virtual class Emails {
 		SEND_EMAIL_MESSAGE
 	}
 
+	/** @description Plugin hooks that run before, after, and on failure of each email operation */
+	global interface PreAndPostProcessor {
+		/**
+		 * @description Called before running an email operation
+		 * @param request The email request to be processed
+		 */
+		void processPreEmail(Emails.Request request);
+		/**
+		 * @description Called after successfully running an email operation
+		 * @param request The email request that was processed
+		 * @param results The operation's results, or null for a reserve
+		 */
+		void processPostEmail(Emails.Request request, Object results);
+		/**
+		 * @description Called when an email operation throws
+		 * @param request The email request that failed
+		 * @param error The exception that was thrown
+		 */
+		void processEmailError(Emails.Request request, Exception error);
+	}
+
 	/** @description Wraps Messaging.RenderEmailTemplateBodyResult, one body's result, which tests can't build */
 	global virtual class RenderEmailTemplateBodyResult {
 		/** @description The wrapped Messaging result, or null for a mock */
@@ -418,13 +439,21 @@ global inherited sharing virtual class Emails {
 		}
 
 		/**
-		 * @description Runs the operation, once it fits the transaction's limits
+		 * @description Runs the operation between the pre and post email plugins; the error plugin sees any failure
 		 * @return The operation's results, or null for a reserve
 		 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
 		 */
 		protected Object process() {
-			this.checkLimits();
-			return this.runOperation();
+			try {
+				DatabaseLayer.Plugins.Emails?.processPreEmail(this);
+				this.checkLimits();
+				Object results = this.runOperation();
+				DatabaseLayer.Plugins.Emails?.processPostEmail(this, results);
+				return results;
+			} catch (Exception error) {
+				DatabaseLayer.Plugins.Emails?.processEmailError(this, error);
+				throw error;
+			}
 		}
 
 		/**

@@ -4,6 +4,8 @@ global class DatabaseLayerTestUtils {
 	// **** CONSTANTS **** //
 	/** @description Records the calls SamplePlugin's DML hooks receive */
 	public static final PreAndPostProcessorSpy DmlPluginSpy = new PreAndPostProcessorSpy();
+	/** @description Records the calls SamplePlugin's email hooks receive */
+	public static final PreAndPostProcessorSpy EmailPluginSpy = new PreAndPostProcessorSpy();
 	/** @description Records the calls SamplePlugin's SOQL hooks receive */
 	public static final PreAndPostProcessorSpy SoqlPluginSpy = new PreAndPostProcessorSpy();
 
@@ -23,6 +25,15 @@ global class DatabaseLayerTestUtils {
 	global static void initDmlAndSoqlPlugins(String className) {
 		DatabaseLayerTestUtils.mockParameter('DmlPreAndPostProcessor', className);
 		DatabaseLayerTestUtils.mockParameter('SoqlPreAndPostProcessor', className);
+		DatabaseLayer.Plugins.init();
+	}
+
+	/**
+	 * @description Mocks the EmailPreAndPostProcessor parameter, then reloads the plugins
+	 * @param className The fully-qualified Apex class name to use for email pre/post processing
+	 */
+	global static void initEmailPlugin(String className) {
+		DatabaseLayerTestUtils.mockParameter('EmailPreAndPostProcessor', className);
 		DatabaseLayer.Plugins.init();
 	}
 
@@ -215,8 +226,8 @@ global class DatabaseLayerTestUtils {
 		}
 	}
 
-	/** @description A plugin for both DML and SOQL that counts its calls in DmlPluginSpy and SoqlPluginSpy */
-	public virtual class SamplePlugin implements Dml.PreAndPostProcessor, Soql.PreAndPostProcessor {
+	/** @description A plugin for DML, email, and SOQL that counts its calls in each one's spy */
+	public virtual class SamplePlugin implements Dml.PreAndPostProcessor, Emails.PreAndPostProcessor, Soql.PreAndPostProcessor {
 		/**
 		 * @description Counts the call and keeps the request
 		 * @param request The DML request being processed
@@ -244,6 +255,34 @@ global class DatabaseLayerTestUtils {
 		 */
 		public void processDmlError(Dml.Request request, Exception error) {
 			DatabaseLayerTestUtils.DmlPluginSpy.numErrorCalls += 1;
+		}
+
+		/**
+		 * @description Counts the call
+		 * @param request The email request being processed
+		 */
+		public void processPreEmail(Emails.Request request) {
+			// Should be able to serialize the Emails.Request object:
+			JSON.serialize(request, true);
+			DatabaseLayerTestUtils.EmailPluginSpy.numPreCalls += 1;
+		}
+
+		/**
+		 * @description Counts the call
+		 * @param request The email request that was processed
+		 * @param results The results from the email operation
+		 */
+		public void processPostEmail(Emails.Request request, Object results) {
+			DatabaseLayerTestUtils.EmailPluginSpy.numPostCalls += 1;
+		}
+
+		/**
+		 * @description Counts the call
+		 * @param request The email request that failed
+		 * @param error The exception that occurred
+		 */
+		public void processEmailError(Emails.Request request, Exception error) {
+			DatabaseLayerTestUtils.EmailPluginSpy.numErrorCalls += 1;
 		}
 
 		/**

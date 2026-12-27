@@ -1,8 +1,8 @@
 /**
- * @description Shared logic of the built-in loggers, which log each DML and SOQL operation before, after, and on error
+ * @description Shared logic of the built-in loggers, which log each DML, email, and SOQL operation before, after, and on error
  * Register DebugOnly or Nebula as a *PreAndPostProcessor parameter; the Logger*Level parameters set the levels
  */
-public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, Soql.PreAndPostProcessor {
+public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, Emails.PreAndPostProcessor, Soql.PreAndPostProcessor {
 	// **** MEMBERS **** //
 	/** @description The level of entries logged before and after each operation */
 	private final System.LoggingLevel preAndPostLevel;
@@ -45,6 +45,47 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		Boolean isErrorLevelEnabled = this.isEnabled(this.errorLevel);
 		if (isErrorLevelEnabled) {
 			DatabaseLayerLogger.LogEntry entry = this.buildDmlEntry(this.errorLevel, 'Error processing', request);
+			entry.addError(error);
+			this.writeEntry(entry);
+		}
+	}
+
+	/**
+	 * @description Logs an email operation before it runs
+	 * @param request The email request about to run
+	 */
+	public void processPreEmail(Emails.Request request) {
+		Boolean isPreAndPostLevelEnabled = this.isEnabled(this.preAndPostLevel);
+		if (isPreAndPostLevelEnabled) {
+			DatabaseLayerLogger.LogEntry entry = this.buildEmailEntry(this.preAndPostLevel, 'Processing', request);
+			this.writeEntry(entry);
+		}
+	}
+
+	/**
+	 * @description Logs an email operation after it runs, with its results in the message
+	 * @param request The email request that ran
+	 * @param results The operation's results, or null for a reserve
+	 */
+	public void processPostEmail(Emails.Request request, Object results) {
+		Boolean isPreAndPostLevelEnabled = this.isEnabled(this.preAndPostLevel);
+		if (isPreAndPostLevelEnabled) {
+			DatabaseLayerLogger.LogEntry entry = this.buildEmailEntry(this.preAndPostLevel, 'Processed', request);
+			// Written into the message, since Nebula's databaseResultList only takes Database results
+			entry.addSerialized('Results', results);
+			this.writeEntry(entry);
+		}
+	}
+
+	/**
+	 * @description Logs an email operation that failed
+	 * @param request The email request that failed
+	 * @param error The exception the operation threw
+	 */
+	public void processEmailError(Emails.Request request, Exception error) {
+		Boolean isErrorLevelEnabled = this.isEnabled(this.errorLevel);
+		if (isErrorLevelEnabled) {
+			DatabaseLayerLogger.LogEntry entry = this.buildEmailEntry(this.errorLevel, 'Error processing', request);
 			entry.addError(error);
 			this.writeEntry(entry);
 		}
@@ -233,6 +274,7 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 				DatabaseLayer.class,
 				DatabaseLayerLogger.class,
 				Dml.class,
+				Emails.class,
 				MockDml.class,
 				MockRecord.class,
 				MockSoql.class,
@@ -307,6 +349,24 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, So
 		DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(level, lines);
 		entry.records = request?.records;
 		return entry;
+	}
+
+	/**
+	 * @description Starts an entry for an email operation, ex: "Emails: Processed SEND_EMAIL", with its request
+	 * @param level The entry's level
+	 * @param action What is happening to the operation, ex: Processed
+	 * @param request The email request
+	 * @return The entry
+	 */
+	private DatabaseLayerLogger.LogEntry buildEmailEntry(
+		System.LoggingLevel level,
+		String action,
+		Emails.Request request
+	) {
+		String serializedRequest = JSON.serialize(request);
+		String header = 'Emails: ' + action + ' ' + request?.operation;
+		List<String> lines = new List<String>{ header, 'Request:\n' + serializedRequest };
+		return new DatabaseLayerLogger.LogEntry(level, lines);
 	}
 
 	/**

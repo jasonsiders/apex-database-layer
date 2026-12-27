@@ -90,12 +90,30 @@ private class DatabaseLayerPluginsTest {
 	}
 
 	@IsTest
+	private static void shouldShareOnePluginWithTheEmailParameter() {
+		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
+		DatabaseLayerTestUtils.mockParameter('DmlPreAndPostProcessor', pluginName);
+
+		Test.startTest();
+		DatabaseLayerTestUtils.initEmailPlugin(pluginName);
+		Test.stopTest();
+
+		Object dmlPlugin = DatabaseLayer.Plugins.Dml;
+		Object emailPlugin = DatabaseLayer.Plugins.Emails;
+		Assert.isNotNull(emailPlugin, 'Did not load the plugin');
+		Assert.isTrue(dmlPlugin === emailPlugin, 'Loaded a separate instance for each parameter');
+	}
+
+	@IsTest
 	private static void shouldSkipPluginsOfTheWrongType() {
+		DatabaseLayerTestUtils.mockParameter('EmailPreAndPostProcessor', 'Account');
+
 		Test.startTest();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins('Account');
 		Test.stopTest();
 
 		Assert.isNull(DatabaseLayer.Plugins.Dml, 'Loaded a DML plugin of the wrong type');
+		Assert.isNull(DatabaseLayer.Plugins.Emails, 'Loaded an email plugin of the wrong type');
 		Assert.isNull(DatabaseLayer.Plugins.Soql, 'Loaded a SOQL plugin of the wrong type');
 	}
 

@@ -58,7 +58,12 @@ private class DatabaseLayerLoggerTest {
 		FakeCallableLogger nebula = DatabaseLayerLoggerTest.useFakeNebula(true);
 		Test.stopTest();
 
-		List<System.Type> origins = new List<System.Type>{ Dml.class, Soql.class, DatabaseLayerLogger.class };
+		List<System.Type> origins = new List<System.Type>{
+			DatabaseLayerLogger.class,
+			Dml.class,
+			Emails.class,
+			Soql.class
+		};
 		for (System.Type origin : origins) {
 			Boolean isIgnored = nebula.ignoredOrigins?.contains(origin);
 			Assert.isTrue(isIgnored, 'Did not ignore ' + origin);
@@ -138,6 +143,51 @@ private class DatabaseLayerLoggerTest {
 		Boolean isExpectedEntry = message?.startsWith('SOQL: Error processing QUERY');
 		Assert.isTrue(isExpectedEntry, 'Wrong message: ' + message);
 		Assert.isInstanceOfType(entry?.get('exception'), System.QueryException.class, 'Did not attach the error');
+	}
+
+	@IsTest
+	private static void shouldLogEmailOperationsToNebula() {
+		FakeCallableLogger nebula = DatabaseLayerLoggerTest.useFakeNebula(true);
+		List<String> bodies = new List<String>{ 'Testing' };
+
+		Test.startTest();
+		DatabaseLayer.Emails.renderEmailTemplate(null, null, bodies);
+		Test.stopTest();
+
+		Assert.areEqual(2, nebula.entries?.size(), 'Wrong # of entries');
+		Map<String, Object> entry = nebula.entries?.get(1);
+		String message = (String) entry?.get('message');
+		Assert.areEqual('FINEST', entry?.get('loggingLevel'), 'Wrong level');
+		Boolean isExpectedEntry = message?.startsWith('Emails: Processed RENDER_EMAIL_TEMPLATE');
+		Assert.isTrue(isExpectedEntry, 'Wrong message: ' + message);
+		Boolean hasResults = message?.contains('Results:');
+		Assert.isTrue(hasResults, 'Did not write results into the message: ' + message);
+		Boolean hasAttachedResults = entry?.containsKey('databaseResultList');
+		Assert.isFalse(hasAttachedResults, 'Attached results that are not Database results');
+	}
+
+	@IsTest
+	private static void shouldLogFailedEmailOperationsToNebula() {
+		FakeCallableLogger nebula = DatabaseLayerLoggerTest.useFakeNebula(true);
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.queries = Limits.getLimitQueries();
+		Id templateId = MockRecord.initRecordId(EmailTemplate.SObjectType);
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Emails.renderStoredEmailTemplate(templateId, null, null);
+			Assert.fail('A DatabaseLayer.LimitException was not thrown');
+		} catch (DatabaseLayer.LimitException expected) {
+			// As expected...
+		}
+		Test.stopTest();
+
+		Map<String, Object> entry = nebula.entries?.get(1);
+		String message = (String) entry?.get('message');
+		Assert.areEqual('ERROR', entry?.get('loggingLevel'), 'Wrong level');
+		Boolean isExpectedEntry = message?.startsWith('Emails: Error processing RENDER_STORED_EMAIL_TEMPLATE');
+		Assert.isTrue(isExpectedEntry, 'Wrong message: ' + message);
+		Assert.isInstanceOfType(entry?.get('exception'), DatabaseLayer.LimitException.class, 'Did not attach the error');
 	}
 
 	@IsTest
@@ -283,7 +333,7 @@ private class DatabaseLayerLoggerTest {
 	}
 
 	/**
-	 * @description Registers a Nebula logger as both plugins, with a fake CallableLogger in place of Nebula
+	 * @description Registers a Nebula logger as every plugin, with a fake CallableLogger in place of Nebula
 	 * @param hasIgnoreOrigin Whether the fake has the ignoreOrigin action and databaseResultList argument
 	 * @return The fake, which records each call
 	 */
@@ -292,6 +342,7 @@ private class DatabaseLayerLoggerTest {
 		DatabaseLayer.useMocks();
 		DatabaseLayerLogger.Nebula logger = new DatabaseLayerLogger.Nebula(nebula);
 		DatabaseLayer.Plugins.Dml = logger;
+		DatabaseLayer.Plugins.Emails = logger;
 		DatabaseLayer.Plugins.Soql = logger;
 		return nebula;
 	}

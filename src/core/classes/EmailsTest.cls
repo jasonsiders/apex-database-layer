@@ -292,6 +292,39 @@ private class EmailsTest {
 		Assert.areEqual('Hello', result?.subject, 'Wrong subject');
 	}
 
+	@IsTest
+	private static void shouldRunPluginsAroundEachOperation() {
+		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
+		DatabaseLayerTestUtils.initEmailPlugin(pluginName);
+		List<String> bodies = new List<String>{ 'Testing' };
+
+		Test.startTest();
+		DatabaseLayer.Emails.renderEmailTemplate(null, null, bodies);
+		Test.stopTest();
+
+		DatabaseLayerTestUtils.EmailPluginSpy.assertCalls(1, 0, 1);
+	}
+
+	@IsTest
+	private static void shouldRunTheErrorPluginWhenAnOperationFails() {
+		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
+		DatabaseLayerTestUtils.initEmailPlugin(pluginName);
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.emailInvocations = Limits.getLimitEmailInvocations();
+		List<Messaging.Email> emails = new List<Messaging.Email>{ EmailsTest.initEmail() };
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Emails.sendEmail(emails);
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			// As expected...
+		}
+		Test.stopTest();
+
+		DatabaseLayerTestUtils.EmailPluginSpy.assertCalls(1, 1, 0);
+	}
+
 	// **** HELPER **** //
 	/**
 	 * @description Checks that a wrapper reads the same values as the Messaging result it wraps
