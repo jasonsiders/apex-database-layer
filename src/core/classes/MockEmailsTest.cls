@@ -255,6 +255,21 @@ private class MockEmailsTest {
 	}
 
 	@IsTest
+	private static void shouldSendTenDraftsInOneCall() {
+		List<Id> draftIds = new List<Id>{};
+		for (Integer index = 0; index < 10; index++) {
+			Id draftId = MockRecord.initRecordId(EmailMessage.SObjectType);
+			draftIds?.add(draftId);
+		}
+
+		Test.startTest();
+		List<Emails.SendEmailResult> results = DatabaseLayer.Emails.sendEmailMessage(draftIds);
+		Test.stopTest();
+
+		Assert.areEqual(10, results?.size(), 'Wrong # of results');
+	}
+
+	@IsTest
 	private static void shouldKeepADraftsSuccessAfterAFailedRetry() {
 		Id draftId = MockRecord.initRecordId(EmailMessage.SObjectType);
 		List<Id> draftIds = new List<Id>{ draftId };
