@@ -39,6 +39,9 @@ private class InvocableDmlUpsertRecordsTest {
 			new Account(Id = existing?.Id, Name = 'After'),
 			new Account(Name = 'New')
 		};
+		// Tests merging, not access: in USER_MODE, an org user who can't edit these fields fails the test
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
+		first.accessLevel = 'SYSTEM_MODE';
 		InvocableDml.Input second = new InvocableDml.Input();
 		second.record = new Account(Id = existing?.Id, Phone = '555-0100');
 		List<InvocableDml.Input> inputs = new List<InvocableDml.Input>{ first, second };
