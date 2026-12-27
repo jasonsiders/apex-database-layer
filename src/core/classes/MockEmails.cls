@@ -481,7 +481,8 @@ global class MockEmails extends Emails {
 		protected override List<Emails.SendEmailResult> sendEmail() {
 			this.checkList(this.emails);
 			List<MockEmails.Attempt> attempts = new List<MockEmails.Attempt>{};
-			for (Messaging.Email email : this.emails) {
+			for (Emails.Message message : this.emails) {
+				Messaging.Email email = message?.toMessagingType();
 				MockEmails.Attempt attempt = new MockEmails.Attempt(this, email);
 				attempts?.add(attempt);
 			}

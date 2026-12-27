@@ -522,6 +522,8 @@ private class MockEmailsTest {
 		MockEmails.Attempt sendAttempt = recorder.attempts?.get(0);
 		Assert.areEqual(Emails.Operation.SEND_EMAIL, sendAttempt?.request?.operation, 'Wrong send operation');
 		Assert.areEqual(email, sendAttempt?.email, 'Wrong email');
+		Emails.Message message = sendAttempt?.request?.emails?.get(0);
+		Assert.areEqual(email, message?.toMessagingType(), 'Did not wrap the email in the request');
 		Assert.isNull(sendAttempt?.emailMessageId, 'Set a draft on an email');
 		MockEmails.Attempt draftAttempt = recorder.attempts?.get(1);
 		Assert.areEqual(draftId, draftAttempt?.emailMessageId, 'Wrong draft');

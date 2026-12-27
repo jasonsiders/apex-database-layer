@@ -77,6 +77,7 @@
     - [MockDuplicates.SaveBehavior](./The-MockDuplicates.SaveBehavior-Enum)
     - [MockDuplicates.Simulator](./The-MockDuplicates.Simulator-Interface)
 - [**Emails**](./The-Emails-Class)
+    - [Emails.Message](./The-Emails.Message-Class)
     - [Emails.Operation](./The-Emails.Operation-Enum)
     - [Emails.PreAndPostProcessor](./The-Emails.PreAndPostProcessor-Interface)
     - [Emails.RenderEmailTemplateBodyResult](./The-Emails.RenderEmailTemplateBodyResult-Class)

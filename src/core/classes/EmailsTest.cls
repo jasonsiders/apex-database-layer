@@ -356,6 +356,83 @@ private class EmailsTest {
 		DatabaseLayerTestUtils.EmailPluginSpy.assertCalls(1, 1, 0);
 	}
 
+	@IsTest
+	private static void shouldSummarizeASingleEmail() {
+		Messaging.SingleEmailMessage email = EmailsTest.initFullEmail();
+		Id contactId = MockRecord.initRecordId(Contact.SObjectType);
+		email.setTargetObjectId(contactId);
+
+		Test.startTest();
+		Emails.Message message = new Emails.Message(email);
+		Test.stopTest();
+
+		String body = email.getPlainTextBody();
+		Assert.areEqual(body.abbreviate(255), message?.abbreviatedBody, 'Wrong body');
+		Assert.areEqual(email.getBccAddresses(), message?.bccAddresses, 'Wrong Bcc addresses');
+		Assert.areEqual(email.getCcAddresses(), message?.ccAddresses, 'Wrong Cc addresses');
+		Assert.areEqual(2, message?.numAttachments, 'Wrong # of attachments');
+		Assert.areEqual(email.getSubject(), message?.subject, 'Wrong subject');
+		List<Id> targetObjectIds = new List<Id>{ contactId };
+		Assert.areEqual(targetObjectIds, message?.targetObjectIds, 'Wrong target objects');
+		Assert.areEqual(email.getTemplateId(), message?.templateId, 'Wrong template');
+		Assert.areEqual(email.getToAddresses(), message?.toAddresses, 'Wrong To addresses');
+		Assert.areEqual(email.getWhatId(), message?.whatId, 'Wrong what');
+		Assert.areEqual(email, message?.toMessagingType(), 'Wrong email');
+	}
+
+	@IsTest
+	private static void shouldSummarizeAnHtmlBody() {
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+		email.setPlainTextBody(null);
+		email.setHtmlBody('<p>Testing</p>');
+
+		Test.startTest();
+		Emails.Message message = new Emails.Message(email);
+		Test.stopTest();
+
+		Assert.areEqual('<p>Testing</p>', message?.abbreviatedBody, 'Wrong body');
+		Assert.areEqual(0, message?.numAttachments, 'Wrong # of attachments');
+		Assert.isNull(message?.targetObjectIds, 'Wrong target objects');
+	}
+
+	@IsTest
+	private static void shouldSummarizeAMassEmail() {
+		Messaging.MassEmailMessage email = new Messaging.MassEmailMessage();
+		Id contactId = MockRecord.initRecordId(Contact.SObjectType);
+		Id leadId = MockRecord.initRecordId(Lead.SObjectType);
+		List<Id> targetObjectIds = new List<Id>{ contactId, leadId };
+		email.setTargetObjectIds(targetObjectIds);
+		Id templateId = MockRecord.initRecordId(EmailTemplate.SObjectType);
+		email.setTemplateId(templateId);
+
+		Test.startTest();
+		Emails.Message message = new Emails.Message(email);
+		Test.stopTest();
+
+		Assert.areEqual(targetObjectIds, message?.targetObjectIds, 'Wrong target objects');
+		Assert.areEqual(templateId, message?.templateId, 'Wrong template');
+		Assert.isNull(message?.abbreviatedBody, 'A mass email has no body');
+		Assert.isNull(message?.numAttachments, 'A mass email has no attachments');
+		Assert.isNull(message?.toAddresses, 'A mass email has no addresses');
+	}
+
+	@IsTest
+	private static void shouldLeaveBodiesAndAttachmentsOutOfJson() {
+		Messaging.SingleEmailMessage email = EmailsTest.initFullEmail();
+		Emails.Message message = new Emails.Message(email);
+
+		Test.startTest();
+		String serializedMessage = JSON.serialize(message);
+		Test.stopTest();
+
+		String body = email.getPlainTextBody();
+		Assert.isFalse(serializedMessage.contains(body), 'Serialized the whole body');
+		Blob attachmentBody = email.getFileAttachments()?.get(0)?.getBody();
+		String encodedAttachment = EncodingUtil.base64Encode(attachmentBody);
+		Assert.isFalse(serializedMessage.contains(encodedAttachment), 'Serialized the attachment');
+		Assert.isTrue(serializedMessage.contains('"numAttachments":2'), 'Did not serialize the summary');
+	}
+
 	// **** HELPER **** //
 	/**
 	 * @description Checks that a wrapper reads the same values as the Messaging result it wraps
@@ -466,6 +543,30 @@ private class EmailsTest {
 		Blob body = Blob.valueOf('Testing');
 		Attachment attachment = new Attachment(Body = body, Name = 'testing.txt', ParentId = template?.Id);
 		DatabaseLayer.Dml.doInsert(attachment);
+	}
+
+	/**
+	 * @description Builds an email with every field the summary reads: addresses, a 300-character body, and attachments
+	 * @return An unsent email
+	 */
+	private static Messaging.SingleEmailMessage initFullEmail() {
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+		email.setBccAddresses(new List<String>{ 'jsmith@example.com.invalid' });
+		email.setCcAddresses(new List<String>{ 'jjones@example.com.invalid' });
+		String body = 'Testing'.repeat(43);
+		email.setPlainTextBody(body);
+		Id templateId = MockRecord.initRecordId(EmailTemplate.SObjectType);
+		email.setTemplateId(templateId);
+		Id whatId = MockRecord.initRecordId(Account.SObjectType);
+		email.setWhatId(whatId);
+		Messaging.EmailFileAttachment attachment = new Messaging.EmailFileAttachment();
+		Blob attachmentBody = Blob.valueOf('AttachmentContent');
+		attachment.setBody(attachmentBody);
+		attachment.setFileName('testing.txt');
+		email.setFileAttachments(new List<Messaging.EmailFileAttachment>{ attachment });
+		Id documentId = MockRecord.initRecordId(ContentVersion.SObjectType);
+		email.setEntityAttachments(new List<String>{ documentId });
+		return email;
 	}
 
 	/**

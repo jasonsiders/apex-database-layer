@@ -4,6 +4,8 @@
  */
 global inherited sharing virtual class Emails {
 	// **** CONSTANTS **** //
+	/** @description The most characters of a body that Emails.Message summarizes */
+	private static final Integer MAX_BODY_LENGTH = 255;
 	/** @description The most drafts one Messaging.sendEmailMessage call takes */
 	private static final Integer MAX_DRAFTS_PER_SEND = 10;
 
@@ -159,7 +161,7 @@ global inherited sharing virtual class Emails {
 		// Unqualified, since Apex ignores case, so the emails parameter hides the Emails class
 		Emails.Request request = this.initRequest(Operation.SEND_EMAIL);
 		request.allOrNothing = allOrNothing;
-		request.emails = emails;
+		request.emails = this.wrapEmails(emails);
 		return (List<Emails.SendEmailResult>) request?.process();
 	}
 
@@ -199,6 +201,111 @@ global inherited sharing virtual class Emails {
 	 */
 	protected virtual Emails.Request initRequest(Emails.Operation operation) {
 		return new Emails.Request(operation);
+	}
+
+	/** @description One email in a send, whose summary serializes without its bodies or attachments, ex: in logs */
+	global class Message {
+		/** @description The wrapped email; transient, so serializing a request leaves out its bodies and attachments */
+		private transient Messaging.Email email;
+		/** @description The wrapped email, if it's a mass email */
+		private transient Messaging.MassEmailMessage massEmail;
+		/** @description The wrapped email, if it's a single email */
+		private transient Messaging.SingleEmailMessage singleEmail;
+		/** @description The start of the plain text body, or else the HTML body; null for a mass email */
+		global String abbreviatedBody {
+			get {
+				String body = this.singleEmail?.getPlainTextBody() ?? this.singleEmail?.getHtmlBody();
+				return body?.abbreviate(Emails.MAX_BODY_LENGTH);
+			}
+		}
+		/** @description The Bcc addresses; null for a mass email */
+		global List<String> bccAddresses {
+			get {
+				return this.singleEmail?.getBccAddresses();
+			}
+		}
+		/** @description The Cc addresses; null for a mass email */
+		global List<String> ccAddresses {
+			get {
+				return this.singleEmail?.getCcAddresses();
+			}
+		}
+		/** @description The number of file and entity attachments; null for a mass email */
+		global Integer numAttachments {
+			get {
+				return (this.singleEmail != null) ? this.countAttachments() : null;
+			}
+		}
+		/** @description The subject; null for a mass email */
+		global String subject {
+			get {
+				return this.singleEmail?.getSubject();
+			}
+		}
+		/** @description A single email's target object, or a mass email's target objects; null if there are none */
+		global List<Id> targetObjectIds {
+			get {
+				return this.massEmail?.getTargetObjectIds() ?? this.listTargetObjectId();
+			}
+		}
+		/** @description The email template */
+		global Id templateId {
+			get {
+				return this.singleEmail?.getTemplateId() ?? this.massEmail?.getTemplateId();
+			}
+		}
+		/** @description The To addresses; null for a mass email */
+		global List<String> toAddresses {
+			get {
+				return this.singleEmail?.getToAddresses();
+			}
+		}
+		/** @description The record whose merge fields the email uses; null for a mass email */
+		global Id whatId {
+			get {
+				return this.singleEmail?.getWhatId();
+			}
+		}
+
+		/**
+		 * @description Wraps an email; built by Emails.sendEmail
+		 * @param email The single or mass email
+		 */
+		@TestVisible
+		private Message(Messaging.Email email) {
+			this.email = email;
+			this.massEmail = (email instanceof Messaging.MassEmailMessage) ? (Messaging.MassEmailMessage) email : null;
+			this.singleEmail = (email instanceof Messaging.SingleEmailMessage)
+				? (Messaging.SingleEmailMessage) email
+				: null;
+		}
+
+		/**
+		 * @description Unwraps the email, ex: for a plugin or MockEmails; null once the message is deserialized
+		 * @return The wrapped Messaging.Email
+		 */
+		global Messaging.Email toMessagingType() {
+			return this.email;
+		}
+
+		/**
+		 * @description Counts a single email's file and entity attachments
+		 * @return The number of attachments
+		 */
+		private Integer countAttachments() {
+			Integer numFiles = this.singleEmail?.getFileAttachments()?.size() ?? 0;
+			Integer numEntities = this.singleEmail?.getEntityAttachments()?.size() ?? 0;
+			return numFiles + numEntities;
+		}
+
+		/**
+		 * @description Lists a single email's target object
+		 * @return The target object in a list, or null if there is none
+		 */
+		private List<Id> listTargetObjectId() {
+			Id targetObjectId = this.singleEmail?.getTargetObjectId();
+			return (targetObjectId != null) ? new List<Id>{ targetObjectId } : null;
+		}
 	}
 
 	/** @description The Messaging operations a request runs, which plugins and mocks see */
@@ -395,8 +502,8 @@ global inherited sharing virtual class Emails {
 		global List<String> bodies { get; protected set; }
 		/** @description The draft EmailMessage records to send; sendEmailMessage only */
 		global List<Id> emailMessageIds { get; protected set; }
-		/** @description The single and mass emails to send; sendEmail only */
-		global List<Messaging.Email> emails { get; protected set; }
+		/** @description The single and mass emails to send, each wrapped so logs leave out its bodies; sendEmail only */
+		global List<Emails.Message> emails { get; protected set; }
 		/** @description The email template to render; renderStoredEmailTemplate only */
 		global String templateId { get; protected set; }
 		/** @description Whether a render updates the template's usage; renderStoredEmailTemplate only, or null */
@@ -492,7 +599,8 @@ global inherited sharing virtual class Emails {
 		 * @return One result per email
 		 */
 		protected virtual List<Emails.SendEmailResult> sendEmail() {
-			List<Messaging.SendEmailResult> nativeResults = Messaging.sendEmail(this.emails, this.allOrNothing);
+			List<Messaging.Email> nativeEmails = this.unwrapEmails();
+			List<Messaging.SendEmailResult> nativeResults = Messaging.sendEmail(nativeEmails, this.allOrNothing);
 			return this.wrap(nativeResults);
 		}
 
@@ -574,6 +682,19 @@ global inherited sharing virtual class Emails {
 		}
 
 		/**
+		 * @description Unwraps each email to send
+		 * @return The emails, in the same order; null if the list is, so Messaging throws its null list exception
+		 */
+		private List<Messaging.Email> unwrapEmails() {
+			List<Messaging.Email> nativeEmails = new List<Messaging.Email>{};
+			for (Emails.Message message : this.emails ?? new List<Emails.Message>{}) {
+				Messaging.Email nativeEmail = message?.toMessagingType();
+				nativeEmails?.add(nativeEmail);
+			}
+			return (this.emails != null) ? nativeEmails : null;
+		}
+
+		/**
 		 * @description Wraps each native send result
 		 * @param nativeResults The native Messaging results
 		 * @return The wrapped results, in the same order
@@ -637,6 +758,20 @@ global inherited sharing virtual class Emails {
 	}
 
 	// **** PRIVATE **** //
+	/**
+	 * @description Wraps each email to send
+	 * @param emails The single and mass emails
+	 * @return The wrapped emails, in the same order; null if the list is, so the send throws its null list exception
+	 */
+	private List<Emails.Message> wrapEmails(List<Messaging.Email> emails) {
+		List<Emails.Message> messages = new List<Emails.Message>{};
+		for (Messaging.Email email : emails ?? new List<Messaging.Email>{}) {
+			Emails.Message message = new Emails.Message(email);
+			messages?.add(message);
+		}
+		return (emails != null) ? messages : null;
+	}
+
 	/**
 	 * @description Runs a reserve operation
 	 * @param operation RESERVE_MASS_EMAIL_CAPACITY or RESERVE_SINGLE_EMAIL_CAPACITY
