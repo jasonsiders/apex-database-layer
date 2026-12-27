@@ -4,6 +4,8 @@ This type cannot be manually constructed. Read it from the `MockEmails.SENT` sta
 
 Emails that `sendEmail` sent are recorded in order. Emails that failed, and emails from an `allOrNothing` send that threw, are not recorded. Drafts that `sendEmailMessage` processed are recorded by their `EmailMessage` Id, with their result, including failed ones.
 
+Like Salesforce, the history records each email's recipients when it sends. If a test changes an email and sends it again, `getSentTo` and `wasSentTo` find each send by the recipients it had. The history returns your `Messaging.Email` objects, though, not copies, since Apex can't clone them: an email changed after a send reads its new values.
+
 ---
 
 ### Methods

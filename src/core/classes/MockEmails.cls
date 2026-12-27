@@ -134,12 +134,18 @@ global class MockEmails extends Emails {
 	global class EmailHistory {
 		/** @description Each Messaging.Email that sent, in order */
 		private final List<Messaging.Email> sentEmails;
+		/** @description The emails that sent to each address, keyed in lowercase, by the recipients at send time */
+		private final Map<String, List<Messaging.Email>> emailsByAddress;
+		/** @description The emails that sent to each target object, by the recipients at send time */
+		private final Map<Id, List<Messaging.Email>> emailsByTargetObjectId;
 		/** @description Each draft's result, including failures, keyed by its EmailMessage Id */
 		private final Map<Id, Emails.SendEmailResult> resultsByEmailMessageId;
 
 		/** @description Private, since callers read the only one from MockEmails.SENT */
 		private EmailHistory() {
 			this.sentEmails = new List<Messaging.Email>{};
+			this.emailsByAddress = new Map<String, List<Messaging.Email>>{};
+			this.emailsByTargetObjectId = new Map<Id, List<Messaging.Email>>{};
 			this.resultsByEmailMessageId = new Map<Id, Emails.SendEmailResult>{};
 		}
 
@@ -166,13 +172,9 @@ global class MockEmails extends Emails {
 		 * @return The emails, in the order they sent
 		 */
 		global List<Messaging.Email> getSentTo(String address) {
-			List<Messaging.Email> matches = new List<Messaging.Email>{};
 			String key = address?.toLowerCase();
-			for (Messaging.Email email : this.sentEmails) {
-				Set<String> addresses = this.getAddresses(email);
-				this.addIf(matches, email, addresses?.contains(key));
-			}
-			return matches;
+			List<Messaging.Email> matches = this.emailsByAddress?.get(key) ?? new List<Messaging.Email>{};
+			return matches?.clone();
 		}
 
 		/**
@@ -181,12 +183,9 @@ global class MockEmails extends Emails {
 		 * @return The emails, in the order they sent
 		 */
 		global List<Messaging.Email> getSentTo(Id targetObjectId) {
-			List<Messaging.Email> matches = new List<Messaging.Email>{};
-			for (Messaging.Email email : this.sentEmails) {
-				Set<Id> targetObjectIds = this.getTargetObjectIds(email);
-				this.addIf(matches, email, targetObjectIds?.contains(targetObjectId));
-			}
-			return matches;
+			List<Messaging.Email> matches = this.emailsByTargetObjectId?.get(targetObjectId) ??
+				new List<Messaging.Email>{};
+			return matches?.clone();
 		}
 
 		/**
@@ -216,21 +215,11 @@ global class MockEmails extends Emails {
 			return this.getSentTo(targetObjectId)?.isEmpty() == false;
 		}
 
-		/**
-		 * @description Adds an email to a list of matches when it matches
-		 * @param matches The matches so far
-		 * @param email The email
-		 * @param isMatch Whether the email matches
-		 */
-		private void addIf(List<Messaging.Email> matches, Messaging.Email email, Boolean isMatch) {
-			if (isMatch == true) {
-				matches?.add(email);
-			}
-		}
-
 		/** @description Clears every recorded email and draft */
 		private void erase() {
 			this.sentEmails?.clear();
+			this.emailsByAddress?.clear();
+			this.emailsByTargetObjectId?.clear();
 			this.resultsByEmailMessageId?.clear();
 		}
 
@@ -330,7 +319,46 @@ global class MockEmails extends Emails {
 			if (attempt?.request?.operation == Emails.Operation.SEND_EMAIL_MESSAGE) {
 				this.recordDraft(attempt?.emailMessageId, result);
 			} else if (result?.isSuccess() == true) {
-				this.sentEmails?.add(attempt?.email);
+				this.recordEmail(attempt?.email);
+			}
+		}
+
+		/**
+		 * @description Records an email under the recipients it has now, since a test may change it after the send
+		 * @param email The email that sent
+		 */
+		private void recordEmail(Messaging.Email email) {
+			Set<String> addresses = this.getAddresses(email);
+			Set<Id> targetObjectIds = this.getTargetObjectIds(email);
+			this.sentEmails?.add(email);
+			this.indexByAddress(email, addresses);
+			this.indexByTargetObjectId(email, targetObjectIds);
+		}
+
+		/**
+		 * @description Adds an email to the emails sent to each of its addresses
+		 * @param email The email that sent
+		 * @param addresses Its To, Cc, and Bcc addresses, in lowercase
+		 */
+		private void indexByAddress(Messaging.Email email, Set<String> addresses) {
+			for (String address : addresses) {
+				List<Messaging.Email> matches = this.emailsByAddress?.get(address) ?? new List<Messaging.Email>{};
+				matches?.add(email);
+				this.emailsByAddress?.put(address, matches);
+			}
+		}
+
+		/**
+		 * @description Adds an email to the emails sent to each of its target objects
+		 * @param email The email that sent
+		 * @param targetObjectIds Its target objects
+		 */
+		private void indexByTargetObjectId(Messaging.Email email, Set<Id> targetObjectIds) {
+			for (Id targetObjectId : targetObjectIds) {
+				List<Messaging.Email> matches = this.emailsByTargetObjectId?.get(targetObjectId) ??
+					new List<Messaging.Email>{};
+				matches?.add(email);
+				this.emailsByTargetObjectId?.put(targetObjectId, matches);
 			}
 		}
 

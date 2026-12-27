@@ -88,6 +88,29 @@ private class MockEmailsTest {
 	}
 
 	@IsTest
+	private static void shouldFindAReusedEmailByTheRecipientsOfEachSend() {
+		Id firstContactId = MockRecord.initRecordId(Contact.SObjectType);
+		Id secondContactId = MockRecord.initRecordId(Contact.SObjectType);
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('alice@example.com.invalid');
+		email.setTargetObjectId(firstContactId);
+		List<Messaging.Email> emailsToSend = new List<Messaging.Email>{ email };
+		DatabaseLayer.Emails.sendEmail(emailsToSend);
+		email.setToAddresses(new List<String>{ 'bob@example.com.invalid' });
+		email.setTargetObjectId(secondContactId);
+
+		Test.startTest();
+		DatabaseLayer.Emails.sendEmail(emailsToSend);
+		Test.stopTest();
+
+		Assert.isTrue(MockEmails.SENT.wasSentTo('alice@example.com.invalid'), 'Lost the first send\'s address');
+		Assert.isTrue(MockEmails.SENT.wasSentTo(firstContactId), 'Lost the first send\'s target object');
+		List<Messaging.Email> sentToBob = MockEmails.SENT.getSentTo('bob@example.com.invalid');
+		Assert.areEqual(1, sentToBob?.size(), 'Wrong # of emails sent to the second address');
+		List<Messaging.Email> sentToSecondContact = MockEmails.SENT.getSentTo(secondContactId);
+		Assert.areEqual(1, sentToSecondContact?.size(), 'Wrong # of emails sent to the second target object');
+	}
+
+	@IsTest
 	private static void shouldFailEverySendAfterShouldFail() {
 		MockEmails.shouldFail();
 		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
