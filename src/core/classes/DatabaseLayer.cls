@@ -142,12 +142,13 @@ global class DatabaseLayer {
 		this.currentSoql = new SoqlProvider(this);
 	}
 
-	/** @description Switches the DML, SOQL, Duplicates, and Permissions providers to their mocks */
+	/** @description Switches the DML, SOQL, Duplicates, Emails, and Permissions providers to their mocks */
 	@TestVisible
 	private static void useMocks() {
 		DatabaseLayer.useMockDml();
 		DatabaseLayer.useMockSoql();
 		DatabaseLayer.useMockDuplicates();
+		DatabaseLayer.useMockEmails();
 		DatabaseLayer.useMockPermissions();
 	}
 
@@ -178,6 +179,16 @@ global class DatabaseLayer {
 	private static MockDuplicates useMockDuplicates() {
 		INSTANCE.currentDuplicates = new MockDuplicates(INSTANCE);
 		return (MockDuplicates) INSTANCE.currentDuplicates;
+	}
+
+	/**
+	 * @description Switches the Emails provider to MockEmails
+	 * @return The mock Emails instance that was configured
+	 */
+	@TestVisible
+	private static MockEmails useMockEmails() {
+		INSTANCE.currentEmails = new MockEmails(INSTANCE);
+		return (MockEmails) INSTANCE.currentEmails;
 	}
 
 	/**

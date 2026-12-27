@@ -276,6 +276,7 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, Em
 				Dml.class,
 				Emails.class,
 				MockDml.class,
+				MockEmails.class,
 				MockRecord.class,
 				MockSoql.class,
 				Soql.class
