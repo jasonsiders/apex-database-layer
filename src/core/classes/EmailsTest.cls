@@ -38,6 +38,27 @@ private class EmailsTest {
 	}
 
 	@IsTest
+	private static void shouldBlockADraftSendOfMoreThanTenDrafts() {
+		List<Id> draftIds = new List<Id>{};
+		for (Integer index = 0; index < 11; index++) {
+			Id draftId = MockRecord.initRecordId(EmailMessage.SObjectType);
+			draftIds?.add(draftId);
+		}
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Emails.sendEmailMessage(draftIds, false);
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Assert.areEqual('Too many emails for request.', caught?.getMessage(), 'Wrong message');
+	}
+
+	@IsTest
 	private static void shouldBlockASendPastTheEmailInvocationLimit() {
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.emailInvocations = Limits.getLimitEmailInvocations();
@@ -51,9 +72,11 @@ private class EmailsTest {
 		} catch (DatabaseLayer.LimitException expected) {
 			// As expected...
 		}
+		// Read before stopTest, which restores the limits counted before startTest
+		Integer invocations = Limits.getEmailInvocations();
 		Test.stopTest();
 
-		Assert.areEqual(0, Limits.getEmailInvocations(), 'Sent anyways');
+		Assert.areEqual(0, invocations, 'Sent anyways');
 	}
 
 	@IsTest
@@ -201,8 +224,9 @@ private class EmailsTest {
 	@IsTest
 	private static void shouldRenderAStoredTemplateWithAttachmentOption() {
 		EmailTemplate template = EmailsTest.insertTemplate();
+		EmailsTest.insertAttachment(template);
 		Id whoId = UserInfo.getUserId();
-		Messaging.AttachmentRetrievalOption option = Messaging.AttachmentRetrievalOption.NONE;
+		Messaging.AttachmentRetrievalOption option = Messaging.AttachmentRetrievalOption.METADATA_WITH_BODY;
 
 		Test.startTest();
 		Messaging.SingleEmailMessage result = DatabaseLayer.Emails.renderStoredEmailTemplate(
@@ -214,6 +238,9 @@ private class EmailsTest {
 		Test.stopTest();
 
 		Assert.areEqual(template?.Id, result?.getTemplateId(), 'Wrong template');
+		List<Messaging.EmailFileAttachment> files = result?.getFileAttachments();
+		Assert.areEqual(1, files?.size(), 'Wrong # of attachments');
+		Assert.areEqual('Testing', files?.get(0)?.getBody()?.toString(), 'Did not include the attachment body');
 	}
 
 	@IsTest
@@ -422,8 +449,22 @@ private class EmailsTest {
 			Subject = 'Hi {!User.FirstName}',
 			TemplateType = 'text'
 		);
-		DatabaseLayer.Dml.doInsert(template);
+		User currentUser = new User(Id = UserInfo.getUserId());
+		// In its own context, since a setup object and a non-setup one, ex: an attachment, can't share a transaction
+		System.runAs(currentUser) {
+			DatabaseLayer.Dml.doInsert(template);
+		}
 		return template;
+	}
+
+	/**
+	 * @description Inserts a text attachment on an email template
+	 * @param template The email template
+	 */
+	private static void insertAttachment(EmailTemplate template) {
+		Blob body = Blob.valueOf('Testing');
+		Attachment attachment = new Attachment(Body = body, Name = 'testing.txt', ParentId = template?.Id);
+		DatabaseLayer.Dml.doInsert(attachment);
 	}
 
 	/**

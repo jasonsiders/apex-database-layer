@@ -90,6 +90,22 @@ private class DatabaseLayerPluginsTest {
 	}
 
 	@IsTest
+	private static void shouldShareOnePluginWhenClassNamesDifferInCase() {
+		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
+		DatabaseLayerTestUtils.mockParameter('DmlPreAndPostProcessor', pluginName);
+		String lowercaseName = pluginName?.toLowerCase();
+
+		Test.startTest();
+		DatabaseLayerTestUtils.initEmailPlugin(lowercaseName);
+		Test.stopTest();
+
+		Object dmlPlugin = DatabaseLayer.Plugins.Dml;
+		Object emailPlugin = DatabaseLayer.Plugins.Emails;
+		Assert.isNotNull(emailPlugin, 'Did not load the plugin');
+		Assert.isTrue(dmlPlugin === emailPlugin, 'Loaded a separate instance for each case');
+	}
+
+	@IsTest
 	private static void shouldShareOnePluginWithTheEmailParameter() {
 		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
 		DatabaseLayerTestUtils.mockParameter('DmlPreAndPostProcessor', pluginName);

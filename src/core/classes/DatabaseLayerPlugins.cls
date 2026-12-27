@@ -56,14 +56,16 @@ public class DatabaseLayerPlugins {
 	 * @description Loads the plugin a parameter names, reusing the instance of an earlier parameter with the same class
 	 * One instance serves every parameter that names the same class, so it loads, and warns, once
 	 * @param parameterName The DeveloperName of the parameter containing the plugin class name
-	 * @param pluginsByClassName The plugins loaded so far, keyed by class name
+	 * @param pluginsByClassName The plugins loaded so far, keyed by lowercase class name
 	 * @return The plugin, or null if it fails to load
 	 */
 	private Object loadPlugin(String parameterName, Map<String, Object> pluginsByClassName) {
 		String className = DatabaseLayer.Utils?.getParameter(parameterName);
-		Boolean isLoaded = pluginsByClassName?.containsKey(className);
-		Object plugin = isLoaded ? pluginsByClassName?.get(className) : this.initPlugin(parameterName);
-		pluginsByClassName?.put(className, plugin);
+		// Lowercase, since Apex class names ignore case but map keys don't
+		String key = className?.toLowerCase();
+		Boolean isLoaded = pluginsByClassName?.containsKey(key);
+		Object plugin = isLoaded ? pluginsByClassName?.get(key) : this.initPlugin(parameterName);
+		pluginsByClassName?.put(key, plugin);
 		return plugin;
 	}
 

@@ -22,7 +22,7 @@ Assert.areEqual(emailsToSend, MockEmails.SENT.getAll(), 'Did not send the emails
 
 #### `getEmailMessageResult`
 
-Returns the result of a draft's send, including a failed one. Returns `null` if the draft was never sent.
+Returns the result of a draft's send, including a failed one. Returns `null` if the draft was never sent. Once a draft sends, a later failed send of it doesn't replace its result.
 
 - `Emails.SendEmailResult getEmailMessageResult(Id emailMessageId)`
 
@@ -36,7 +36,7 @@ Assert.isFalse(result?.isSuccess(), 'Draft did not fail');
 Returns the emails that sent to a recipient, in the order they sent.
 
 - `List<Messaging.Email> getSentTo(String address)`: single emails with the address in their To, Cc, or Bcc addresses, ignoring case. Mass emails have no addresses, so they never match.
-- `List<Messaging.Email> getSentTo(Id targetObjectId)`: single emails whose target object is the contact, lead, or user, and mass emails with it in their target objects.
+- `List<Messaging.Email> getSentTo(Id targetObjectId)`: single emails whose target object is the contact, lead, or user, and mass emails with it in their target objects. A single email set to `setTreatTargetObjectAsRecipient(false)` uses its target object only for merge fields, so it doesn't match.
 
 ```apex
 List<Messaging.Email> sentToJane = MockEmails.SENT.getSentTo('jdoe@example.com');

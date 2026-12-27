@@ -266,6 +266,30 @@ global class MockEmails extends Emails {
 		}
 
 		/**
+		 * @description Adds a single email's target object, unless it's only used for merge fields, or missing
+		 * @param targetObjectIds The set to add to
+		 * @param singleEmail The email
+		 */
+		private void addRecipient(Set<Id> targetObjectIds, Messaging.SingleEmailMessage singleEmail) {
+			Id targetObjectId = singleEmail?.getTargetObjectId();
+			Boolean isRecipient = this.isTargetObjectRecipient(singleEmail);
+			if (targetObjectId != null && isRecipient) {
+				targetObjectIds?.add(targetObjectId);
+			}
+		}
+
+		/**
+		 * @description Checks setTreatTargetObjectAsRecipient, which has no getter, but is in the email's JSON
+		 * @param singleEmail The email
+		 * @return False if the target object is only used for merge fields
+		 */
+		private Boolean isTargetObjectRecipient(Messaging.SingleEmailMessage singleEmail) {
+			String serializedEmail = JSON.serialize(singleEmail);
+			Map<String, Object> fields = (Map<String, Object>) JSON.deserializeUntyped(serializedEmail);
+			return fields?.get('treatTargetObjectAsRecipient') != false;
+		}
+
+		/**
 		 * @description Gets a single email's target object, or a mass email's target objects
 		 * @param email The email
 		 * @return The target object Ids
@@ -274,8 +298,7 @@ global class MockEmails extends Emails {
 			Set<Id> targetObjectIds = new Set<Id>{};
 			if (email instanceof Messaging.SingleEmailMessage) {
 				Messaging.SingleEmailMessage singleEmail = (Messaging.SingleEmailMessage) email;
-				Id targetObjectId = singleEmail?.getTargetObjectId();
-				targetObjectIds?.add(targetObjectId);
+				this.addRecipient(targetObjectIds, singleEmail);
 			} else if (email instanceof Messaging.MassEmailMessage) {
 				Messaging.MassEmailMessage massEmail = (Messaging.MassEmailMessage) email;
 				List<Id> massTargetObjectIds = massEmail?.getTargetObjectIds() ?? new List<Id>{};
@@ -299,14 +322,26 @@ global class MockEmails extends Emails {
 
 		/**
 		 * @description Records an email if it sent, or a draft's result either way
+		 * A draft that already sent keeps its result, since a failed retry doesn't unsend it
 		 * @param attempt The attempt
 		 * @param result The attempt's result
 		 */
 		private void record(MockEmails.Attempt attempt, Emails.SendEmailResult result) {
 			if (attempt?.request?.operation == Emails.Operation.SEND_EMAIL_MESSAGE) {
-				this.resultsByEmailMessageId?.put(attempt?.emailMessageId, result);
+				this.recordDraft(attempt?.emailMessageId, result);
 			} else if (result?.isSuccess() == true) {
 				this.sentEmails?.add(attempt?.email);
+			}
+		}
+
+		/**
+		 * @description Records a draft's result, unless the draft already sent
+		 * @param emailMessageId The draft's EmailMessage Id
+		 * @param result The send's result
+		 */
+		private void recordDraft(Id emailMessageId, Emails.SendEmailResult result) {
+			if (this.wasEmailMessageSent(emailMessageId) == false) {
+				this.resultsByEmailMessageId?.put(emailMessageId, result);
 			}
 		}
 	}

@@ -16,6 +16,8 @@ private class MockEmailsTest {
 
 		Test.startTest();
 		List<Emails.SendEmailResult> results = DatabaseLayer.Emails.sendEmail(emails);
+		// Read before stopTest, which restores the limits counted before startTest
+		Integer invocations = Limits.getEmailInvocations();
 		Test.stopTest();
 
 		Assert.areEqual(1, results?.size(), 'Wrong # of results');
@@ -23,7 +25,7 @@ private class MockEmailsTest {
 		Assert.isTrue(results?.get(0)?.getErrors()?.isEmpty(), 'Wrong errors');
 		Assert.isNull(results?.get(0)?.toMessagingType(), 'A mock result has no native result');
 		Assert.areEqual(emails, MockEmails.SENT.getAll(), 'Did not record the email');
-		Assert.areEqual(0, Limits.getEmailInvocations(), 'Sent a real email');
+		Assert.areEqual(0, invocations, 'Sent a real email');
 	}
 
 	@IsTest
@@ -66,6 +68,23 @@ private class MockEmailsTest {
 		Assert.isTrue(MockEmails.SENT.wasSentTo(leadId), 'Did not find the lead');
 		Id userId = UserInfo.getUserId();
 		Assert.isFalse(MockEmails.SENT.wasSentTo(userId), 'Found an unused target');
+	}
+
+	@IsTest
+	private static void shouldNotFindATargetObjectUsedOnlyForMergeFields() {
+		Id contactId = MockRecord.initRecordId(Contact.SObjectType);
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+		email.setTargetObjectId(contactId);
+		email.setTreatTargetObjectAsRecipient(false);
+		List<Messaging.Email> emailsToSend = new List<Messaging.Email>{ email };
+		Id missingId = null;
+
+		Test.startTest();
+		DatabaseLayer.Emails.sendEmail(emailsToSend);
+		Test.stopTest();
+
+		Assert.isFalse(MockEmails.SENT.wasSentTo(contactId), 'Found a target object used only for merge fields');
+		Assert.isFalse(MockEmails.SENT.wasSentTo(missingId), 'Found a null target object');
 	}
 
 	@IsTest
@@ -210,6 +229,22 @@ private class MockEmailsTest {
 		Assert.areEqual(results?.get(0), MockEmails.SENT.getEmailMessageResult(draftId), 'Wrong result');
 		Assert.isTrue(MockEmails.SENT.wasEmailMessageSent(draftId), 'Did not send the draft');
 		Assert.isTrue(MockEmails.SENT.getAll()?.isEmpty(), 'Recorded a draft as a Messaging.Email');
+	}
+
+	@IsTest
+	private static void shouldKeepADraftsSuccessAfterAFailedRetry() {
+		Id draftId = MockRecord.initRecordId(EmailMessage.SObjectType);
+		List<Id> draftIds = new List<Id>{ draftId };
+		DatabaseLayer.Emails.sendEmailMessage(draftIds);
+		MockEmails.shouldFail();
+
+		Test.startTest();
+		DatabaseLayer.Emails.sendEmailMessage(draftIds, false);
+		Test.stopTest();
+
+		Assert.isTrue(MockEmails.SENT.wasEmailMessageSent(draftId), 'Forgot that the draft sent');
+		Emails.SendEmailResult result = MockEmails.SENT.getEmailMessageResult(draftId);
+		Assert.isTrue(result?.isSuccess(), 'Replaced the successful result');
 	}
 
 	@IsTest

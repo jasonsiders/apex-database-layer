@@ -43,7 +43,6 @@ static void shouldEmailContactWhenCaseCloses() {
     Test.stopTest();
 
     Assert.isTrue(MockEmails.SENT.wasSentTo(contact?.Id), 'Did not email the contact');
-    Assert.areEqual(0, Limits.getEmailInvocations(), 'Sent a real email');
 }
 ```
 

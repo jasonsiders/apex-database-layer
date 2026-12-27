@@ -3,6 +3,10 @@
  * Named Emails, since a class named Messaging would hide System.Messaging
  */
 global inherited sharing virtual class Emails {
+	// **** CONSTANTS **** //
+	/** @description The most drafts one Messaging.sendEmailMessage call takes */
+	private static final Integer MAX_DRAFTS_PER_SEND = 10;
+
 	// **** PUBLIC **** //
 	/**
 	 * @description Takes the factory, which only DatabaseLayer has, so callers go through DatabaseLayer.Emails
@@ -233,21 +237,9 @@ global inherited sharing virtual class Emails {
 		/** @description The wrapped Messaging result, or null for a mock */
 		private transient Messaging.RenderEmailTemplateBodyResult nativeResult;
 		/** @description The body's merge errors; null when it merged */
-		global List<Emails.RenderEmailTemplateError> errors {
-			get {
-				this.errors = this.errors ?? this.wrapErrors();
-				return this.errors;
-			}
-			protected set;
-		}
+		global List<Emails.RenderEmailTemplateError> errors { get; protected set; }
 		/** @description The body, with its merge fields replaced */
-		global String mergedBody {
-			get {
-				this.mergedBody = this.mergedBody ?? this.nativeResult?.getMergedBody();
-				return this.mergedBody;
-			}
-			protected set;
-		}
+		global String mergedBody { get; protected set; }
 		/** @description Whether the body merged */
 		global Boolean success {
 			get {
@@ -257,10 +249,13 @@ global inherited sharing virtual class Emails {
 
 		/**
 		 * @description Wraps a native result; mocks pass null and set the properties themselves
+		 * Copies the native values, since the native result is transient, ex: lost from a Visualforce view state
 		 * @param nativeResult The native Messaging result
 		 */
 		protected RenderEmailTemplateBodyResult(Messaging.RenderEmailTemplateBodyResult nativeResult) {
 			this.nativeResult = nativeResult;
+			this.errors = this.wrapErrors();
+			this.mergedBody = nativeResult?.getMergedBody();
 		}
 
 		/**
@@ -324,44 +319,25 @@ global inherited sharing virtual class Emails {
 		/** @description The wrapped Messaging error, or null for a mock */
 		private transient Messaging.RenderEmailTemplateError nativeError;
 		/** @description The merge field that failed, ex: Contact.Bogus__c */
-		global String fieldName {
-			get {
-				this.fieldName = this.fieldName ?? this.nativeError?.getFieldName();
-				return this.fieldName;
-			}
-			protected set;
-		}
+		global String fieldName { get; protected set; }
 		/** @description What went wrong */
-		global String message {
-			get {
-				this.message = this.message ?? this.nativeError?.getMessage();
-				return this.message;
-			}
-			protected set;
-		}
+		global String message { get; protected set; }
 		/** @description Where the failed merge field starts in the body */
-		global Integer offset {
-			get {
-				this.offset = this.offset ?? this.nativeError?.getOffset();
-				return this.offset;
-			}
-			protected set;
-		}
+		global Integer offset { get; protected set; }
 		/** @description The error's code, ex: EMAIL_TEMPLATE_MERGEFIELD_ERROR */
-		global System.StatusCode statusCode {
-			get {
-				this.statusCode = this.statusCode ?? this.nativeError?.getStatusCode();
-				return this.statusCode;
-			}
-			protected set;
-		}
+		global System.StatusCode statusCode { get; protected set; }
 
 		/**
 		 * @description Wraps a native error; mocks pass null and set the properties themselves
+		 * Copies the native values, since the native error is transient, ex: lost from a Visualforce view state
 		 * @param nativeError The native Messaging error
 		 */
 		protected RenderEmailTemplateError(Messaging.RenderEmailTemplateError nativeError) {
 			this.nativeError = nativeError;
+			this.fieldName = nativeError?.getFieldName();
+			this.message = nativeError?.getMessage();
+			this.offset = nativeError?.getOffset();
+			this.statusCode = nativeError?.getStatusCode();
 		}
 
 		/**
@@ -538,8 +514,12 @@ global inherited sharing virtual class Emails {
 		 */
 		private void checkLimits() {
 			switch on this.operation {
-				when SEND_EMAIL, SEND_EMAIL_MESSAGE {
+				when SEND_EMAIL {
 					DatabaseLayer.Utils.Limits.checkEmailInvocations();
+				}
+				when SEND_EMAIL_MESSAGE {
+					DatabaseLayer.Utils.Limits.checkEmailInvocations();
+					this.checkDraftCount();
 				}
 				when RENDER_EMAIL_TEMPLATE {
 					Integer numBodies = this.bodies?.size() ?? 0;
@@ -548,6 +528,19 @@ global inherited sharing virtual class Emails {
 				when RENDER_STORED_EMAIL_TEMPLATE {
 					DatabaseLayer.Utils.Limits.checkQueries(0);
 				}
+			}
+		}
+
+		/**
+		 * @description Throws before Messaging.sendEmailMessage would throw its uncatchable System.LimitException
+		 * @throws DatabaseLayer.LimitException When there are more than 10 drafts
+		 */
+		private void checkDraftCount() {
+			Integer numDrafts = this.emailMessageIds?.size() ?? 0;
+			// Unqualified, since Apex ignores case, so the emails property hides the Emails class
+			if (numDrafts > MAX_DRAFTS_PER_SEND) {
+				DatabaseLayer.LimitException error = new DatabaseLayer.LimitException('Too many emails for request.');
+				throw error;
 			}
 		}
 
@@ -600,13 +593,7 @@ global inherited sharing virtual class Emails {
 		/** @description The wrapped Messaging result, or null for a mock */
 		private transient Messaging.SendEmailResult nativeResult;
 		/** @description Why the email failed; empty when it sent */
-		global List<Messaging.SendEmailError> errors {
-			get {
-				this.errors = this.errors ?? this.nativeResult?.getErrors();
-				return this.errors;
-			}
-			protected set;
-		}
+		global List<Messaging.SendEmailError> errors { get; protected set; }
 		/** @description Whether the email sent */
 		global Boolean success {
 			get {
@@ -616,10 +603,12 @@ global inherited sharing virtual class Emails {
 
 		/**
 		 * @description Wraps a native result; mocks pass null and set the errors themselves
+		 * Copies the native errors, since the native result is transient, ex: lost from a Visualforce view state
 		 * @param nativeResult The native Messaging result
 		 */
 		protected SendEmailResult(Messaging.SendEmailResult nativeResult) {
 			this.nativeResult = nativeResult;
+			this.errors = nativeResult?.getErrors();
 		}
 
 		/**

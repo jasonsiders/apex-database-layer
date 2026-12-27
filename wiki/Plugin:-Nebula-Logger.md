@@ -8,7 +8,7 @@ The logger calls Nebula through Nebula's `CallableLogger` class, so Apex Databas
 
 ### Prerequisites
 
-- Apex Database Layer v4.5.0 or later
+- Apex Database Layer v4.5.0 or later, or v4.7.0 or later to log email operations
 - Nebula Logger v4.14.10 or later, the first version with `CallableLogger`
 
 If Nebula isn't installed, the logger writes one `WARN` message with `System.debug` when it starts, and logs nothing else.

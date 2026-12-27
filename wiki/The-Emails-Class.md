@@ -147,6 +147,7 @@ try {
 
 - Only `sendEmail` and `sendEmailMessage` spend email invocations, which are limited to 10 per transaction. A call to either with an empty list still spends one.
 - `renderEmailTemplate` spends one SOQL query per body, and `renderStoredEmailTemplate` spends one.
+- `sendEmailMessage` takes at most 10 drafts per call. With 11 or more, `Messaging.sendEmailMessage` throws an uncatchable `System.LimitException: Too many emails for request.`, so the framework throws a `DatabaseLayer.LimitException` with the same message first.
 - Before each of these calls, the framework checks the limit, and throws a [`DatabaseLayer.LimitException`](./The-DatabaseLayer.LimitException-Class) if the call would exceed it.
 
 ### Failed Sends

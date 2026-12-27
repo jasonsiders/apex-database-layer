@@ -41,7 +41,7 @@ try {
 | [`renderEmailTemplate`](./The-Emails-Class#renderemailtemplate)                                        | SOQL queries: one per body                                          |
 | [`renderStoredEmailTemplate`](./The-Emails-Class#renderstoredemailtemplate)                            | SOQL queries: one                                                   |
 
-`sendEmail` and `sendEmailMessage` are checked even with an empty list, since an empty call to either still spends an email invocation.
+`sendEmail` and `sendEmailMessage` are checked even with an empty list, since an empty call to either still spends an email invocation. `sendEmailMessage` also throws `Too many emails for request.` for more than 10 drafts in one call, which the platform rejects with an uncatchable `System.LimitException`.
 
 These aren't checked:
 
