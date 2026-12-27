@@ -41,6 +41,9 @@ private class InvocableDmlUpdateRecordsTest {
 		// Ex: a record-triggered flow on two opportunities of the same account, where each interview updates it:
 		InvocableDml.Input first = new InvocableDml.Input();
 		first.record = new Account(Id = existing?.Id, Description = 'First', Name = 'First');
+		// Tests merging, not access: in USER_MODE, an org user who can't read or edit these fields fails it
+		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
+		first.accessLevel = 'SYSTEM_MODE';
 		InvocableDml.Input second = new InvocableDml.Input();
 		second.record = new Account(Id = existing?.Id, Name = 'Second', Phone = '555-0100');
 		List<InvocableDml.Input> inputs = new List<InvocableDml.Input>{ first, second };
@@ -56,7 +59,7 @@ private class InvocableDmlUpdateRecordsTest {
 		Assert.areEqual(existing?.Id, firstResult?.id, 'First result does not match its record');
 		Assert.isTrue(secondResult?.isSuccess, 'Second interview failed: ' + secondResult?.errors);
 		Assert.areEqual(existing?.Id, secondResult?.id, 'Second result does not match its record');
-		Account updated = [SELECT Description, Name, Phone FROM Account WHERE Id = :existing.Id];
+		Account updated = [SELECT Description, Name, Phone FROM Account WHERE Id = :existing.Id WITH SYSTEM_MODE];
 		Assert.areEqual('First', updated?.Description, 'Lost the first record\'s field');
 		Assert.areEqual('Second', updated?.Name, 'The later record did not win');
 		Assert.areEqual('555-0100', updated?.Phone, 'Lost the second record\'s field');
