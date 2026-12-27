@@ -1,6 +1,6 @@
 The `DatabaseLayer` class serves as a centralized access point for all DML and SOQL operations within the application. It simplifies and standardizes how database interactions are performed and tested.
 
-It abstracts direct access to the Salesforce database by exposing the static properties `DatabaseLayer.Dml`, `DatabaseLayer.Soql`, `DatabaseLayer.Cmdt`, `DatabaseLayer.Duplicates`, and `DatabaseLayer.Permissions`. Callers can use these properties to perform operations without tightly coupling their logic to platform-specific implementations.
+It abstracts direct access to the Salesforce database by exposing the static properties `DatabaseLayer.Dml`, `DatabaseLayer.Soql`, `DatabaseLayer.Cmdt`, `DatabaseLayer.Duplicates`, `DatabaseLayer.Emails`, and `DatabaseLayer.Permissions`. Callers can use these properties to perform operations without tightly coupling their logic to platform-specific implementations.
 
 Acting as a pseudo-namespace, the class organizes all database-related logic under a single, consistent API, promoting separation of concerns and reducing duplication across the codebase.
 
@@ -70,6 +70,11 @@ Assert.areEqual(0, Limits.getDmlStatements(), 'Used real DML');
       <td>Returns the current <code>Duplicates</code> instance. For normal database operations, this is a <a href="./The-Duplicates-Class">Duplicates</a> object. For mock database operations, this is a <a href="./The-MockDuplicates-Class">MockDuplicates</a> object.</td>
     </tr>
     <tr>
+      <td>Emails</td>
+      <td>Emails</td>
+      <td>Returns the current <code>Emails</code> instance. For normal operations, this is an <a href="./The-Emails-Class">Emails</a> object. For mock operations, this is a <a href="./The-MockEmails-Class">MockEmails</a> object.</td>
+    </tr>
+    <tr>
       <td>Permissions</td>
       <td>Permissions</td>
       <td>Returns the current <code>Permissions</code> instance. For normal operations, this is a <a href="./The-Permissions-Class">Permissions</a> object. For mock operations, this is a <a href="./The-MockPermissions-Class">MockPermissions</a> object.</td>
@@ -83,7 +88,7 @@ Assert.areEqual(0, Limits.getDmlStatements(), 'Used real DML');
 
 ### `useMocks`
 
-Configures the framework to use Mock DML, Mock SOQL, Mock Duplicates, and Mock Permissions operations, instead of interacting with the actual Salesforce database. Once this is called, `DatabaseLayer.Dml` will return a `MockDml` object; `Database.Soql.newQuery` will return a `MockSoql` object; `DatabaseLayer.Duplicates` will return a `MockDuplicates` object; `DatabaseLayer.Permissions` will return a `MockPermissions` object. This static method is only visible in the `@IsTest` context.
+Configures the framework to use Mock DML, Mock SOQL, Mock Duplicates, Mock Emails, and Mock Permissions operations, instead of interacting with the actual Salesforce database. Once this is called, `DatabaseLayer.Dml` will return a `MockDml` object; `Database.Soql.newQuery` will return a `MockSoql` object; `DatabaseLayer.Duplicates` will return a `MockDuplicates` object; `DatabaseLayer.Emails` will return a `MockEmails` object; `DatabaseLayer.Permissions` will return a `MockPermissions` object. This static method is only visible in the `@IsTest` context.
 
 - `static void useMocks()`
 
@@ -103,8 +108,8 @@ This static method is only visible in the `@IsTest` context.
 
 ### `useRealData`
 
-Configures the framework to use real DML, SOQL, Duplicates, and Permissions operations that interact with the actual Salesforce database, instead of mocks.
-This is the default state of the application; there is no need to call it unless some variation of `DatabaseLayer.useMocks()` was called earlier in the transaction. Once this is called, `DatabaseLayer.Dml` will return a `Dml` object; `Database.Soql.newQuery` will return a `Soql` object; `DatabaseLayer.Duplicates` will return a `Duplicates` object; `DatabaseLayer.Permissions` will return a `Permissions` object.
+Configures the framework to use real DML, SOQL, Duplicates, Emails, and Permissions operations that interact with the actual Salesforce database, instead of mocks.
+This is the default state of the application; there is no need to call it unless some variation of `DatabaseLayer.useMocks()` was called earlier in the transaction. Once this is called, `DatabaseLayer.Dml` will return a `Dml` object; `Database.Soql.newQuery` will return a `Soql` object; `DatabaseLayer.Duplicates` will return a `Duplicates` object; `DatabaseLayer.Emails` will return an `Emails` object; `DatabaseLayer.Permissions` will return a `Permissions` object.
 
 This static method is only visible in the `@IsTest` context.
 
@@ -142,6 +147,21 @@ This is the default state of the application; there is no need to call it unless
 This static method is only visible in the `@IsTest` context.
 
 - `static Duplicates useRealDuplicates()`
+
+### `useMockEmails`
+
+Configures the framework to use Mock Emails operations, instead of sending, rendering, or reserving real email. Once this is called, `DatabaseLayer.Emails` will return a `MockEmails` object. This static method is only visible in the `@IsTest` context.
+
+- `static MockEmails useMockEmails()`
+
+### `useRealEmails`
+
+Configures the framework to use real `Messaging` operations, instead of mocks.
+This is the default state of the application; there is no need to call it unless `DatabaseLayer.useMocks()` or `DatabaseLayer.useMockEmails()` was called earlier in the transaction. Once this is called, `DatabaseLayer.Emails` will return an `Emails` object.
+
+This static method is only visible in the `@IsTest` context.
+
+- `static Emails useRealEmails()`
 
 ### `useMockPermissions`
 

@@ -1,6 +1,6 @@
 The `DatabaseLayerParameter__mdt` custom metadata type provides optional named configuration parameters for the Apex Database Layer framework. Each record represents a single parameter, identified by its `DeveloperName`, with a string `Value__c` field.
 
-> _**Note**: This object is **optional** — you do not need to create any records to enable the framework's core functionality._
+> _**Note**: This object is **optional** - you do not need to create any records to enable the framework's core functionality._
 
 ## Fields
 
@@ -24,6 +24,16 @@ The following parameters are recognized by the framework. Any other `DeveloperNa
 | **Example Value** | `MyDmlLogger`, or a [built-in logger](./The-Plugin-Framework#built-in-loggers): `DatabaseLayerLogger.DebugOnly`   |
 
 See [Plugin: Dml.PreAndPostProcessor](./Plugin:-Dml.PreAndPostProcessor) for full setup instructions.
+
+### `EmailPreAndPostProcessor`
+
+|                   |                                                                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| **Purpose**       | Registers a plugin to run before and after every email operation                                                        |
+| **Value**         | Fully-qualified Apex class name implementing [`Emails.PreAndPostProcessor`](./The-Emails.PreAndPostProcessor-Interface) |
+| **Example Value** | `MyEmailLogger`, or a [built-in logger](./The-Plugin-Framework#built-in-loggers): `DatabaseLayerLogger.DebugOnly`       |
+
+See [Plugin: Emails.PreAndPostProcessor](./Plugin:-Emails.PreAndPostProcessor) for full setup instructions.
 
 ### `SoqlPreAndPostProcessor`
 
@@ -117,6 +127,12 @@ static void myTest() {
     DatabaseLayerTestUtils.initDmlAndSoqlPlugins('MyPluginClassName');
     // ... test logic
 }
+```
+
+Use [`DatabaseLayerTestUtils.initEmailPlugin`](./The-DatabaseLayerTestUtils-Class#initemailplugin) to mock the email plugin parameter:
+
+```apex
+DatabaseLayerTestUtils.initEmailPlugin('MyPluginClassName');
 ```
 
 To mock individual parameters, use `MockCmdt` directly:

@@ -1,4 +1,4 @@
-`DatabaseLayerLogger.Nebula` is a built-in [plugin](./The-Plugin-Framework) that logs details about your DML and SOQL operations to _Nebula Logger_.
+`DatabaseLayerLogger.Nebula` is a built-in [plugin](./The-Plugin-Framework) that logs details about your DML, email, and SOQL operations to _Nebula Logger_.
 
 [Nebula Logger](https://github.com/jongpie/NebulaLogger/tree/main) is a popular logging framework for Salesforce. Like Apex Database Layer, it's free and open-source.
 
@@ -15,20 +15,21 @@ If Nebula isn't installed, the logger writes one `WARN` message with `System.deb
 
 ### Setup
 
-Create two `DatabaseLayerParameter__mdt` records:
+Create three `DatabaseLayerParameter__mdt` records:
 
-| DeveloperName             | Value                        |
-| ------------------------- | ---------------------------- |
-| `DmlPreAndPostProcessor`  | `DatabaseLayerLogger.Nebula` |
-| `SoqlPreAndPostProcessor` | `DatabaseLayerLogger.Nebula` |
+| DeveloperName              | Value                        |
+| -------------------------- | ---------------------------- |
+| `DmlPreAndPostProcessor`   | `DatabaseLayerLogger.Nebula` |
+| `EmailPreAndPostProcessor` | `DatabaseLayerLogger.Nebula` |
+| `SoqlPreAndPostProcessor`  | `DatabaseLayerLogger.Nebula` |
 
-To log only DML or only SOQL operations, create only that record. To change the level of each entry, see the [`LoggerPreAndPostLevel` and `LoggerErrorLevel`](./DatabaseLayerParameter__mdt) parameters.
+To log only some kinds of operations, create only their records. To change the level of each entry, see the [`LoggerPreAndPostLevel` and `LoggerErrorLevel`](./DatabaseLayerParameter__mdt) parameters.
 
 ---
 
 ## Usage
 
-Whenever a DML or SOQL operation runs, the logger adds an entry to Nebula's log with the `apex-database-layer` _Log Entry Tag_.
+Whenever a DML, email, or SOQL operation runs, the logger adds an entry to Nebula's log with the `apex-database-layer` _Log Entry Tag_.
 
 The logger never saves the log. Its entries are saved with the rest of the transaction's entries, the next time your code calls `Logger.saveLog()`.
 
@@ -50,6 +51,20 @@ If an exception is thrown during a DML operation, the logger adds an `ERROR` ent
 - The operation, the `Exception` message, and the serialized [`Dml.Request`](./The-Dml.Request-Class) are shown in the message body
 - The `Exception` details are shown in the entry's exception fields
 - The records that were operated on are shown in the `Related Records` tab
+
+### Email Logging
+
+Just before an email operation is processed, the logger adds a `FINEST` entry. The operation and the serialized [`Emails.Request`](./The-Emails.Request-Class) are shown in the message body.
+
+After an email operation is processed, the logger adds another `FINEST` entry:
+
+- The operation and the serialized [`Emails.Request`](./The-Emails.Request-Class) are shown in the message body
+- The serialized results (ex., [`Emails.SendEmailResult`](./The-Emails.SendEmailResult-Class)) are shown in the message body. They're never shown in the `Related Records` tab, since Nebula only attaches `Database` result objects there
+
+If an exception is thrown during an email operation, the logger adds an `ERROR` entry:
+
+- The operation, the `Exception` message, and the serialized [`Emails.Request`](./The-Emails.Request-Class) are shown in the message body
+- The `Exception` details are shown in the entry's exception fields
 
 ### SOQL Logging
 
@@ -76,7 +91,7 @@ If an exception is thrown during a SOQL operation, the logger adds an `ERROR` en
 - Each entry's origin shows one of the framework's classes, instead of the code that called it. On Nebula v4.18.1 or later, set the `Value__c` of Nebula's `LoggerParameter.IgnoredApexOrigins` record to a JSON array of the framework's classes:
 
 ```json
-["DatabaseLayer", "DatabaseLayerLogger", "Dml", "MockDml", "MockRecord", "MockSoql", "Soql"]
+["DatabaseLayer", "DatabaseLayerLogger", "Dml", "Emails", "MockDml", "MockEmails", "MockRecord", "MockSoql", "Soql"]
 ```
 
 #### Entries Nebula doesn't save
@@ -91,7 +106,7 @@ Earlier versions logged to Nebula through a separate `plugin-nebula-logger` pack
 
 1. Upgrade Apex Database Layer to v4.5.0 or later.
 2. Uninstall the `plugin-nebula-logger` package. This also deletes the two `DatabaseLayerParameter__mdt` records it installed.
-3. Create the two records in [Setup](#setup).
+3. Create the records in [Setup](#setup).
 
 > **Note:** Apex Database Layer v4.0.0 through v4.4.1 don't load plugins outside of Apex tests, so the plugin package logs nothing on those versions. Upgrade to v4.5.0 or later either way.
 

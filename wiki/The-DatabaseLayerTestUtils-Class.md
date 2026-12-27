@@ -16,6 +16,10 @@ DatabaseLayerTestUtils.initDmlAndSoqlPlugins('MyTestPlugin');
 
 A static spy implementation for tracking DML plugin method invocations during testing.
 
+### `EmailPluginSpy`
+
+A static spy implementation for tracking email plugin method invocations during testing.
+
 ### `SoqlPluginSpy`
 
 A static spy implementation for tracking SOQL plugin method invocations during testing.
@@ -52,6 +56,35 @@ private class MyTest {
 }
 ```
 
+### `initEmailPlugin`
+
+Mocks the `EmailPreAndPostProcessor` DatabaseLayerParameter\_\_mdt record and re-initializes plugins.
+
+**Signature:**
+
+```apex
+global static void initEmailPlugin(String className)
+```
+
+**Parameters:**
+
+- `className` (String): The fully-qualified Apex class name to use for email pre/post processing
+
+**Example:**
+
+```apex
+@IsTest
+private class MyTest {
+	@IsTest
+	static void testWithEmailPlugin() {
+		DatabaseLayerTestUtils.initEmailPlugin('MyTestPlugin');
+
+		// Your test logic here
+		// Email operations will use MyTestPlugin for processing
+	}
+}
+```
+
 ## Inner Classes
 
 ### `PreAndPostProcessorSpy`
@@ -67,13 +100,16 @@ Spy implementation for tracking plugin method invocations during testing.
 
 ### `SamplePlugin`
 
-Sample plugin implementation for testing both DML and SOQL processing hooks. Implements both `Dml.PreAndPostProcessor` and `Soql.PreAndPostProcessor` interfaces.
+Sample plugin implementation for testing DML, email, and SOQL processing hooks. Implements the `Dml.PreAndPostProcessor`, `Emails.PreAndPostProcessor`, and `Soql.PreAndPostProcessor` interfaces.
 
 **Methods:**
 
 - `processPreDml(Dml.Request request)`: Processes DML requests before execution for testing purposes
 - `processPostDml(Dml.Request request, List<Object> databaseResults)`: Processes DML requests after execution for testing purposes
 - `processDmlError(Dml.Request request, Exception error)`: Processes DML errors for testing purposes
+- `processPreEmail(Emails.Request request)`: Processes email requests before execution for testing purposes
+- `processPostEmail(Emails.Request request, Object results)`: Processes email requests after execution for testing purposes
+- `processEmailError(Emails.Request request, Exception error)`: Processes email errors for testing purposes
 - `processPreSoql(Soql.Request request)`: Processes SOQL requests before execution for testing purposes
 - `processPostSoql(Soql.Request request, Object results)`: Processes SOQL requests after execution for testing purposes
 - `processSoqlError(Soql.Request request, Exception error)`: Processes SOQL errors for testing purposes

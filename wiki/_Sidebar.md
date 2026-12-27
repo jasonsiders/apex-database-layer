@@ -21,12 +21,15 @@
 - **Duplicates**
     - [Identifying Duplicates](./Identifying-Duplicates)
     - [Mocking Duplicate Rules](./Mocking-Duplicate-Rules)
+- **Emails**
+    - [Mocking Emails](./Mocking-Emails)
 - **Permissions**
     - [Mocking Custom Permissions](./Mocking-Custom-Permissions)
 - **Plugins**
     - [About The Plugin Framework](./The-Plugin-Framework)
     - [DatabaseLayerParameter\_\_mdt Parameters](./DatabaseLayerParameter__mdt)
     - [About Dml.PreAndPostProcessor Plugins](./Plugin:-Dml.PreAndPostProcessor)
+    - [About Emails.PreAndPostProcessor Plugins](./Plugin:-Emails.PreAndPostProcessor)
     - [About Soql.PreAndPostProcessor Plugins](./Plugin:-Soql.PreAndPostProcessor)
     - [Plugin: Nebula Logger](./Plugin:-Nebula-Logger)
 
@@ -73,6 +76,17 @@
     - [MockDuplicates.MatchResult](./The-MockDuplicates.MatchResult-Class)
     - [MockDuplicates.SaveBehavior](./The-MockDuplicates.SaveBehavior-Enum)
     - [MockDuplicates.Simulator](./The-MockDuplicates.Simulator-Interface)
+- [**Emails**](./The-Emails-Class)
+    - [Emails.Operation](./The-Emails.Operation-Enum)
+    - [Emails.PreAndPostProcessor](./The-Emails.PreAndPostProcessor-Interface)
+    - [Emails.RenderEmailTemplateBodyResult](./The-Emails.RenderEmailTemplateBodyResult-Class)
+    - [Emails.RenderEmailTemplateError](./The-Emails.RenderEmailTemplateError-Class)
+    - [Emails.Request](./The-Emails.Request-Class)
+    - [Emails.SendEmailResult](./The-Emails.SendEmailResult-Class)
+- [**MockEmails**](./The-MockEmails-Class)
+    - [MockEmails.Attempt](./The-MockEmails.Attempt-Class)
+    - [MockEmails.ConditionalFailure](./The-MockEmails.ConditionalFailure-Interface)
+    - [MockEmails.EmailHistory](./The-MockEmails.EmailHistory-Class)
 - [**Permissions**](./The-Permissions-Class)
 - [**MockPermissions**](./The-MockPermissions-Class)
 - [**MockSoql**](./The-MockSoql-Class)
