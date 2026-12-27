@@ -225,20 +225,14 @@ global class MockEmails extends Emails {
 
 		/**
 		 * @description Gets a single email's To, Cc, and Bcc addresses, in lowercase; a mass email has none
-		 * @param email The email
+		 * @param message The email
 		 * @return The addresses
 		 */
-		private Set<String> getAddresses(Messaging.Email email) {
+		private Set<String> getAddresses(Emails.Message message) {
 			Set<String> addresses = new Set<String>{};
-			if (email instanceof Messaging.SingleEmailMessage) {
-				Messaging.SingleEmailMessage singleEmail = (Messaging.SingleEmailMessage) email;
-				List<String> toAddresses = singleEmail?.getToAddresses();
-				List<String> ccAddresses = singleEmail?.getCcAddresses();
-				List<String> bccAddresses = singleEmail?.getBccAddresses();
-				this.addLowercase(addresses, toAddresses);
-				this.addLowercase(addresses, ccAddresses);
-				this.addLowercase(addresses, bccAddresses);
-			}
+			this.addLowercase(addresses, message?.toAddresses);
+			this.addLowercase(addresses, message?.ccAddresses);
+			this.addLowercase(addresses, message?.bccAddresses);
 			return addresses;
 		}
 
@@ -255,45 +249,27 @@ global class MockEmails extends Emails {
 		}
 
 		/**
-		 * @description Adds a single email's target object, unless it's only used for merge fields, or missing
-		 * @param targetObjectIds The set to add to
-		 * @param singleEmail The email
-		 */
-		private void addRecipient(Set<Id> targetObjectIds, Messaging.SingleEmailMessage singleEmail) {
-			Id targetObjectId = singleEmail?.getTargetObjectId();
-			Boolean isRecipient = this.isTargetObjectRecipient(singleEmail);
-			if (targetObjectId != null && isRecipient) {
-				targetObjectIds?.add(targetObjectId);
-			}
-		}
-
-		/**
-		 * @description Checks setTreatTargetObjectAsRecipient, which has no getter, but is in the email's JSON
-		 * @param singleEmail The email
-		 * @return False if the target object is only used for merge fields
-		 */
-		private Boolean isTargetObjectRecipient(Messaging.SingleEmailMessage singleEmail) {
-			String serializedEmail = JSON.serialize(singleEmail);
-			Map<String, Object> fields = (Map<String, Object>) JSON.deserializeUntyped(serializedEmail);
-			return fields?.get('treatTargetObjectAsRecipient') != false;
-		}
-
-		/**
-		 * @description Gets a single email's target object, or a mass email's target objects
-		 * @param email The email
+		 * @description Gets a single email's target object, unless it's only used for merge fields, or a mass email's
+		 * @param message The email
 		 * @return The target object Ids
 		 */
-		private Set<Id> getTargetObjectIds(Messaging.Email email) {
-			Set<Id> targetObjectIds = new Set<Id>{};
-			if (email instanceof Messaging.SingleEmailMessage) {
-				Messaging.SingleEmailMessage singleEmail = (Messaging.SingleEmailMessage) email;
-				this.addRecipient(targetObjectIds, singleEmail);
-			} else if (email instanceof Messaging.MassEmailMessage) {
-				Messaging.MassEmailMessage massEmail = (Messaging.MassEmailMessage) email;
-				List<Id> massTargetObjectIds = massEmail?.getTargetObjectIds() ?? new List<Id>{};
-				targetObjectIds?.addAll(massTargetObjectIds);
-			}
-			return targetObjectIds;
+		private Set<Id> getTargetObjectIds(Emails.Message message) {
+			List<Id> targetObjectIds = message?.targetObjectIds ?? new List<Id>{};
+			// Checks the list first, since the recipient check serializes the whole email
+			Boolean isRecipient = targetObjectIds?.isEmpty() == false && this.isTargetObjectRecipient(message);
+			return isRecipient ? new Set<Id>(targetObjectIds) : new Set<Id>{};
+		}
+
+		/**
+		 * @description Checks setTreatTargetObjectAsRecipient, which has no getter, but is in a single email's JSON
+		 * @param message The email
+		 * @return False if a single email's target object is only used for merge fields
+		 */
+		private Boolean isTargetObjectRecipient(Emails.Message message) {
+			Messaging.Email email = message?.toMessagingType();
+			String serializedEmail = JSON.serialize(email);
+			Map<String, Object> fields = (Map<String, Object>) JSON.deserializeUntyped(serializedEmail);
+			return fields?.get('treatTargetObjectAsRecipient') != false;
 		}
 
 		/**
@@ -328,8 +304,9 @@ global class MockEmails extends Emails {
 		 * @param email The email that sent
 		 */
 		private void recordEmail(Messaging.Email email) {
-			Set<String> addresses = this.getAddresses(email);
-			Set<Id> targetObjectIds = this.getTargetObjectIds(email);
+			Emails.Message message = new Emails.Message(email);
+			Set<String> addresses = this.getAddresses(message);
+			Set<Id> targetObjectIds = this.getTargetObjectIds(message);
 			this.sentEmails?.add(email);
 			this.indexByAddress(email, addresses);
 			this.indexByTargetObjectId(email, targetObjectIds);

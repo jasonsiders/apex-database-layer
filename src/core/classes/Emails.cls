@@ -623,14 +623,12 @@ global inherited sharing virtual class Emails {
 
 		/**
 		 * @description Checks the limits the operation spends: sends spend an email invocation, and renders queries
+		 * A draft send also checks its draft count; other sends have no drafts, so that check passes
 		 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
 		 */
 		private void checkLimits() {
 			switch on this.operation {
-				when SEND_EMAIL {
-					DatabaseLayer.Utils.Limits.checkEmailInvocations();
-				}
-				when SEND_EMAIL_MESSAGE {
+				when SEND_EMAIL, SEND_EMAIL_MESSAGE {
 					DatabaseLayer.Utils.Limits.checkEmailInvocations();
 					this.checkDraftCount();
 				}
