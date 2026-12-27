@@ -1,0 +1,647 @@
+/**
+ * @description Sends, renders, and parses email with System.Messaging, so tests can mock it with MockEmails
+ * Named Emails, since a class named Messaging would hide System.Messaging
+ */
+global inherited sharing virtual class Emails {
+	// **** PUBLIC **** //
+	/**
+	 * @description Takes the factory, which only DatabaseLayer has, so callers go through DatabaseLayer.Emails
+	 * @param factory The DatabaseLayer factory instance
+	 */
+	public Emails(DatabaseLayer factory) {
+	}
+
+	/**
+	 * @description Mirrors Messaging.extractInboundEmail(source, includeForwardedAttachments)
+	 * It parses in memory and spends no limits, so it isn't an operation, and plugins and mocks don't see it
+	 * @param source An attachment whose mimeTypeSubType is message/rfc822
+	 * @param includeForwardedAttachments Whether to include the attachments of forwarded emails
+	 * @return The parsed email
+	 */
+	global Messaging.InboundEmail extractInboundEmail(
+		Messaging.InboundEmail.BinaryAttachment source,
+		Boolean includeForwardedAttachments
+	) {
+		return Messaging.extractInboundEmail(source, includeForwardedAttachments);
+	}
+
+	/**
+	 * @description Mirrors Messaging.extractInboundEmail(source, includeForwardedAttachments)
+	 * It parses in memory and spends no limits, so it isn't an operation, and plugins and mocks don't see it
+	 * @param source A raw email, in RFC 822 format
+	 * @param includeForwardedAttachments Whether to include the attachments of forwarded emails
+	 * @return The parsed email
+	 */
+	global Messaging.InboundEmail extractInboundEmail(Blob source, Boolean includeForwardedAttachments) {
+		return Messaging.extractInboundEmail(source, includeForwardedAttachments);
+	}
+
+	/**
+	 * @description Mirrors Messaging.renderEmailTemplate(whoId, whatId, bodies)
+	 * Spends one SOQL query per body
+	 * @param whoId The contact, lead, or user whose merge fields to use
+	 * @param whatId The record whose merge fields to use, ex: an account
+	 * @param bodies The texts to merge, at most 10
+	 * @return One result per body, in the same order as the bodies
+	 * @throws DatabaseLayer.LimitException When the bodies would exceed the SOQL query limit
+	 */
+	global List<Emails.RenderEmailTemplateBodyResult> renderEmailTemplate(
+		String whoId,
+		String whatId,
+		List<String> bodies
+	) {
+		Emails.Request request = this.initRequest(Emails.Operation.RENDER_EMAIL_TEMPLATE);
+		request.bodies = bodies;
+		request.whatId = whatId;
+		request.whoId = whoId;
+		return (List<Emails.RenderEmailTemplateBodyResult>) request?.process();
+	}
+
+	/**
+	 * @description Mirrors Messaging.renderStoredEmailTemplate(templateId, whoId, whatId)
+	 * Spends one SOQL query
+	 * @param templateId The email template to render
+	 * @param whoId The contact, lead, or user whose merge fields to use
+	 * @param whatId The record whose merge fields to use, ex: an account
+	 * @return The rendered email
+	 * @throws DatabaseLayer.LimitException When the render would exceed the SOQL query limit
+	 */
+	global Messaging.SingleEmailMessage renderStoredEmailTemplate(String templateId, String whoId, String whatId) {
+		Emails.Request request = this.initRenderStoredRequest(templateId, whoId, whatId);
+		return (Messaging.SingleEmailMessage) request?.process();
+	}
+
+	/**
+	 * @description Mirrors Messaging.renderStoredEmailTemplate(templateId, whoId, whatId, attachmentRetrievalOption)
+	 * Spends one SOQL query
+	 * @param templateId The email template to render
+	 * @param whoId The contact, lead, or user whose merge fields to use
+	 * @param whatId The record whose merge fields to use, ex: an account
+	 * @param attachmentRetrievalOption Whether to include the template's attachments, and their content
+	 * @return The rendered email
+	 * @throws DatabaseLayer.LimitException When the render would exceed the SOQL query limit
+	 */
+	global Messaging.SingleEmailMessage renderStoredEmailTemplate(
+		String templateId,
+		String whoId,
+		String whatId,
+		Messaging.AttachmentRetrievalOption attachmentRetrievalOption
+	) {
+		Emails.Request request = this.initRenderStoredRequest(templateId, whoId, whatId);
+		request.attachmentRetrievalOption = attachmentRetrievalOption;
+		return (Messaging.SingleEmailMessage) request?.process();
+	}
+
+	/**
+	 * @description Mirrors Messaging.renderStoredEmailTemplate with every option
+	 * Spends one SOQL query
+	 * @param templateId The email template to render
+	 * @param whoId The contact, lead, or user whose merge fields to use
+	 * @param whatId The record whose merge fields to use, ex: an account
+	 * @param attachmentRetrievalOption Whether to include the template's attachments, and their content
+	 * @param updateEmailTemplateUsage Whether a successful render updates the template's usage
+	 * @return The rendered email
+	 * @throws DatabaseLayer.LimitException When the render would exceed the SOQL query limit
+	 */
+	global Messaging.SingleEmailMessage renderStoredEmailTemplate(
+		String templateId,
+		String whoId,
+		String whatId,
+		Messaging.AttachmentRetrievalOption attachmentRetrievalOption,
+		Boolean updateEmailTemplateUsage
+	) {
+		Emails.Request request = this.initRenderStoredRequest(templateId, whoId, whatId);
+		request.attachmentRetrievalOption = attachmentRetrievalOption;
+		request.updateEmailTemplateUsage = updateEmailTemplateUsage;
+		return (Messaging.SingleEmailMessage) request?.process();
+	}
+
+	/**
+	 * @description Mirrors Messaging.reserveMassEmailCapacity(amountReserved)
+	 * @param amountReserved The number of addresses to reserve capacity for
+	 */
+	global void reserveMassEmailCapacity(Integer amountReserved) {
+		this.reserveCapacity(Emails.Operation.RESERVE_MASS_EMAIL_CAPACITY, amountReserved);
+	}
+
+	/**
+	 * @description Mirrors Messaging.reserveSingleEmailCapacity(amountReserved)
+	 * @param amountReserved The number of addresses to reserve capacity for
+	 */
+	global void reserveSingleEmailCapacity(Integer amountReserved) {
+		this.reserveCapacity(Emails.Operation.RESERVE_SINGLE_EMAIL_CAPACITY, amountReserved);
+	}
+
+	/**
+	 * @description Mirrors Messaging.sendEmail(emails), which is all or nothing
+	 * @param emails The single and mass emails to send
+	 * @return One result per email, in the same order as the emails
+	 * @throws System.EmailException When any email fails, in which case none send
+	 * @throws DatabaseLayer.LimitException When the send would exceed the email invocation limit
+	 */
+	global List<Emails.SendEmailResult> sendEmail(List<Messaging.Email> emails) {
+		return this.sendEmail(emails, true);
+	}
+
+	/**
+	 * @description Mirrors Messaging.sendEmail(emails, allOrNothing)
+	 * @param emails The single and mass emails to send
+	 * @param allOrNothing Whether one failure fails, and sends, none of the emails
+	 * @return One result per email, in the same order as the emails
+	 * @throws System.EmailException When allOrNothing is true and any email fails
+	 * @throws DatabaseLayer.LimitException When the send would exceed the email invocation limit
+	 */
+	global List<Emails.SendEmailResult> sendEmail(List<Messaging.Email> emails, Boolean allOrNothing) {
+		// Unqualified, since Apex ignores case, so the emails parameter hides the Emails class
+		Emails.Request request = this.initRequest(Operation.SEND_EMAIL);
+		request.allOrNothing = allOrNothing;
+		request.emails = emails;
+		return (List<Emails.SendEmailResult>) request?.process();
+	}
+
+	/**
+	 * @description Mirrors Messaging.sendEmailMessage(emailMessageIds), which is all or nothing
+	 * Without Draft Emails, Messaging.sendEmailMessage throws an uncatchable System.UnexpectedException
+	 * @param emailMessageIds The draft EmailMessage records to send
+	 * @return One result per draft, in the same order as the Ids
+	 * @throws System.EmailException When any draft fails, in which case none send
+	 * @throws DatabaseLayer.LimitException When the send would exceed the email invocation limit
+	 */
+	global List<Emails.SendEmailResult> sendEmailMessage(List<Id> emailMessageIds) {
+		return this.sendEmailMessage(emailMessageIds, true);
+	}
+
+	/**
+	 * @description Mirrors Messaging.sendEmailMessage(emailMessageIds, allOrNothing)
+	 * The docs say allOrNothing is ignored, but the platform honors it
+	 * Without Draft Emails, Messaging.sendEmailMessage throws an uncatchable System.UnexpectedException
+	 * @param emailMessageIds The draft EmailMessage records to send
+	 * @param allOrNothing Whether one failure fails, and sends, none of the drafts
+	 * @return One result per draft, in the same order as the Ids
+	 * @throws System.EmailException When allOrNothing is true and any draft fails
+	 * @throws DatabaseLayer.LimitException When the send would exceed the email invocation limit
+	 */
+	global List<Emails.SendEmailResult> sendEmailMessage(List<Id> emailMessageIds, Boolean allOrNothing) {
+		Emails.Request request = this.initRequest(Emails.Operation.SEND_EMAIL_MESSAGE);
+		request.allOrNothing = allOrNothing;
+		request.emailMessageIds = emailMessageIds;
+		return (List<Emails.SendEmailResult>) request?.process();
+	}
+
+	/**
+	 * @description Virtual hook for MockEmails to simulate each operation
+	 * @param operation The operation to run
+	 * @return A request for the operation
+	 */
+	protected virtual Emails.Request initRequest(Emails.Operation operation) {
+		return new Emails.Request(operation);
+	}
+
+	/** @description The Messaging operations a request runs, which plugins and mocks see */
+	global enum Operation {
+		RENDER_EMAIL_TEMPLATE,
+		RENDER_STORED_EMAIL_TEMPLATE,
+		RESERVE_MASS_EMAIL_CAPACITY,
+		RESERVE_SINGLE_EMAIL_CAPACITY,
+		SEND_EMAIL,
+		SEND_EMAIL_MESSAGE
+	}
+
+	/** @description Wraps Messaging.RenderEmailTemplateBodyResult, one body's result, which tests can't build */
+	global virtual class RenderEmailTemplateBodyResult {
+		/** @description The wrapped Messaging result, or null for a mock */
+		private transient Messaging.RenderEmailTemplateBodyResult nativeResult;
+		/** @description The body's merge errors; null when it merged */
+		global List<Emails.RenderEmailTemplateError> errors {
+			get {
+				this.errors = this.errors ?? this.wrapErrors();
+				return this.errors;
+			}
+			protected set;
+		}
+		/** @description The body, with its merge fields replaced */
+		global String mergedBody {
+			get {
+				this.mergedBody = this.mergedBody ?? this.nativeResult?.getMergedBody();
+				return this.mergedBody;
+			}
+			protected set;
+		}
+		/** @description Whether the body merged */
+		global Boolean success {
+			get {
+				return this.nativeResult?.getSuccess() ?? this.errors?.isEmpty() != false;
+			}
+		}
+
+		/**
+		 * @description Wraps a native result; mocks pass null and set the properties themselves
+		 * @param nativeResult The native Messaging result
+		 */
+		protected RenderEmailTemplateBodyResult(Messaging.RenderEmailTemplateBodyResult nativeResult) {
+			this.nativeResult = nativeResult;
+		}
+
+		/**
+		 * @description Mirrors Messaging.RenderEmailTemplateBodyResult.getErrors()
+		 * @return The body's merge errors; null when it merged
+		 */
+		global List<Emails.RenderEmailTemplateError> getErrors() {
+			return this.errors;
+		}
+
+		/**
+		 * @description Mirrors Messaging.RenderEmailTemplateBodyResult.getMergedBody()
+		 * @return The body, with its merge fields replaced
+		 */
+		global String getMergedBody() {
+			return this.mergedBody;
+		}
+
+		/**
+		 * @description Mirrors Messaging.RenderEmailTemplateBodyResult.getSuccess()
+		 * @return Whether the body merged
+		 */
+		global Boolean getSuccess() {
+			return this.success;
+		}
+
+		/**
+		 * @description Unwraps the native result, for code that needs the Messaging type; null for a mock
+		 * @return The wrapped Messaging.RenderEmailTemplateBodyResult
+		 */
+		global Messaging.RenderEmailTemplateBodyResult toMessagingType() {
+			return this.nativeResult;
+		}
+
+		/**
+		 * @description Wraps the native result's errors
+		 * @return The wrapped errors, or null when the native result has none, as Messaging returns
+		 */
+		private List<Emails.RenderEmailTemplateError> wrapErrors() {
+			List<Messaging.RenderEmailTemplateError> nativeErrors = this.nativeResult?.getErrors();
+			return (nativeErrors != null) ? this.wrapEach(nativeErrors) : null;
+		}
+
+		/**
+		 * @description Wraps each native error
+		 * @param nativeErrors The native Messaging errors
+		 * @return The wrapped errors, in the same order
+		 */
+		private List<Emails.RenderEmailTemplateError> wrapEach(List<Messaging.RenderEmailTemplateError> nativeErrors) {
+			List<Emails.RenderEmailTemplateError> wrappers = new List<Emails.RenderEmailTemplateError>{};
+			for (Messaging.RenderEmailTemplateError nativeError : nativeErrors) {
+				Emails.RenderEmailTemplateError wrapper = new Emails.RenderEmailTemplateError(nativeError);
+				wrappers?.add(wrapper);
+			}
+			return wrappers;
+		}
+	}
+
+	/** @description Wraps Messaging.RenderEmailTemplateError, one merge error in a body, which tests can't build */
+	global virtual class RenderEmailTemplateError {
+		/** @description The wrapped Messaging error, or null for a mock */
+		private transient Messaging.RenderEmailTemplateError nativeError;
+		/** @description The merge field that failed, ex: Contact.Bogus__c */
+		global String fieldName {
+			get {
+				this.fieldName = this.fieldName ?? this.nativeError?.getFieldName();
+				return this.fieldName;
+			}
+			protected set;
+		}
+		/** @description What went wrong */
+		global String message {
+			get {
+				this.message = this.message ?? this.nativeError?.getMessage();
+				return this.message;
+			}
+			protected set;
+		}
+		/** @description Where the failed merge field starts in the body */
+		global Integer offset {
+			get {
+				this.offset = this.offset ?? this.nativeError?.getOffset();
+				return this.offset;
+			}
+			protected set;
+		}
+		/** @description The error's code, ex: EMAIL_TEMPLATE_MERGEFIELD_ERROR */
+		global System.StatusCode statusCode {
+			get {
+				this.statusCode = this.statusCode ?? this.nativeError?.getStatusCode();
+				return this.statusCode;
+			}
+			protected set;
+		}
+
+		/**
+		 * @description Wraps a native error; mocks pass null and set the properties themselves
+		 * @param nativeError The native Messaging error
+		 */
+		protected RenderEmailTemplateError(Messaging.RenderEmailTemplateError nativeError) {
+			this.nativeError = nativeError;
+		}
+
+		/**
+		 * @description Mirrors Messaging.RenderEmailTemplateError.getFieldName()
+		 * @return The merge field that failed
+		 */
+		global String getFieldName() {
+			return this.fieldName;
+		}
+
+		/**
+		 * @description Mirrors Messaging.RenderEmailTemplateError.getMessage()
+		 * @return What went wrong
+		 */
+		global String getMessage() {
+			return this.message;
+		}
+
+		/**
+		 * @description Mirrors Messaging.RenderEmailTemplateError.getOffset()
+		 * @return Where the failed merge field starts in the body
+		 */
+		global Integer getOffset() {
+			return this.offset;
+		}
+
+		/**
+		 * @description Mirrors Messaging.RenderEmailTemplateError.getStatusCode()
+		 * @return The error's code
+		 */
+		global System.StatusCode getStatusCode() {
+			return this.statusCode;
+		}
+
+		/**
+		 * @description Unwraps the native error, for code that needs the Messaging type; null for a mock
+		 * @return The wrapped Messaging.RenderEmailTemplateError
+		 */
+		global Messaging.RenderEmailTemplateError toMessagingType() {
+			return this.nativeError;
+		}
+	}
+
+	/** @description One Messaging operation, with its parameters and the logic that runs it */
+	global inherited sharing virtual class Request {
+		/** @description The operation to run */
+		global Emails.Operation operation { get; protected set; }
+		/** @description Whether one failure fails, and sends, none of the emails; sends only */
+		global Boolean allOrNothing { get; protected set; }
+		/** @description The number of addresses to reserve capacity for; reserves only */
+		global Integer amountReserved { get; protected set; }
+		/** @description Whether to include the template's attachments; renderStoredEmailTemplate only, or null */
+		global Messaging.AttachmentRetrievalOption attachmentRetrievalOption { get; protected set; }
+		/** @description The texts to merge; renderEmailTemplate only */
+		global List<String> bodies { get; protected set; }
+		/** @description The draft EmailMessage records to send; sendEmailMessage only */
+		global List<Id> emailMessageIds { get; protected set; }
+		/** @description The single and mass emails to send; sendEmail only */
+		global List<Messaging.Email> emails { get; protected set; }
+		/** @description The email template to render; renderStoredEmailTemplate only */
+		global String templateId { get; protected set; }
+		/** @description Whether a render updates the template's usage; renderStoredEmailTemplate only, or null */
+		global Boolean updateEmailTemplateUsage { get; protected set; }
+		/** @description The record whose merge fields to use; renders only */
+		global String whatId { get; protected set; }
+		/** @description The contact, lead, or user whose merge fields to use; renders only */
+		global String whoId { get; protected set; }
+
+		/**
+		 * @description Holds the operation until process runs; MockEmails extends it
+		 * @param operation The operation to run
+		 */
+		protected Request(Emails.Operation operation) {
+			this.operation = operation;
+		}
+
+		/**
+		 * @description Runs the operation, once it fits the transaction's limits
+		 * @return The operation's results, or null for a reserve
+		 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
+		 */
+		protected Object process() {
+			this.checkLimits();
+			return this.runOperation();
+		}
+
+		/**
+		 * @description Calls Messaging.renderEmailTemplate; virtual so MockEmails can simulate it
+		 * @return One result per body
+		 */
+		protected virtual List<Emails.RenderEmailTemplateBodyResult> renderEmailTemplate() {
+			List<Messaging.RenderEmailTemplateBodyResult> nativeResults = Messaging.renderEmailTemplate(
+				this.whoId,
+				this.whatId,
+				this.bodies
+			);
+			List<Emails.RenderEmailTemplateBodyResult> results = new List<Emails.RenderEmailTemplateBodyResult>{};
+			for (Messaging.RenderEmailTemplateBodyResult nativeResult : nativeResults) {
+				Emails.RenderEmailTemplateBodyResult result = new Emails.RenderEmailTemplateBodyResult(nativeResult);
+				results?.add(result);
+			}
+			return results;
+		}
+
+		/**
+		 * @description Calls the Messaging.renderStoredEmailTemplate overload the caller called
+		 * Virtual so MockEmails can simulate it
+		 * @return The rendered email
+		 */
+		protected virtual Messaging.SingleEmailMessage renderStoredEmailTemplate() {
+			// Calls the caller's overload, since Messaging doesn't document the defaults of the options it leaves out
+			if (this.updateEmailTemplateUsage != null) {
+				return Messaging.renderStoredEmailTemplate(
+					this.templateId,
+					this.whoId,
+					this.whatId,
+					this.attachmentRetrievalOption,
+					this.updateEmailTemplateUsage
+				);
+			} else if (this.attachmentRetrievalOption != null) {
+				return Messaging.renderStoredEmailTemplate(
+					this.templateId,
+					this.whoId,
+					this.whatId,
+					this.attachmentRetrievalOption
+				);
+			} else {
+				return Messaging.renderStoredEmailTemplate(this.templateId, this.whoId, this.whatId);
+			}
+		}
+
+		/** @description Calls Messaging.reserveMassEmailCapacity; virtual so MockEmails can simulate it */
+		protected virtual void reserveMassEmailCapacity() {
+			Messaging.reserveMassEmailCapacity(this.amountReserved);
+		}
+
+		/** @description Calls Messaging.reserveSingleEmailCapacity; virtual so MockEmails can simulate it */
+		protected virtual void reserveSingleEmailCapacity() {
+			Messaging.reserveSingleEmailCapacity(this.amountReserved);
+		}
+
+		/**
+		 * @description Calls Messaging.sendEmail; virtual so MockEmails can simulate it
+		 * @return One result per email
+		 */
+		protected virtual List<Emails.SendEmailResult> sendEmail() {
+			List<Messaging.SendEmailResult> nativeResults = Messaging.sendEmail(this.emails, this.allOrNothing);
+			return this.wrap(nativeResults);
+		}
+
+		/**
+		 * @description Calls Messaging.sendEmailMessage; virtual so MockEmails can simulate it
+		 * @return One result per draft
+		 */
+		protected virtual List<Emails.SendEmailResult> sendEmailMessage() {
+			List<Messaging.SendEmailResult> nativeResults = Messaging.sendEmailMessage(
+				this.emailMessageIds,
+				this.allOrNothing
+			);
+			return this.wrap(nativeResults);
+		}
+
+		/**
+		 * @description Checks the limits the operation spends: sends spend an email invocation, and renders queries
+		 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
+		 */
+		private void checkLimits() {
+			switch on this.operation {
+				when SEND_EMAIL, SEND_EMAIL_MESSAGE {
+					DatabaseLayer.Utils.Limits.checkEmailInvocations();
+				}
+				when RENDER_EMAIL_TEMPLATE {
+					Integer numBodies = this.bodies?.size() ?? 0;
+					DatabaseLayer.Utils.Limits.checkQueries(numBodies, 0);
+				}
+				when RENDER_STORED_EMAIL_TEMPLATE {
+					DatabaseLayer.Utils.Limits.checkQueries(0);
+				}
+			}
+		}
+
+		/**
+		 * @description Calls the method for the request's operation
+		 * @return The operation's results, or null for a reserve
+		 */
+		private Object runOperation() {
+			Object results;
+			switch on this.operation {
+				when RENDER_EMAIL_TEMPLATE {
+					results = this.renderEmailTemplate();
+				}
+				when RENDER_STORED_EMAIL_TEMPLATE {
+					results = this.renderStoredEmailTemplate();
+				}
+				when RESERVE_MASS_EMAIL_CAPACITY {
+					this.reserveMassEmailCapacity();
+				}
+				when RESERVE_SINGLE_EMAIL_CAPACITY {
+					this.reserveSingleEmailCapacity();
+				}
+				when SEND_EMAIL {
+					results = this.sendEmail();
+				}
+				when SEND_EMAIL_MESSAGE {
+					results = this.sendEmailMessage();
+				}
+			}
+			return results;
+		}
+
+		/**
+		 * @description Wraps each native send result
+		 * @param nativeResults The native Messaging results
+		 * @return The wrapped results, in the same order
+		 */
+		private List<Emails.SendEmailResult> wrap(List<Messaging.SendEmailResult> nativeResults) {
+			List<Emails.SendEmailResult> results = new List<Emails.SendEmailResult>{};
+			for (Messaging.SendEmailResult nativeResult : nativeResults) {
+				Emails.SendEmailResult result = new Emails.SendEmailResult(nativeResult);
+				results?.add(result);
+			}
+			return results;
+		}
+	}
+
+	/** @description Wraps Messaging.SendEmailResult, one email's result, whose errors tests can't set */
+	global virtual class SendEmailResult {
+		/** @description The wrapped Messaging result, or null for a mock */
+		private transient Messaging.SendEmailResult nativeResult;
+		/** @description Why the email failed; empty when it sent */
+		global List<Messaging.SendEmailError> errors {
+			get {
+				this.errors = this.errors ?? this.nativeResult?.getErrors();
+				return this.errors;
+			}
+			protected set;
+		}
+		/** @description Whether the email sent */
+		global Boolean success {
+			get {
+				return this.nativeResult?.isSuccess() ?? this.errors?.isEmpty() != false;
+			}
+		}
+
+		/**
+		 * @description Wraps a native result; mocks pass null and set the errors themselves
+		 * @param nativeResult The native Messaging result
+		 */
+		protected SendEmailResult(Messaging.SendEmailResult nativeResult) {
+			this.nativeResult = nativeResult;
+		}
+
+		/**
+		 * @description Mirrors Messaging.SendEmailResult.getErrors()
+		 * @return Why the email failed; empty when it sent
+		 */
+		global List<Messaging.SendEmailError> getErrors() {
+			return this.errors;
+		}
+
+		/**
+		 * @description Mirrors Messaging.SendEmailResult.isSuccess()
+		 * @return Whether the email sent
+		 */
+		global Boolean isSuccess() {
+			return this.success;
+		}
+
+		/**
+		 * @description Unwraps the native result, for code that needs the Messaging type; null for a mock
+		 * @return The wrapped Messaging.SendEmailResult
+		 */
+		global Messaging.SendEmailResult toMessagingType() {
+			return this.nativeResult;
+		}
+	}
+
+	// **** PRIVATE **** //
+	/**
+	 * @description Builds a renderStoredEmailTemplate request with the parameters every overload takes
+	 * @param templateId The email template to render
+	 * @param whoId The contact, lead, or user whose merge fields to use
+	 * @param whatId The record whose merge fields to use
+	 * @return The request
+	 */
+	private Emails.Request initRenderStoredRequest(String templateId, String whoId, String whatId) {
+		Emails.Request request = this.initRequest(Emails.Operation.RENDER_STORED_EMAIL_TEMPLATE);
+		request.templateId = templateId;
+		request.whatId = whatId;
+		request.whoId = whoId;
+		return request;
+	}
+
+	/**
+	 * @description Runs a reserve operation
+	 * @param operation RESERVE_MASS_EMAIL_CAPACITY or RESERVE_SINGLE_EMAIL_CAPACITY
+	 * @param amountReserved The number of addresses to reserve capacity for
+	 */
+	private void reserveCapacity(Emails.Operation operation, Integer amountReserved) {
+		Emails.Request request = this.initRequest(operation);
+		request.amountReserved = amountReserved;
+		request?.process();
+	}
+}

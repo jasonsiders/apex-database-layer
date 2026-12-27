@@ -18,6 +18,8 @@ global class DatabaseLayer {
 	private Dml currentDml;
 	/** @description The provider DatabaseLayer.Duplicates returns */
 	private Duplicates currentDuplicates;
+	/** @description The provider DatabaseLayer.Emails returns */
+	private Emails currentEmails;
 	/** @description The provider DatabaseLayer.Permissions returns */
 	private Permissions currentPermissions;
 	/** @description The provider DatabaseLayer.Soql returns */
@@ -54,6 +56,12 @@ global class DatabaseLayer {
 	global static Duplicates Duplicates {
 		get {
 			return INSTANCE?.currentDuplicates;
+		}
+	}
+	/** @description The email provider: real, or MockEmails after useMocks() */
+	global static Emails Emails {
+		get {
+			return INSTANCE?.currentEmails;
 		}
 	}
 	/** @description The custom permission provider: real, or MockPermissions after useMocks() */
@@ -129,6 +137,7 @@ global class DatabaseLayer {
 		this.currentCmdt = new Cmdt(this);
 		this.currentDml = new Dml(this);
 		this.currentDuplicates = new Duplicates(this);
+		this.currentEmails = new Emails(this);
 		this.currentPermissions = new Permissions(this);
 		this.currentSoql = new SoqlProvider(this);
 	}
@@ -202,6 +211,16 @@ global class DatabaseLayer {
 	}
 
 	/**
+	 * @description Switches the Emails provider back to real Messaging operations
+	 * @return The real Emails instance that was configured
+	 */
+	@TestVisible
+	private static Emails useRealEmails() {
+		INSTANCE.currentEmails = new Emails(INSTANCE);
+		return INSTANCE.currentEmails;
+	}
+
+	/**
 	 * @description Switches the Permissions provider back to real custom permission checks
 	 * @return The real Permissions instance that was configured
 	 */
@@ -220,11 +239,12 @@ global class DatabaseLayer {
 		return INSTANCE.currentSoql?.useMocks(false);
 	}
 
-	/** @description Switches the DML, SOQL, Duplicates, and Permissions providers back to real operations */
+	/** @description Switches the DML, SOQL, Duplicates, Emails, and Permissions providers back to real operations */
 	@TestVisible
 	private static void useRealData() {
 		DatabaseLayer.useRealDml();
 		DatabaseLayer.useRealDuplicates();
+		DatabaseLayer.useRealEmails();
 		DatabaseLayer.useRealPermissions();
 		DatabaseLayer.useRealSoql();
 	}

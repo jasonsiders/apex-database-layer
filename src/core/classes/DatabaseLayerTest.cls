@@ -82,6 +82,15 @@ private class DatabaseLayerTest {
 	}
 
 	@IsTest
+	private static void shouldInitRealEmailsObjectByDefault() {
+		Test.startTest();
+		Emails result = DatabaseLayer.Emails;
+		Test.stopTest();
+
+		Assert.isInstanceOfType(result, Emails.class, 'Should be Emails');
+	}
+
+	@IsTest
 	private static void shouldInitRealPermissionsObjectByDefault() {
 		Test.startTest();
 		Permissions result = DatabaseLayer.Permissions;
