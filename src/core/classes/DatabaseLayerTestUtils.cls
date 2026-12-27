@@ -107,6 +107,8 @@ global class DatabaseLayerTestUtils {
 		public Integer dmlRows;
 		/** @description The DML statements to report as spent */
 		public Integer dmlStatements;
+		/** @description The Messaging.sendEmail and sendEmailMessage calls to report as spent */
+		public Integer emailInvocations;
 		/** @description The cursor fetch calls to report as spent */
 		public Integer fetchCalls;
 		/** @description The SOQL queries to report as spent */
@@ -119,6 +121,7 @@ global class DatabaseLayerTestUtils {
 			this.aggregateQueries = 0;
 			this.dmlRows = 0;
 			this.dmlStatements = 0;
+			this.emailInvocations = 0;
 			this.fetchCalls = 0;
 			this.queries = 0;
 			this.queryRows = 0;
@@ -146,6 +149,14 @@ global class DatabaseLayerTestUtils {
 		 */
 		protected override Integer getDmlStatements() {
 			return this.dmlStatements;
+		}
+
+		/**
+		 * @description Reports the fake email invocations
+		 * @return The Messaging.sendEmail and sendEmailMessage calls to report as spent
+		 */
+		protected override Integer getEmailInvocations() {
+			return this.emailInvocations;
 		}
 
 		/**

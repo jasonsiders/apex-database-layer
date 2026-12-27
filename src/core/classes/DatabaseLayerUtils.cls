@@ -213,6 +213,16 @@ public without sharing class DatabaseLayerUtils {
 		}
 
 		/**
+		 * @description Checks that one more Messaging.sendEmail or sendEmailMessage call fits the budget
+		 * @throws DatabaseLayer.LimitException When the call would exceed the limit
+		 */
+		public void checkEmailInvocations() {
+			Integer invocations = this.getEmailInvocations() + 1;
+			Integer maxInvocations = System.Limits.getLimitEmailInvocations();
+			this.checkLimit('Email Invocations', invocations, maxInvocations);
+		}
+
+		/**
 		 * @description Checks that one more cursor fetch, and the rows it fetches, fit the budget
 		 * Each fetch also spends a SOQL query
 		 * @param numRows The number of rows the fetch spends
@@ -234,7 +244,18 @@ public without sharing class DatabaseLayerUtils {
 		 * @throws DatabaseLayer.LimitException When the query or its subqueries would exceed the limit
 		 */
 		public void checkQueries(Integer numSubqueries) {
-			Integer queries = this.getQueries() + 1;
+			this.checkQueries(1, numSubqueries);
+		}
+
+		/**
+		 * @description Checks that the given number of SOQL queries, and their relationship subqueries, fit the budget
+		 * Ex: Messaging.renderEmailTemplate spends one query per body
+		 * @param numQueries The number of queries the operation spends
+		 * @param numSubqueries The number of relationship subqueries the operation spends
+		 * @throws DatabaseLayer.LimitException When the queries or subqueries would exceed the limit
+		 */
+		public void checkQueries(Integer numQueries, Integer numSubqueries) {
+			Integer queries = this.getQueries() + numQueries;
 			Integer maxQueries = System.Limits.getLimitQueries();
 			this.checkLimit('SOQL queries', queries, maxQueries);
 			Integer aggregateQueries = this.getAggregateQueries() + numSubqueries;
@@ -264,6 +285,14 @@ public without sharing class DatabaseLayerUtils {
 		 */
 		protected virtual Integer getDmlStatements() {
 			return System.Limits.getDmlStatements();
+		}
+
+		/**
+		 * @description The Messaging.sendEmail and sendEmailMessage calls the transaction has spent
+		 * @return System.Limits.getEmailInvocations()
+		 */
+		protected virtual Integer getEmailInvocations() {
+			return System.Limits.getEmailInvocations();
 		}
 
 		/**
