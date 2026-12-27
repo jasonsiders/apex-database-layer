@@ -1,3 +1,4 @@
+/** @description Tests Emails against the real Messaging methods, in any org, whatever its email settings */
 @IsTest
 private class EmailsTest {
 	// **** TESTS **** //

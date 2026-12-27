@@ -1,6 +1,6 @@
+/** @description Tests MockEmails, which records email operations instead of running them */
 @IsTest
 private class MockEmailsTest {
-	// **** CONSTANTS **** //
 	/** @description The message each test failure returns */
 	private static final String FAILURE_MESSAGE = 'Testing';
 
