@@ -83,8 +83,10 @@ private class MockEmailsTest {
 		DatabaseLayer.Emails.sendEmail(emailsToSend);
 		Test.stopTest();
 
-		Assert.isFalse(MockEmails.SENT.wasSentTo(contactId), 'Found a target object used only for merge fields');
-		Assert.isFalse(MockEmails.SENT.wasSentTo(missingId), 'Found a null target object');
+		Boolean sentToContact = MockEmails.SENT.wasSentTo(contactId);
+		Assert.isFalse(sentToContact, 'Found a target object used only for merge fields');
+		Boolean sentToMissingId = MockEmails.SENT.wasSentTo(missingId);
+		Assert.isFalse(sentToMissingId, 'Found a null target object');
 	}
 
 	@IsTest
@@ -102,8 +104,10 @@ private class MockEmailsTest {
 		DatabaseLayer.Emails.sendEmail(emailsToSend);
 		Test.stopTest();
 
-		Assert.isTrue(MockEmails.SENT.wasSentTo('alice@example.com.invalid'), 'Lost the first send\'s address');
-		Assert.isTrue(MockEmails.SENT.wasSentTo(firstContactId), 'Lost the first send\'s target object');
+		Boolean sentToAlice = MockEmails.SENT.wasSentTo('alice@example.com.invalid');
+		Assert.isTrue(sentToAlice, 'Lost the first send\'s address');
+		Boolean sentToFirstContact = MockEmails.SENT.wasSentTo(firstContactId);
+		Assert.isTrue(sentToFirstContact, 'Lost the first send\'s target object');
 		List<Messaging.Email> sentToBob = MockEmails.SENT.getSentTo('bob@example.com.invalid');
 		Assert.areEqual(1, sentToBob?.size(), 'Wrong # of emails sent to the second address');
 		List<Messaging.Email> sentToSecondContact = MockEmails.SENT.getSentTo(secondContactId);
@@ -280,7 +284,8 @@ private class MockEmailsTest {
 		DatabaseLayer.Emails.sendEmailMessage(draftIds, false);
 		Test.stopTest();
 
-		Assert.isTrue(MockEmails.SENT.wasEmailMessageSent(draftId), 'Forgot that the draft sent');
+		Boolean draftSent = MockEmails.SENT.wasEmailMessageSent(draftId);
+		Assert.isTrue(draftSent, 'Forgot that the draft sent');
 		Emails.SendEmailResult result = MockEmails.SENT.getEmailMessageResult(draftId);
 		Assert.isTrue(result?.isSuccess(), 'Replaced the successful result');
 	}

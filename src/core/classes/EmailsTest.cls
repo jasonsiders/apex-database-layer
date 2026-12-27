@@ -367,7 +367,8 @@ private class EmailsTest {
 		Test.stopTest();
 
 		String body = email.getPlainTextBody();
-		Assert.areEqual(body.abbreviate(255), message?.abbreviatedBody, 'Wrong body');
+		String abbreviatedBody = body.abbreviate(255);
+		Assert.areEqual(abbreviatedBody, message?.abbreviatedBody, 'Wrong body');
 		Assert.areEqual(email.getBccAddresses(), message?.bccAddresses, 'Wrong Bcc addresses');
 		Assert.areEqual(email.getCcAddresses(), message?.ccAddresses, 'Wrong Cc addresses');
 		Assert.areEqual(2, message?.numAttachments, 'Wrong # of attachments');
@@ -426,11 +427,14 @@ private class EmailsTest {
 		Test.stopTest();
 
 		String body = email.getPlainTextBody();
-		Assert.isFalse(serializedMessage.contains(body), 'Serialized the whole body');
+		Boolean serializedBody = serializedMessage.contains(body);
+		Assert.isFalse(serializedBody, 'Serialized the whole body');
 		Blob attachmentBody = email.getFileAttachments()?.get(0)?.getBody();
 		String encodedAttachment = EncodingUtil.base64Encode(attachmentBody);
-		Assert.isFalse(serializedMessage.contains(encodedAttachment), 'Serialized the attachment');
-		Assert.isTrue(serializedMessage.contains('"numAttachments":2'), 'Did not serialize the summary');
+		Boolean serializedAttachment = serializedMessage.contains(encodedAttachment);
+		Assert.isFalse(serializedAttachment, 'Serialized the attachment');
+		Boolean serializedSummary = serializedMessage.contains('"numAttachments":2');
+		Assert.isTrue(serializedSummary, 'Did not serialize the summary');
 	}
 
 	@IsTest
@@ -447,12 +451,15 @@ private class EmailsTest {
 		String serializedResults = JSON.serialize(results);
 		Test.stopTest();
 
-		Assert.isFalse(serializedResults.contains(body), 'Serialized the whole body');
+		Boolean serializedBody = serializedResults.contains(body);
+		Assert.isFalse(serializedBody, 'Serialized the whole body');
 		Emails.RenderEmailTemplateBodyResult result = results?.get(0);
-		Assert.areEqual(body.abbreviate(255), result?.abbreviatedBody, 'Wrong abbreviated body');
+		String abbreviatedBody = body.abbreviate(255);
+		Assert.areEqual(abbreviatedBody, result?.abbreviatedBody, 'Wrong abbreviated body');
 		Assert.areEqual(body, result?.mergedBody, 'Lost the merged body');
 		String serializedPreview = JSON.serialize(result?.abbreviatedBody);
-		Assert.isTrue(serializedResults.contains(serializedPreview), 'Did not serialize the abbreviated body');
+		Boolean serializedAbbreviatedBody = serializedResults.contains(serializedPreview);
+		Assert.isTrue(serializedAbbreviatedBody, 'Did not serialize the abbreviated body');
 	}
 
 	// **** HELPER **** //

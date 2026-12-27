@@ -209,8 +209,10 @@ private class DatabaseLayerLoggerTest {
 
 		String message = (String) nebula.entries?.get(0)?.get('message');
 		String encodedAttachment = EncodingUtil.base64Encode(attachmentBody);
-		Assert.isFalse(message?.contains(encodedAttachment), 'Logged the attachment: ' + message);
-		Assert.isTrue(message?.contains('"numAttachments":1'), 'Did not log the summary: ' + message);
+		Boolean loggedAttachment = message?.contains(encodedAttachment);
+		Assert.isFalse(loggedAttachment, 'Logged the attachment: ' + message);
+		Boolean loggedSummary = message?.contains('"numAttachments":1');
+		Assert.isTrue(loggedSummary, 'Did not log the summary: ' + message);
 	}
 
 	@IsTest
