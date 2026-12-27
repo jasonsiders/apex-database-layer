@@ -9,13 +9,22 @@ public class DatabaseLayerPlugins {
 	private static final String SOQL_PLUGIN_PARAMETER = 'SoqlPreAndPostProcessor';
 
 	// **** PUBLIC **** //
-	/** @description The DML pre and post processor registered by the DmlPreAndPostProcessor parameter, or null */
+	/**
+	 * @description The DML pre and post processor registered by the DmlPreAndPostProcessor parameter, or null
+	 * Tests set it directly to register a plugin without a parameter
+	 */
 	@TestVisible
 	public Dml.PreAndPostProcessor Dml { get; private set; }
-	/** @description The email pre and post processor registered by the EmailPreAndPostProcessor parameter, or null */
+	/**
+	 * @description The email pre and post processor registered by the EmailPreAndPostProcessor parameter, or null
+	 * Tests set it directly to register a plugin without a parameter
+	 */
 	@TestVisible
 	public Emails.PreAndPostProcessor Emails { get; private set; }
-	/** @description The SOQL pre and post processor registered by the SoqlPreAndPostProcessor parameter, or null */
+	/**
+	 * @description The SOQL pre and post processor registered by the SoqlPreAndPostProcessor parameter, or null
+	 * Tests set it directly to register a plugin without a parameter
+	 */
 	@TestVisible
 	public Soql.PreAndPostProcessor Soql { get; private set; }
 
