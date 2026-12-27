@@ -3,7 +3,8 @@ private class EmailsTest {
 	// **** TESTS **** //
 	@IsTest
 	private static void shouldWrapEachSendEmailResult() {
-		List<Messaging.Email> emails = new List<Messaging.Email>{ EmailsTest.initEmail() };
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+		List<Messaging.Email> emails = new List<Messaging.Email>{ email };
 
 		Test.startTest();
 		// Not all or nothing, since an org without email access fails the send
@@ -16,7 +17,7 @@ private class EmailsTest {
 
 	@IsTest
 	private static void shouldThrowWhenAnAllOrNothingSendFails() {
-		Messaging.SingleEmailMessage email = EmailsTest.initEmail();
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
 		email.setToAddresses(null);
 		List<Messaging.Email> emails = new List<Messaging.Email>{ email };
 		Exception caught;
@@ -30,26 +31,28 @@ private class EmailsTest {
 		}
 		Test.stopTest();
 
-		Assert.isNotNull(caught, 'Did not throw');
+		Assert.isTrue(
+			caught?.getMessage()?.startsWith('SendEmail failed. First exception on row 0'),
+			'Wrong message: ' + caught
+		);
 	}
 
 	@IsTest
 	private static void shouldBlockASendPastTheEmailInvocationLimit() {
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.emailInvocations = Limits.getLimitEmailInvocations();
-		List<Messaging.Email> emails = new List<Messaging.Email>{ EmailsTest.initEmail() };
-		Exception caught;
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+		List<Messaging.Email> emails = new List<Messaging.Email>{ email };
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Emails.sendEmail(emails, false);
 			Assert.fail('Did not throw a DatabaseLayer.LimitException');
-		} catch (DatabaseLayer.LimitException error) {
-			caught = error;
+		} catch (DatabaseLayer.LimitException expected) {
+			// As expected...
 		}
 		Test.stopTest();
 
-		Assert.isNotNull(caught, 'Did not throw');
 		Assert.areEqual(0, Limits.getEmailInvocations(), 'Sent anyways');
 	}
 
@@ -87,7 +90,10 @@ private class EmailsTest {
 			}
 			Test.stopTest();
 
-			Assert.isNotNull(caught, 'Did not throw');
+			Assert.isTrue(
+				caught?.getMessage()?.startsWith('SendEmailMessage failed. First exception on row '),
+				'Wrong message: ' + caught
+			);
 		}
 	}
 
@@ -96,18 +102,15 @@ private class EmailsTest {
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.emailInvocations = Limits.getLimitEmailInvocations();
 		List<Id> draftIds = new List<Id>{};
-		Exception caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Emails.sendEmailMessage(draftIds, false);
 			Assert.fail('Did not throw a DatabaseLayer.LimitException');
-		} catch (DatabaseLayer.LimitException error) {
-			caught = error;
+		} catch (DatabaseLayer.LimitException expected) {
+			// As expected...
 		}
 		Test.stopTest();
-
-		Assert.isNotNull(caught, 'Did not throw');
 	}
 
 	@IsTest
@@ -235,18 +238,15 @@ private class EmailsTest {
 	@IsTest
 	private static void shouldThrowWhenAStoredTemplateDoesNotExist() {
 		Id templateId = MockRecord.initRecordId(EmailTemplate.SObjectType);
-		Exception caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Emails.renderStoredEmailTemplate(templateId, null, null);
 			Assert.fail('Did not throw a System.EmailTemplateRenderException');
-		} catch (System.EmailTemplateRenderException error) {
-			caught = error;
+		} catch (System.EmailTemplateRenderException expected) {
+			// As expected...
 		}
 		Test.stopTest();
-
-		Assert.isNotNull(caught, 'Did not throw');
 	}
 
 	@IsTest
@@ -254,18 +254,15 @@ private class EmailsTest {
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.queries = Limits.getLimitQueries();
 		Id templateId = MockRecord.initRecordId(EmailTemplate.SObjectType);
-		Exception caught;
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Emails.renderStoredEmailTemplate(templateId, null, null);
 			Assert.fail('Did not throw a DatabaseLayer.LimitException');
-		} catch (DatabaseLayer.LimitException error) {
-			caught = error;
+		} catch (DatabaseLayer.LimitException expected) {
+			// As expected...
 		}
 		Test.stopTest();
-
-		Assert.isNotNull(caught, 'Did not throw');
 	}
 
 	@IsTest
@@ -316,19 +313,18 @@ private class EmailsTest {
 		DatabaseLayerTestUtils.initEmailPlugin(pluginName);
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.emailInvocations = Limits.getLimitEmailInvocations();
-		List<Messaging.Email> emails = new List<Messaging.Email>{ EmailsTest.initEmail() };
-		Exception caught;
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+		List<Messaging.Email> emails = new List<Messaging.Email>{ email };
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Emails.sendEmail(emails);
 			Assert.fail('Did not throw a DatabaseLayer.LimitException');
-		} catch (DatabaseLayer.LimitException error) {
-			caught = error;
+		} catch (DatabaseLayer.LimitException expected) {
+			// As expected...
 		}
 		Test.stopTest();
 
-		Assert.isNotNull(caught, 'Did not throw');
 		DatabaseLayerTestUtils.EmailPluginSpy.assertCalls(1, 1, 0);
 	}
 
@@ -368,18 +364,6 @@ private class EmailsTest {
 		Assert.areEqual(nativeError?.getMessage(), error?.getMessage(), 'Wrong message');
 		Assert.areEqual(nativeError?.getOffset(), error?.getOffset(), 'Wrong offset');
 		Assert.areEqual(nativeError?.getStatusCode(), error?.getStatusCode(), 'Wrong status code');
-	}
-
-	/**
-	 * @description Builds an email to one address, the fewest a send can spend of the org's daily limit
-	 * @return An unsent email
-	 */
-	private static Messaging.SingleEmailMessage initEmail() {
-		Messaging.SingleEmailMessage email = new Messaging.SingleEmailMessage();
-		email.setPlainTextBody('Testing');
-		email.setSubject('Testing');
-		email.setToAddresses(new List<String>{ 'jdoe@example.com.invalid' });
-		return email;
 	}
 
 	/**

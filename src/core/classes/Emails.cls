@@ -67,8 +67,7 @@ global inherited sharing virtual class Emails {
 	 * @throws DatabaseLayer.LimitException When the render would exceed the SOQL query limit
 	 */
 	global Messaging.SingleEmailMessage renderStoredEmailTemplate(String templateId, String whoId, String whatId) {
-		Emails.Request request = this.initRenderStoredRequest(templateId, whoId, whatId);
-		return (Messaging.SingleEmailMessage) request?.process();
+		return this.renderStoredEmailTemplate(templateId, whoId, whatId, null);
 	}
 
 	/**
@@ -87,9 +86,7 @@ global inherited sharing virtual class Emails {
 		String whatId,
 		Messaging.AttachmentRetrievalOption attachmentRetrievalOption
 	) {
-		Emails.Request request = this.initRenderStoredRequest(templateId, whoId, whatId);
-		request.attachmentRetrievalOption = attachmentRetrievalOption;
-		return (Messaging.SingleEmailMessage) request?.process();
+		return this.renderStoredEmailTemplate(templateId, whoId, whatId, attachmentRetrievalOption, null);
 	}
 
 	/**
@@ -110,9 +107,12 @@ global inherited sharing virtual class Emails {
 		Messaging.AttachmentRetrievalOption attachmentRetrievalOption,
 		Boolean updateEmailTemplateUsage
 	) {
-		Emails.Request request = this.initRenderStoredRequest(templateId, whoId, whatId);
+		Emails.Request request = this.initRequest(Emails.Operation.RENDER_STORED_EMAIL_TEMPLATE);
 		request.attachmentRetrievalOption = attachmentRetrievalOption;
+		request.templateId = templateId;
 		request.updateEmailTemplateUsage = updateEmailTemplateUsage;
+		request.whatId = whatId;
+		request.whoId = whoId;
 		return (Messaging.SingleEmailMessage) request?.process();
 	}
 
@@ -648,21 +648,6 @@ global inherited sharing virtual class Emails {
 	}
 
 	// **** PRIVATE **** //
-	/**
-	 * @description Builds a renderStoredEmailTemplate request with the parameters every overload takes
-	 * @param templateId The email template to render
-	 * @param whoId The contact, lead, or user whose merge fields to use
-	 * @param whatId The record whose merge fields to use
-	 * @return The request
-	 */
-	private Emails.Request initRenderStoredRequest(String templateId, String whoId, String whatId) {
-		Emails.Request request = this.initRequest(Emails.Operation.RENDER_STORED_EMAIL_TEMPLATE);
-		request.templateId = templateId;
-		request.whatId = whatId;
-		request.whoId = whoId;
-		return request;
-	}
-
 	/**
 	 * @description Runs a reserve operation
 	 * @param operation RESERVE_MASS_EMAIL_CAPACITY or RESERVE_SINGLE_EMAIL_CAPACITY

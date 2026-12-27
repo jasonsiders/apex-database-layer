@@ -147,7 +147,7 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, Em
 		return level != System.LoggingLevel.NONE;
 	}
 
-	/** @description Logs each DML and SOQL operation with System.debug */
+	/** @description Logs each DML, email, and SOQL operation with System.debug */
 	public class DebugOnly extends DatabaseLayerLogger {
 		/**
 		 * @description Writes one entry with System.debug, with any records and results in its message

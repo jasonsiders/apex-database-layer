@@ -9,10 +9,14 @@ global class MockEmails extends Emails {
 	global static final List<MockEmails.ConditionalFailure> FAILURES;
 	/** @description Every email and draft that sent, and each draft's result */
 	global static final MockEmails.EmailHistory SENT;
+	/** @description The most bodies one renderEmailTemplate call takes */
+	private static final Integer MAX_BODIES = 10;
 	/** @description The message of the System.HandledException a failed reserve throws, as the platform words it */
 	private static final String DAILY_LIMIT_MESSAGE = 'The daily limit for the org would be exceeded by this request';
 	/** @description The message of the System.IllegalArgumentException a send of a null list throws */
 	private static final String NULL_LIST_MESSAGE = 'null is not a valid list.';
+	/** @description The message of the System.EmailTemplateRenderException a render of too many bodies throws */
+	private static final String TOO_MANY_BODIES_MESSAGE = 'LIMIT_EXCEEDED: Too many template bodies for request.';
 
 	static {
 		FAILURES = new List<MockEmails.ConditionalFailure>{};
@@ -163,9 +167,9 @@ global class MockEmails extends Emails {
 		 */
 		global List<Messaging.Email> getSentTo(String address) {
 			List<Messaging.Email> matches = new List<Messaging.Email>{};
+			String key = address?.toLowerCase();
 			for (Messaging.Email email : this.sentEmails) {
 				Set<String> addresses = this.getAddresses(email);
-				String key = address?.toLowerCase();
 				this.addIf(matches, email, addresses?.contains(key));
 			}
 			return matches;
@@ -385,8 +389,8 @@ global class MockEmails extends Emails {
 		 * @return One result per body, in the same order as the bodies
 		 */
 		protected override List<Emails.RenderEmailTemplateBodyResult> renderEmailTemplate() {
-			MockEmails.Attempt attempt = new MockEmails.Attempt(this);
-			Messaging.SendEmailError error = MockEmails.checkFailures(attempt);
+			this.checkBodyCount();
+			Messaging.SendEmailError error = this.checkCallFailure();
 			List<Emails.RenderEmailTemplateBodyResult> results = new List<Emails.RenderEmailTemplateBodyResult>{};
 			for (String body : this.bodies) {
 				Emails.RenderEmailTemplateBodyResult result = (error != null)
@@ -403,6 +407,9 @@ global class MockEmails extends Emails {
 		 * @throws System.EmailTemplateRenderException If the attempt fails
 		 */
 		protected override Messaging.SingleEmailMessage renderStoredEmailTemplate() {
+			this.checkTemplateId();
+			this.checkMergeId('whoId', this.whoId);
+			this.checkMergeId('whatId', this.whatId);
 			this.checkRenderFailure();
 			Id templateId = this.templateId;
 			Id whatId = this.whatId;
@@ -463,13 +470,69 @@ global class MockEmails extends Emails {
 		}
 
 		/**
+		 * @description Throws what the platform throws for more bodies than one render takes
+		 * @throws System.EmailTemplateRenderException If there are more than 10 bodies
+		 */
+		private void checkBodyCount() {
+			if (this.bodies?.size() > MockEmails.MAX_BODIES) {
+				System.EmailTemplateRenderException error = new System.EmailTemplateRenderException(
+					MockEmails.TOO_MANY_BODIES_MESSAGE
+				);
+				throw error;
+			}
+		}
+
+		/**
+		 * @description Throws what the platform throws for a merge record Id that isn't an Id; null is allowed
+		 * @param parameterName whoId or whatId, for the message
+		 * @param value The merge record Id
+		 * @throws System.EmailTemplateRenderException If the value is not null and not an Id, ex: blank
+		 */
+		private void checkMergeId(String parameterName, String value) {
+			Object mergeId = value;
+			if (value != null && (mergeId instanceof Id) == false) {
+				String message = 'INVALID_ID_FIELD: The supplied ' + parameterName + ' is not a valid ID: ' + value;
+				System.EmailTemplateRenderException renderError = new System.EmailTemplateRenderException(message);
+				throw renderError;
+			}
+		}
+
+		/**
+		 * @description Throws what the platform throws for a template Id that isn't an EmailTemplate's, ex: null
+		 * @throws System.EmailTemplateRenderException If the template Id isn't an EmailTemplate Id
+		 */
+		private void checkTemplateId() {
+			Object templateId = this.templateId;
+			Boolean isTemplateId =
+				templateId instanceof Id && ((Id) templateId).getSObjectType() == EmailTemplate.SObjectType;
+			if (isTemplateId == false) {
+				String message =
+					'INVALID_ID_FIELD: The supplied templateId is not a valid EmailTemplate ID: ' + templateId;
+				System.EmailTemplateRenderException renderError = new System.EmailTemplateRenderException(message);
+				throw renderError;
+			}
+		}
+
+		/**
+		 * @description Runs the failures against the call's one attempt, for operations that don't send
+		 * @return The first error a failure returns, or null
+		 */
+		private Messaging.SendEmailError checkCallFailure() {
+			MockEmails.Attempt attempt = new MockEmails.Attempt(this);
+			return MockEmails.checkFailures(attempt);
+		}
+
+		/**
 		 * @description Throws for a null list, as the platform does before it sends
 		 * @param items The emails or drafts
 		 * @throws System.IllegalArgumentException If the list is null
 		 */
 		private void checkList(List<Object> items) {
 			if (items == null) {
-				throw new System.IllegalArgumentException(MockEmails.NULL_LIST_MESSAGE);
+				System.IllegalArgumentException error = new System.IllegalArgumentException(
+					MockEmails.NULL_LIST_MESSAGE
+				);
+				throw error;
 			}
 		}
 
@@ -496,7 +559,8 @@ global class MockEmails extends Emails {
 					': [' +
 					joinedFields +
 					']';
-				throw new System.EmailException(message);
+				System.EmailException sendError = new System.EmailException(message);
+				throw sendError;
 			}
 		}
 
@@ -505,11 +569,11 @@ global class MockEmails extends Emails {
 		 * @throws System.EmailTemplateRenderException If the attempt fails, ex: "UNKNOWN_EXCEPTION: ..."
 		 */
 		private void checkRenderFailure() {
-			MockEmails.Attempt attempt = new MockEmails.Attempt(this);
-			Messaging.SendEmailError error = MockEmails.checkFailures(attempt);
+			Messaging.SendEmailError error = this.checkCallFailure();
 			if (error != null) {
 				String message = error?.getStatusCode() + ': ' + error?.getMessage();
-				throw new System.EmailTemplateRenderException(message);
+				System.EmailTemplateRenderException renderError = new System.EmailTemplateRenderException(message);
+				throw renderError;
 			}
 		}
 
@@ -519,10 +583,10 @@ global class MockEmails extends Emails {
 		 * @throws System.HandledException If the attempt fails
 		 */
 		private void checkReserveFailure() {
-			MockEmails.Attempt attempt = new MockEmails.Attempt(this);
-			Messaging.SendEmailError error = MockEmails.checkFailures(attempt);
+			Messaging.SendEmailError error = this.checkCallFailure();
 			if (error != null) {
-				throw new System.HandledException(MockEmails.DAILY_LIMIT_MESSAGE);
+				System.HandledException reserveError = new System.HandledException(MockEmails.DAILY_LIMIT_MESSAGE);
+				throw reserveError;
 			}
 		}
 
@@ -555,10 +619,9 @@ global class MockEmails extends Emails {
 		 */
 		private SendEmailResult(Messaging.SendEmailError error) {
 			super(null);
-			this.errors = new List<Messaging.SendEmailError>{};
-			if (error != null) {
-				this.errors?.add(error);
-			}
+			this.errors = (error != null)
+				? new List<Messaging.SendEmailError>{ error }
+				: new List<Messaging.SendEmailError>{};
 		}
 	}
 }

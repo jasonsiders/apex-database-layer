@@ -11,7 +11,7 @@ private class MockEmailsTest {
 	// **** TESTS **** //
 	@IsTest
 	private static void shouldRecordSentEmailsWithoutSendingThem() {
-		Messaging.SingleEmailMessage email = MockEmailsTest.initEmail('jdoe@example.com.invalid');
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
 		List<Messaging.Email> emails = new List<Messaging.Email>{ email };
 
 		Test.startTest();
@@ -28,10 +28,10 @@ private class MockEmailsTest {
 
 	@IsTest
 	private static void shouldFindEmailsByAddress() {
-		Messaging.SingleEmailMessage email = MockEmailsTest.initEmail('jdoe@example.com.invalid');
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
 		email.setBccAddresses(new List<String>{ 'jsmith@example.com.invalid' });
 		email.setCcAddresses(new List<String>{ 'jjones@example.com.invalid' });
-		Messaging.SingleEmailMessage otherEmail = MockEmailsTest.initEmail('other@example.com.invalid');
+		Messaging.SingleEmailMessage otherEmail = DatabaseLayerTestUtils.initEmail('other@example.com.invalid');
 		List<Messaging.Email> emails = new List<Messaging.Email>{ email, otherEmail };
 
 		Test.startTest();
@@ -71,9 +71,8 @@ private class MockEmailsTest {
 	@IsTest
 	private static void shouldFailEverySendAfterShouldFail() {
 		MockEmails.shouldFail();
-		List<Messaging.Email> emails = new List<Messaging.Email>{
-			MockEmailsTest.initEmail('jdoe@example.com.invalid')
-		};
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+		List<Messaging.Email> emails = new List<Messaging.Email>{ email };
 
 		Test.startTest();
 		List<Emails.SendEmailResult> results = DatabaseLayer.Emails.sendEmail(emails, false);
@@ -87,9 +86,8 @@ private class MockEmailsTest {
 	@IsTest
 	private static void shouldSucceedAfterShouldSucceed() {
 		MockEmails.shouldFail();
-		List<Messaging.Email> emails = new List<Messaging.Email>{
-			MockEmailsTest.initEmail('jdoe@example.com.invalid')
-		};
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+		List<Messaging.Email> emails = new List<Messaging.Email>{ email };
 
 		Test.startTest();
 		MockEmails.shouldSucceed();
@@ -101,9 +99,10 @@ private class MockEmailsTest {
 
 	@IsTest
 	private static void shouldFailOnlyTheEmailsAFailureMatches() {
-		MockEmails.shouldFailIf(new MockEmailsTest.AddressFailure('fail@example.com.invalid'));
-		Messaging.SingleEmailMessage passing = MockEmailsTest.initEmail('pass@example.com.invalid');
-		Messaging.SingleEmailMessage failing = MockEmailsTest.initEmail('fail@example.com.invalid');
+		MockEmails.ConditionalFailure failure = new MockEmailsTest.AddressFailure('fail@example.com.invalid');
+		MockEmails.shouldFailIf(failure);
+		Messaging.SingleEmailMessage passing = DatabaseLayerTestUtils.initEmail('pass@example.com.invalid');
+		Messaging.SingleEmailMessage failing = DatabaseLayerTestUtils.initEmail('fail@example.com.invalid');
 		List<Messaging.Email> emails = new List<Messaging.Email>{ passing, failing };
 
 		Test.startTest();
@@ -121,9 +120,10 @@ private class MockEmailsTest {
 
 	@IsTest
 	private static void shouldThrowWhenAnAllOrNothingSendFails() {
-		MockEmails.shouldFailIf(new MockEmailsTest.AddressFailure('fail@example.com.invalid'));
-		Messaging.SingleEmailMessage passing = MockEmailsTest.initEmail('pass@example.com.invalid');
-		Messaging.SingleEmailMessage failing = MockEmailsTest.initEmail('fail@example.com.invalid');
+		MockEmails.ConditionalFailure failure = new MockEmailsTest.AddressFailure('fail@example.com.invalid');
+		MockEmails.shouldFailIf(failure);
+		Messaging.SingleEmailMessage passing = DatabaseLayerTestUtils.initEmail('pass@example.com.invalid');
+		Messaging.SingleEmailMessage failing = DatabaseLayerTestUtils.initEmail('fail@example.com.invalid');
 		List<Messaging.Email> emails = new List<Messaging.Email>{ passing, failing };
 		String expected =
 			'SendEmail failed. First exception on row 1; first error: SINGLE_EMAIL_LIMIT_EXCEEDED, ' +
@@ -164,29 +164,25 @@ private class MockEmailsTest {
 	private static void shouldCheckTheEmailInvocationLimit() {
 		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
 		fake.emailInvocations = Limits.getLimitEmailInvocations();
-		List<Messaging.Email> emails = new List<Messaging.Email>{
-			MockEmailsTest.initEmail('jdoe@example.com.invalid')
-		};
-		Exception caught;
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+		List<Messaging.Email> emails = new List<Messaging.Email>{ email };
 
 		Test.startTest();
 		try {
 			DatabaseLayer.Emails.sendEmail(emails);
 			Assert.fail('Did not throw a DatabaseLayer.LimitException');
-		} catch (DatabaseLayer.LimitException error) {
-			caught = error;
+		} catch (DatabaseLayer.LimitException expected) {
+			// As expected...
 		}
 		Test.stopTest();
 
-		Assert.isNotNull(caught, 'Did not throw');
 		Assert.isTrue(MockEmails.SENT.getAll()?.isEmpty(), 'Recorded an email past the limit');
 	}
 
 	@IsTest
 	private static void shouldEraseHistory() {
-		List<Messaging.Email> emails = new List<Messaging.Email>{
-			MockEmailsTest.initEmail('jdoe@example.com.invalid')
-		};
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+		List<Messaging.Email> emails = new List<Messaging.Email>{ email };
 		Id draftId = MockRecord.initRecordId(EmailMessage.SObjectType);
 		List<Id> draftIds = new List<Id>{ draftId };
 		DatabaseLayer.Emails.sendEmail(emails);
@@ -220,7 +216,8 @@ private class MockEmailsTest {
 	private static void shouldRecordFailedDraftResults() {
 		Id passingId = MockRecord.initRecordId(EmailMessage.SObjectType);
 		Id failingId = MockRecord.initRecordId(EmailMessage.SObjectType);
-		MockEmails.shouldFailIf(new MockEmailsTest.DraftFailure(failingId));
+		MockEmails.ConditionalFailure failure = new MockEmailsTest.DraftFailure(failingId);
+		MockEmails.shouldFailIf(failure);
 		List<Id> draftIds = new List<Id>{ passingId, failingId };
 
 		Test.startTest();
@@ -237,7 +234,8 @@ private class MockEmailsTest {
 	private static void shouldThrowWhenAnAllOrNothingDraftSendFails() {
 		Id passingId = MockRecord.initRecordId(EmailMessage.SObjectType);
 		Id failingId = MockRecord.initRecordId(EmailMessage.SObjectType);
-		MockEmails.shouldFailIf(new MockEmailsTest.DraftFailure(failingId));
+		MockEmails.ConditionalFailure failure = new MockEmailsTest.DraftFailure(failingId);
+		MockEmails.shouldFailIf(failure);
 		List<Id> draftIds = new List<Id>{ passingId, failingId };
 		String expected =
 			'SendEmailMessage failed. First exception on row 1; first error: SINGLE_EMAIL_LIMIT_EXCEEDED, ' +
@@ -292,7 +290,10 @@ private class MockEmailsTest {
 
 	@IsTest
 	private static void shouldFailOnlyTheReserveAFailureMatches() {
-		MockEmails.shouldFailIf(new MockEmailsTest.OperationFailure(Emails.Operation.RESERVE_MASS_EMAIL_CAPACITY));
+		MockEmails.ConditionalFailure failure = new MockEmailsTest.OperationFailure(
+			Emails.Operation.RESERVE_MASS_EMAIL_CAPACITY
+		);
+		MockEmails.shouldFailIf(failure);
 		Exception caught;
 
 		Test.startTest();
@@ -332,7 +333,10 @@ private class MockEmailsTest {
 
 	@IsTest
 	private static void shouldFailEveryBodyWhenARenderFails() {
-		MockEmails.shouldFailIf(new MockEmailsTest.OperationFailure(Emails.Operation.RENDER_EMAIL_TEMPLATE));
+		MockEmails.ConditionalFailure failure = new MockEmailsTest.OperationFailure(
+			Emails.Operation.RENDER_EMAIL_TEMPLATE
+		);
+		MockEmails.shouldFailIf(failure);
 		List<String> bodies = new List<String>{ 'Hi {!Contact.FirstName}', 'Testing' };
 
 		Test.startTest();
@@ -351,6 +355,84 @@ private class MockEmailsTest {
 			Assert.areEqual(MockEmailsTest.FAILURE_MESSAGE, error?.getMessage(), 'Wrong message');
 			Assert.isNull(error?.toMessagingType(), 'A mock error has no native error');
 		}
+	}
+
+	@IsTest
+	private static void shouldThrowWhenARenderHasTooManyBodies() {
+		List<String> bodies = new List<String>{};
+		for (Integer index = 0; index < 11; index++) {
+			bodies.add('Testing');
+		}
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Emails.renderEmailTemplate(null, null, bodies);
+			Assert.fail('Did not throw a System.EmailTemplateRenderException');
+		} catch (System.EmailTemplateRenderException error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		String expected = 'LIMIT_EXCEEDED: Too many template bodies for request.';
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
+	}
+
+	@IsTest
+	private static void shouldThrowWhenAStoredTemplateIdIsNotATemplate() {
+		Id templateId = MockRecord.initRecordId(Account.SObjectType);
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Emails.renderStoredEmailTemplate(templateId, null, null);
+			Assert.fail('Did not throw a System.EmailTemplateRenderException');
+		} catch (System.EmailTemplateRenderException error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		String expected = 'INVALID_ID_FIELD: The supplied templateId is not a valid EmailTemplate ID: ' + templateId;
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
+	}
+
+	@IsTest
+	private static void shouldThrowWhenAMergeRecordIdIsInvalid() {
+		Id templateId = MockRecord.initRecordId(EmailTemplate.SObjectType);
+		Id whoId = MockRecord.initRecordId(Contact.SObjectType);
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Emails.renderStoredEmailTemplate(templateId, whoId, 'abc');
+			Assert.fail('Did not throw a System.EmailTemplateRenderException');
+		} catch (System.EmailTemplateRenderException error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		String expected = 'INVALID_ID_FIELD: The supplied whatId is not a valid ID: abc';
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
+	}
+
+	@IsTest
+	private static void shouldRunPluginsAroundASend() {
+		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
+		DatabaseLayerTestUtils.initEmailPlugin(pluginName);
+		Messaging.EmailFileAttachment attachment = new Messaging.EmailFileAttachment();
+		Blob body = Blob.valueOf('Testing');
+		attachment.setBody(body);
+		attachment.setFileName('testing.txt');
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+		email.setFileAttachments(new List<Messaging.EmailFileAttachment>{ attachment });
+		List<Messaging.Email> emailsToSend = new List<Messaging.Email>{ email };
+
+		Test.startTest();
+		List<Emails.SendEmailResult> results = DatabaseLayer.Emails.sendEmail(emailsToSend);
+		Test.stopTest();
+
+		Assert.isTrue(results?.get(0)?.isSuccess(), 'Did not succeed');
+		DatabaseLayerTestUtils.EmailPluginSpy.assertCalls(1, 0, 1);
 	}
 
 	@IsTest
@@ -390,7 +472,7 @@ private class MockEmailsTest {
 	private static void shouldPassEachAttemptToTheFailures() {
 		MockEmailsTest.AttemptRecorder recorder = new MockEmailsTest.AttemptRecorder();
 		MockEmails.shouldFailIf(recorder);
-		Messaging.SingleEmailMessage email = MockEmailsTest.initEmail('jdoe@example.com.invalid');
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
 		List<Messaging.Email> emailsToSend = new List<Messaging.Email>{ email };
 		Id draftId = MockRecord.initRecordId(EmailMessage.SObjectType);
 		List<Id> draftIds = new List<Id>{ draftId };
@@ -425,18 +507,6 @@ private class MockEmailsTest {
 	}
 
 	// **** HELPER **** //
-	/**
-	 * @description Builds an email to an address
-	 * @param address The recipient's address
-	 * @return An unsent email
-	 */
-	private static Messaging.SingleEmailMessage initEmail(String address) {
-		Messaging.SingleEmailMessage email = new Messaging.SingleEmailMessage();
-		email.setPlainTextBody('Testing');
-		email.setSubject('Testing');
-		email.setToAddresses(new List<String>{ address });
-		return email;
-	}
 
 	/**
 	 * @description Builds the error each test failure returns

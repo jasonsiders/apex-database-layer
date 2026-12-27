@@ -274,6 +274,9 @@ suppressions:
     - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
       max_suppressed_violations: null
       reason: "Mocked email operations don't check the running user's access, so the tests don't need System.runAs()"
+    - rule_selector: "pmd:CyclomaticComplexity"
+      max_suppressed_violations: null
+      reason: "One test per behavior adds up; the most complex test scores 3"
   "src/core/classes/MockErrorTest.cls":
     - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
       max_suppressed_violations: null

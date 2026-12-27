@@ -53,6 +53,19 @@ global class DatabaseLayerTestUtils {
 	}
 
 	/**
+	 * @description Builds a plain text email to one address
+	 * @param address The To address
+	 * @return An unsent email
+	 */
+	public static Messaging.SingleEmailMessage initEmail(String address) {
+		Messaging.SingleEmailMessage email = new Messaging.SingleEmailMessage();
+		email.setPlainTextBody('Testing');
+		email.setSubject('Testing');
+		email.setToAddresses(new List<String>{ address });
+		return email;
+	}
+
+	/**
 	 * @description Builds a lead with an Email, for subscriber orgs whose validation rules require one
 	 * @return An unsaved lead
 	 */
