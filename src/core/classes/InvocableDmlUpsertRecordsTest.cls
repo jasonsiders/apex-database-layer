@@ -39,7 +39,7 @@ private class InvocableDmlUpsertRecordsTest {
 			new Account(Id = existing?.Id, Name = 'After'),
 			new Account(Name = 'New')
 		};
-		// Tests merging, not access: in USER_MODE, an org user who can't edit these fields fails the test
+		// Tests merging, not access: in USER_MODE, an org user who can't read or edit these fields fails it
 		DatabaseLayerTestUtils.mockParameter('InvocableDmlSystemMode', 'true');
 		first.accessLevel = 'SYSTEM_MODE';
 		InvocableDml.Input second = new InvocableDml.Input();
@@ -58,7 +58,7 @@ private class InvocableDmlUpsertRecordsTest {
 		Assert.areEqual(created?.id, firstOutput?.recordCollection?.get(1)?.Id, 'New record was not assigned its Id');
 		Assert.isTrue(merged?.isSuccess, 'Second interview failed: ' + merged?.errors);
 		Assert.areEqual(existing?.Id, merged?.id, 'Second result does not match its record');
-		Account updated = [SELECT Name, Phone FROM Account WHERE Id = :existing.Id];
+		Account updated = [SELECT Name, Phone FROM Account WHERE Id = :existing.Id WITH SYSTEM_MODE];
 		Assert.areEqual('After', updated?.Name, 'Lost the first record\'s field');
 		Assert.areEqual('555-0100', updated?.Phone, 'Lost the second record\'s field');
 	}
