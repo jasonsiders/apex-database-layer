@@ -35,6 +35,61 @@ public abstract inherited sharing class InvocableDml {
 	 */
 	protected abstract List<InvocableDmlResult> doDml(List<SObject> records, InvocableDml.Input settings);
 
+	// **** PRIVATE **** //
+	/**
+	 * @description Lists every input's records in one list, so they share one DML operation
+	 * @param outputs One output per input
+	 * @return Every record, in output order
+	 */
+	private List<SObject> collectRecords(List<InvocableDml.Output> outputs) {
+		List<SObject> records = new List<SObject>{};
+		for (InvocableDml.Output output : outputs) {
+			records?.addAll(output?.recordCollection);
+		}
+		return records;
+	}
+
+	/**
+	 * @description Results come back in record order, so each output takes the next ones, one per record
+	 * @param outputs One output per input
+	 * @param results The results of the DML operation, in record order
+	 */
+	private void distributeResults(List<InvocableDml.Output> outputs, List<InvocableDmlResult> results) {
+		Iterator<InvocableDmlResult> remaining = results?.iterator();
+		for (InvocableDml.Output output : outputs) {
+			output?.addResults(remaining);
+		}
+	}
+
+	/**
+	 * @description Each output holds its input's records, so results can be matched back to it
+	 * @param inputs One input per flow interview
+	 * @return One output per input, in the same order
+	 */
+	private List<InvocableDml.Output> initOutputs(List<InvocableDml.Input> inputs) {
+		List<InvocableDml.Output> outputs = new List<InvocableDml.Output>{};
+		for (InvocableDml.Input input : inputs) {
+			InvocableDml.Output output = input?.toOutput();
+			outputs?.add(output);
+		}
+		return outputs;
+	}
+
+	/**
+	 * @description Runs the operation on the merged records, in SYSTEM_MODE without sharing when the settings opt in
+	 * @param records Every input's records, in output order
+	 * @param settings The input whose settings apply to the operation
+	 * @return One result per input record, in input order
+	 */
+	private List<InvocableDmlResult> runMergedDml(List<SObject> records, InvocableDml.Input settings) {
+		InvocableDml.MergedRecords merged = new InvocableDml.MergedRecords(records);
+		List<InvocableDmlResult> mergedResults = settings?.isWithoutSharing() == true
+			? new InvocableDml.SystemModeRunner().run(this, merged.records, settings)
+			: this.doDml(merged.records, settings);
+		return merged?.expandResults(mergedResults);
+	}
+
+	// **** INNER TYPES **** //
 	/** @description Flat, primitive inputs, since Flow can't round-trip nested Apex-defined types in an editor */
 	public class Input {
 		/** @description Text, not an enum, since Flow can't pass System.AccessLevel */
@@ -224,60 +279,6 @@ public abstract inherited sharing class InvocableDml {
 		private SObject findFirstRecord() {
 			return this.recordCollection?.isEmpty() == false ? this.recordCollection?.get(0) : null;
 		}
-	}
-
-	// **** PRIVATE **** //
-	/**
-	 * @description Lists every input's records in one list, so they share one DML operation
-	 * @param outputs One output per input
-	 * @return Every record, in output order
-	 */
-	private List<SObject> collectRecords(List<InvocableDml.Output> outputs) {
-		List<SObject> records = new List<SObject>{};
-		for (InvocableDml.Output output : outputs) {
-			records?.addAll(output?.recordCollection);
-		}
-		return records;
-	}
-
-	/**
-	 * @description Results come back in record order, so each output takes the next ones, one per record
-	 * @param outputs One output per input
-	 * @param results The results of the DML operation, in record order
-	 */
-	private void distributeResults(List<InvocableDml.Output> outputs, List<InvocableDmlResult> results) {
-		Iterator<InvocableDmlResult> remaining = results?.iterator();
-		for (InvocableDml.Output output : outputs) {
-			output?.addResults(remaining);
-		}
-	}
-
-	/**
-	 * @description Each output holds its input's records, so results can be matched back to it
-	 * @param inputs One input per flow interview
-	 * @return One output per input, in the same order
-	 */
-	private List<InvocableDml.Output> initOutputs(List<InvocableDml.Input> inputs) {
-		List<InvocableDml.Output> outputs = new List<InvocableDml.Output>{};
-		for (InvocableDml.Input input : inputs) {
-			InvocableDml.Output output = input?.toOutput();
-			outputs?.add(output);
-		}
-		return outputs;
-	}
-
-	/**
-	 * @description Runs the operation on the merged records, in SYSTEM_MODE without sharing when the settings opt in
-	 * @param records Every input's records, in output order
-	 * @param settings The input whose settings apply to the operation
-	 * @return One result per input record, in input order
-	 */
-	private List<InvocableDmlResult> runMergedDml(List<SObject> records, InvocableDml.Input settings) {
-		InvocableDml.MergedRecords merged = new InvocableDml.MergedRecords(records);
-		List<InvocableDmlResult> mergedResults = settings?.isWithoutSharing() == true
-			? new InvocableDml.SystemModeRunner().run(this, merged.records, settings)
-			: this.doDml(merged.records, settings);
-		return merged?.expandResults(mergedResults);
 	}
 
 	/** @description Merges records that share an Id, since one DML operation rejects an Id listed twice */

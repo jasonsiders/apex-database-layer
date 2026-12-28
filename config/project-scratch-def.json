@@ -8,6 +8,13 @@
 		},
 		"mobileSettings": {
 			"enableS1EncryptedStoragePref2": false
+		},
+		"caseSettings": {
+			"emailToCase": {
+				"enableEmailToCase": true
+			},
+			"enableCaseFeed": true,
+			"enableDraftEmails": true
 		}
 	}
 }

@@ -18,6 +18,8 @@ global class DatabaseLayer {
 	private Dml currentDml;
 	/** @description The provider DatabaseLayer.Duplicates returns */
 	private Duplicates currentDuplicates;
+	/** @description The provider DatabaseLayer.Emails returns */
+	private Emails currentEmails;
 	/** @description The provider DatabaseLayer.Permissions returns */
 	private Permissions currentPermissions;
 	/** @description The provider DatabaseLayer.Soql returns */
@@ -56,6 +58,12 @@ global class DatabaseLayer {
 			return INSTANCE?.currentDuplicates;
 		}
 	}
+	/** @description The email provider: real, or MockEmails after useMocks() */
+	global static Emails Emails {
+		get {
+			return INSTANCE?.currentEmails;
+		}
+	}
 	/** @description The custom permission provider: real, or MockPermissions after useMocks() */
 	global static Permissions Permissions {
 		get {
@@ -72,6 +80,136 @@ global class DatabaseLayer {
 		return INSTANCE?.currentSoql?.newQuery(queryString);
 	}
 
+	// **** PRIVATE **** //
+	/** @description Private, so INSTANCE is the only instance */
+	private DatabaseLayer() {
+		this.currentCmdt = new Cmdt(this);
+		this.currentDml = new Dml(this);
+		this.currentDuplicates = new Duplicates(this);
+		this.currentEmails = new Emails(this);
+		this.currentPermissions = new Permissions(this);
+		this.currentSoql = new SoqlProvider(this);
+	}
+
+	/** @description Switches the DML, SOQL, Duplicates, Emails, and Permissions providers to their mocks */
+	@TestVisible
+	private static void useMocks() {
+		DatabaseLayer.useMockDml();
+		DatabaseLayer.useMockSoql();
+		DatabaseLayer.useMockDuplicates();
+		DatabaseLayer.useMockEmails();
+		DatabaseLayer.useMockPermissions();
+	}
+
+	/**
+	 * @description Switches the DML provider to MockDml
+	 * @return The mock DML instance that was configured
+	 */
+	@TestVisible
+	private static MockDml useMockDml() {
+		INSTANCE.currentDml = new MockDml(INSTANCE);
+		return (MockDml) INSTANCE.currentDml;
+	}
+
+	/**
+	 * @description Switches the SOQL provider to MockSoql queries
+	 * @return The SOQL provider configured for mocking
+	 */
+	@TestVisible
+	private static SoqlProvider useMockSoql() {
+		return INSTANCE.currentSoql?.useMocks(true);
+	}
+
+	/**
+	 * @description Switches the Duplicates provider to MockDuplicates
+	 * @return The mock Duplicates instance that was configured
+	 */
+	@TestVisible
+	private static MockDuplicates useMockDuplicates() {
+		INSTANCE.currentDuplicates = new MockDuplicates(INSTANCE);
+		return (MockDuplicates) INSTANCE.currentDuplicates;
+	}
+
+	/**
+	 * @description Switches the Emails provider to MockEmails
+	 * @return The mock Emails instance that was configured
+	 */
+	@TestVisible
+	private static MockEmails useMockEmails() {
+		INSTANCE.currentEmails = new MockEmails(INSTANCE);
+		return (MockEmails) INSTANCE.currentEmails;
+	}
+
+	/**
+	 * @description Switches the Permissions provider to MockPermissions
+	 * @return The mock Permissions instance that was configured
+	 */
+	@TestVisible
+	private static MockPermissions useMockPermissions() {
+		INSTANCE.currentPermissions = new MockPermissions(INSTANCE);
+		return (MockPermissions) INSTANCE.currentPermissions;
+	}
+
+	/**
+	 * @description Switches the DML provider back to real database operations
+	 * @return The real DML instance that was configured
+	 */
+	@TestVisible
+	private static Dml useRealDml() {
+		INSTANCE.currentDml = new Dml(INSTANCE);
+		return INSTANCE.currentDml;
+	}
+
+	/**
+	 * @description Switches the Duplicates provider back to real duplicate detection operations
+	 * @return The real Duplicates instance that was configured
+	 */
+	@TestVisible
+	private static Duplicates useRealDuplicates() {
+		INSTANCE.currentDuplicates = new Duplicates(INSTANCE);
+		return INSTANCE.currentDuplicates;
+	}
+
+	/**
+	 * @description Switches the Emails provider back to real Messaging operations
+	 * @return The real Emails instance that was configured
+	 */
+	@TestVisible
+	private static Emails useRealEmails() {
+		INSTANCE.currentEmails = new Emails(INSTANCE);
+		return INSTANCE.currentEmails;
+	}
+
+	/**
+	 * @description Switches the Permissions provider back to real custom permission checks
+	 * @return The real Permissions instance that was configured
+	 */
+	@TestVisible
+	private static Permissions useRealPermissions() {
+		INSTANCE.currentPermissions = new Permissions(INSTANCE);
+		return INSTANCE.currentPermissions;
+	}
+
+	/**
+	 * @description Switches the SOQL provider back to real database operations
+	 * @return The SOQL provider configured for real operations
+	 */
+	@TestVisible
+	private static SoqlProvider useRealSoql() {
+		return INSTANCE.currentSoql?.useMocks(false);
+	}
+
+	/** @description Switches the DML, SOQL, Duplicates, Emails, and Permissions providers back to real operations */
+	@TestVisible
+	private static void useRealData() {
+		DatabaseLayer.useRealDml();
+		DatabaseLayer.useRealDuplicates();
+		DatabaseLayer.useRealEmails();
+		DatabaseLayer.useRealPermissions();
+		DatabaseLayer.useRealSoql();
+	}
+
+	// **** INNER TYPES **** //
 	/**
 	 * @description Thrown before a SOQL query, DML statement, or cursor fetch would exceed a governor limit
 	 * Unlike the System.LimitException the platform would throw instead, it can be caught
@@ -121,111 +259,5 @@ global class DatabaseLayer {
 			this.useMocks = value;
 			return this;
 		}
-	}
-
-	// **** PRIVATE **** //
-	/** @description Private, so INSTANCE is the only instance */
-	private DatabaseLayer() {
-		this.currentCmdt = new Cmdt(this);
-		this.currentDml = new Dml(this);
-		this.currentDuplicates = new Duplicates(this);
-		this.currentPermissions = new Permissions(this);
-		this.currentSoql = new SoqlProvider(this);
-	}
-
-	/** @description Switches the DML, SOQL, Duplicates, and Permissions providers to their mocks */
-	@TestVisible
-	private static void useMocks() {
-		DatabaseLayer.useMockDml();
-		DatabaseLayer.useMockSoql();
-		DatabaseLayer.useMockDuplicates();
-		DatabaseLayer.useMockPermissions();
-	}
-
-	/**
-	 * @description Switches the DML provider to MockDml
-	 * @return The mock DML instance that was configured
-	 */
-	@TestVisible
-	private static MockDml useMockDml() {
-		INSTANCE.currentDml = new MockDml(INSTANCE);
-		return (MockDml) INSTANCE.currentDml;
-	}
-
-	/**
-	 * @description Switches the SOQL provider to MockSoql queries
-	 * @return The SOQL provider configured for mocking
-	 */
-	@TestVisible
-	private static SoqlProvider useMockSoql() {
-		return INSTANCE.currentSoql?.useMocks(true);
-	}
-
-	/**
-	 * @description Switches the Duplicates provider to MockDuplicates
-	 * @return The mock Duplicates instance that was configured
-	 */
-	@TestVisible
-	private static MockDuplicates useMockDuplicates() {
-		INSTANCE.currentDuplicates = new MockDuplicates(INSTANCE);
-		return (MockDuplicates) INSTANCE.currentDuplicates;
-	}
-
-	/**
-	 * @description Switches the Permissions provider to MockPermissions
-	 * @return The mock Permissions instance that was configured
-	 */
-	@TestVisible
-	private static MockPermissions useMockPermissions() {
-		INSTANCE.currentPermissions = new MockPermissions(INSTANCE);
-		return (MockPermissions) INSTANCE.currentPermissions;
-	}
-
-	/**
-	 * @description Switches the DML provider back to real database operations
-	 * @return The real DML instance that was configured
-	 */
-	@TestVisible
-	private static Dml useRealDml() {
-		INSTANCE.currentDml = new Dml(INSTANCE);
-		return INSTANCE.currentDml;
-	}
-
-	/**
-	 * @description Switches the Duplicates provider back to real duplicate detection operations
-	 * @return The real Duplicates instance that was configured
-	 */
-	@TestVisible
-	private static Duplicates useRealDuplicates() {
-		INSTANCE.currentDuplicates = new Duplicates(INSTANCE);
-		return INSTANCE.currentDuplicates;
-	}
-
-	/**
-	 * @description Switches the Permissions provider back to real custom permission checks
-	 * @return The real Permissions instance that was configured
-	 */
-	@TestVisible
-	private static Permissions useRealPermissions() {
-		INSTANCE.currentPermissions = new Permissions(INSTANCE);
-		return INSTANCE.currentPermissions;
-	}
-
-	/**
-	 * @description Switches the SOQL provider back to real database operations
-	 * @return The SOQL provider configured for real operations
-	 */
-	@TestVisible
-	private static SoqlProvider useRealSoql() {
-		return INSTANCE.currentSoql?.useMocks(false);
-	}
-
-	/** @description Switches the DML, SOQL, Duplicates, and Permissions providers back to real operations */
-	@TestVisible
-	private static void useRealData() {
-		DatabaseLayer.useRealDml();
-		DatabaseLayer.useRealDuplicates();
-		DatabaseLayer.useRealPermissions();
-		DatabaseLayer.useRealSoql();
 	}
 }

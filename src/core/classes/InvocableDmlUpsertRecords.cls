@@ -45,29 +45,6 @@ public inherited sharing class InvocableDmlUpsertRecords extends InvocableDml {
 		return InvocableDmlResult.fromList(results);
 	}
 
-	/** @description A field the editor offers to match records on */
-	public class MatchField {
-		/** @description The editor lists fields by API name, like Flow Builder */
-		@AuraEnabled
-		public String apiName;
-		/** @description Splits the editor's External ID and Standard Field lists */
-		@AuraEnabled
-		public Boolean isExternalId;
-		/** @description Shown under the API name */
-		@AuraEnabled
-		public String label;
-
-		/**
-		 * @description Copies the describe details the editor needs
-		 * @param fieldDescribe The field's describe
-		 */
-		private MatchField(DescribeFieldResult fieldDescribe) {
-			this.apiName = fieldDescribe?.getName();
-			this.isExternalId = fieldDescribe?.isExternalId();
-			this.label = fieldDescribe?.getLabel();
-		}
-	}
-
 	// **** PRIVATE **** //
 	/** @description Only invoke and getMatchFields create instances, so callers go through them, like Flow does */
 	private InvocableDmlUpsertRecords() {
@@ -146,5 +123,29 @@ public inherited sharing class InvocableDmlUpsertRecords extends InvocableDml {
 			fieldDescribe?.isCustom() == false &&
 			fieldDescribe?.getName() != 'Id';
 		return fieldDescribe?.isAccessible() == true && (fieldDescribe?.isExternalId() == true || isStandardLookup);
+	}
+
+	// **** INNER TYPES **** //
+	/** @description A field the editor offers to match records on */
+	public class MatchField {
+		/** @description The editor lists fields by API name, like Flow Builder */
+		@AuraEnabled
+		public String apiName;
+		/** @description Splits the editor's External ID and Standard Field lists */
+		@AuraEnabled
+		public Boolean isExternalId;
+		/** @description Shown under the API name */
+		@AuraEnabled
+		public String label;
+
+		/**
+		 * @description Copies the describe details the editor needs
+		 * @param fieldDescribe The field's describe
+		 */
+		private MatchField(DescribeFieldResult fieldDescribe) {
+			this.apiName = fieldDescribe?.getName();
+			this.isExternalId = fieldDescribe?.isExternalId();
+			this.label = fieldDescribe?.getLabel();
+		}
 	}
 }

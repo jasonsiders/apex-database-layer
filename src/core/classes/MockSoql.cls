@@ -79,6 +79,16 @@ global class MockSoql extends Soql {
 		return simulator;
 	}
 
+	// **** PRIVATE **** //
+	/**
+	 * @description A query's own simulator wins over the global one
+	 * @return The simulator for this query, or null if there is none
+	 */
+	private MockSoql.Simulator getSimulator() {
+		return this.currentMock ?? MockSoql.globalMock;
+	}
+
+	// **** INNER TYPES **** //
 	/** @description Lets tests build aggregate results, which the platform can't construct */
 	global class AggregateResult extends Soql.AggregateResult {
 		/** @description Counts unaliased columns, which sets the next generated alias */
@@ -465,14 +475,5 @@ global class MockSoql extends Soql {
 				return this.results;
 			}
 		}
-	}
-
-	// **** PRIVATE **** //
-	/**
-	 * @description A query's own simulator wins over the global one
-	 * @return The simulator for this query, or null if there is none
-	 */
-	private MockSoql.Simulator getSimulator() {
-		return this.currentMock ?? MockSoql.globalMock;
 	}
 }

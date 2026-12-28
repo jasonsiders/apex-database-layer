@@ -71,6 +71,43 @@ public without sharing class DatabaseLayerUtils {
 		this.parameters = null;
 	}
 
+	// **** PRIVATE **** //
+	/** @description DatabaseLayerParameter__mdt values by DeveloperName, loaded on first read */
+	private Map<String, String> parameters {
+		get {
+			this.parameters = this.parameters ?? this.loadParameters();
+			return this.parameters;
+		}
+		private set;
+	}
+
+	/**
+	 * @description Reads every DatabaseLayerParameter__mdt through DatabaseLayer.Cmdt, so tests can mock them
+	 * @return Each parameter's value, by DeveloperName
+	 */
+	private Map<String, String> loadParameters() {
+		Map<String, SObject> parametersByName = DatabaseLayer.Cmdt
+			?.ofType(DatabaseLayerParameter__mdt.SObjectType)
+			?.getAll();
+		List<SObject> records = parametersByName?.values() ?? new List<SObject>{};
+		return this.mapParameterValues(records);
+	}
+
+	/**
+	 * @description Maps parameter records to their values
+	 * @param records The DatabaseLayerParameter__mdt records
+	 * @return Each parameter's value, by DeveloperName
+	 */
+	private Map<String, String> mapParameterValues(List<SObject> records) {
+		Map<String, String> valuesByName = new Map<String, String>{};
+		for (SObject record : records) {
+			DatabaseLayerParameter__mdt parameter = (DatabaseLayerParameter__mdt) record;
+			valuesByName?.put(parameter.DeveloperName, parameter.Value__c);
+		}
+		return valuesByName;
+	}
+
+	// **** INNER TYPES **** //
 	/**
 	 * @description Converts System.AccessLevel to and from its name, since it has no name() and doesn't serialize
 	 * Flow inputs and JSON output use the name
@@ -213,6 +250,16 @@ public without sharing class DatabaseLayerUtils {
 		}
 
 		/**
+		 * @description Checks that one more Messaging.sendEmail or sendEmailMessage call fits the budget
+		 * @throws DatabaseLayer.LimitException When the call would exceed the limit
+		 */
+		public void checkEmailInvocations() {
+			Integer invocations = this.getEmailInvocations() + 1;
+			Integer maxInvocations = System.Limits.getLimitEmailInvocations();
+			this.checkLimit('Email Invocations', invocations, maxInvocations);
+		}
+
+		/**
 		 * @description Checks that one more cursor fetch, and the rows it fetches, fit the budget
 		 * Each fetch also spends a SOQL query
 		 * @param numRows The number of rows the fetch spends
@@ -234,7 +281,18 @@ public without sharing class DatabaseLayerUtils {
 		 * @throws DatabaseLayer.LimitException When the query or its subqueries would exceed the limit
 		 */
 		public void checkQueries(Integer numSubqueries) {
-			Integer queries = this.getQueries() + 1;
+			this.checkQueries(1, numSubqueries);
+		}
+
+		/**
+		 * @description Checks that the given number of SOQL queries, and their relationship subqueries, fit the budget
+		 * Ex: Messaging.renderEmailTemplate spends one query per body
+		 * @param numQueries The number of queries the operation spends
+		 * @param numSubqueries The number of relationship subqueries the operation spends
+		 * @throws DatabaseLayer.LimitException When the queries or subqueries would exceed the limit
+		 */
+		public void checkQueries(Integer numQueries, Integer numSubqueries) {
+			Integer queries = this.getQueries() + numQueries;
 			Integer maxQueries = System.Limits.getLimitQueries();
 			this.checkLimit('SOQL queries', queries, maxQueries);
 			Integer aggregateQueries = this.getAggregateQueries() + numSubqueries;
@@ -264,6 +322,14 @@ public without sharing class DatabaseLayerUtils {
 		 */
 		protected virtual Integer getDmlStatements() {
 			return System.Limits.getDmlStatements();
+		}
+
+		/**
+		 * @description The Messaging.sendEmail and sendEmailMessage calls the transaction has spent
+		 * @return System.Limits.getEmailInvocations()
+		 */
+		protected virtual Integer getEmailInvocations() {
+			return System.Limits.getEmailInvocations();
 		}
 
 		/**
@@ -534,42 +600,6 @@ public without sharing class DatabaseLayerUtils {
 			List<Id> recordIds = new List<Id>{ recordId };
 			return this.newSObjects(recordIds)?.get(0);
 		}
-	}
-
-	// **** PRIVATE **** //
-	/** @description DatabaseLayerParameter__mdt values by DeveloperName, loaded on first read */
-	private Map<String, String> parameters {
-		get {
-			this.parameters = this.parameters ?? this.loadParameters();
-			return this.parameters;
-		}
-		private set;
-	}
-
-	/**
-	 * @description Reads every DatabaseLayerParameter__mdt through DatabaseLayer.Cmdt, so tests can mock them
-	 * @return Each parameter's value, by DeveloperName
-	 */
-	private Map<String, String> loadParameters() {
-		Map<String, SObject> parametersByName = DatabaseLayer.Cmdt
-			?.ofType(DatabaseLayerParameter__mdt.SObjectType)
-			?.getAll();
-		List<SObject> records = parametersByName?.values() ?? new List<SObject>{};
-		return this.mapParameterValues(records);
-	}
-
-	/**
-	 * @description Maps parameter records to their values
-	 * @param records The DatabaseLayerParameter__mdt records
-	 * @return Each parameter's value, by DeveloperName
-	 */
-	private Map<String, String> mapParameterValues(List<SObject> records) {
-		Map<String, String> valuesByName = new Map<String, String>{};
-		for (SObject record : records) {
-			DatabaseLayerParameter__mdt parameter = (DatabaseLayerParameter__mdt) record;
-			valuesByName?.put(parameter.DeveloperName, parameter.Value__c);
-		}
-		return valuesByName;
 	}
 
 	/**

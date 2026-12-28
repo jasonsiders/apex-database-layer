@@ -82,6 +82,39 @@ private class DatabaseLayerTest {
 	}
 
 	@IsTest
+	private static void shouldInitRealEmailsObjectByDefault() {
+		Test.startTest();
+		Emails result = DatabaseLayer.Emails;
+		Test.stopTest();
+
+		Assert.isInstanceOfType(result, Emails.class, 'Should be Emails');
+		Assert.isNotInstanceOfType(result, MockEmails.class, 'Should not be MockEmails');
+	}
+
+	@IsTest
+	private static void shouldInitMockEmailsObject() {
+		DatabaseLayer.useMocks();
+
+		Test.startTest();
+		Emails result = DatabaseLayer.Emails;
+		Test.stopTest();
+
+		Assert.isInstanceOfType(result, MockEmails.class, 'Should be MockEmails');
+	}
+
+	@IsTest
+	private static void shouldSwitchToRealEmailsObject() {
+		DatabaseLayer.useMocks();
+
+		Test.startTest();
+		DatabaseLayer.useRealData();
+		Test.stopTest();
+
+		Emails result = DatabaseLayer.Emails;
+		Assert.isNotInstanceOfType(result, MockEmails.class, 'Should not be MockEmails');
+	}
+
+	@IsTest
 	private static void shouldInitRealPermissionsObjectByDefault() {
 		Test.startTest();
 		Permissions result = DatabaseLayer.Permissions;

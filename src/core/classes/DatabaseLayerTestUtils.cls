@@ -4,6 +4,8 @@ global class DatabaseLayerTestUtils {
 	// **** CONSTANTS **** //
 	/** @description Records the calls SamplePlugin's DML hooks receive */
 	public static final PreAndPostProcessorSpy DmlPluginSpy = new PreAndPostProcessorSpy();
+	/** @description Records the calls SamplePlugin's email hooks receive */
+	public static final PreAndPostProcessorSpy EmailPluginSpy = new PreAndPostProcessorSpy();
 	/** @description Records the calls SamplePlugin's SOQL hooks receive */
 	public static final PreAndPostProcessorSpy SoqlPluginSpy = new PreAndPostProcessorSpy();
 
@@ -27,6 +29,15 @@ global class DatabaseLayerTestUtils {
 	}
 
 	/**
+	 * @description Mocks the EmailPreAndPostProcessor parameter, then reloads the plugins
+	 * @param className The fully-qualified Apex class name to use for email pre/post processing
+	 */
+	global static void initEmailPlugin(String className) {
+		DatabaseLayerTestUtils.mockParameter('EmailPreAndPostProcessor', className);
+		DatabaseLayer.Plugins.init();
+	}
+
+	/**
 	 * @description Mocks a DatabaseLayerParameter__mdt record, keeping any already mocked, and clears the cached values
 	 * Doesn't reload the plugins: callers that need it call `DatabaseLayer.Plugins.init()` themselves
 	 * @param developerName The parameter's DeveloperName, ex: `SoqlQuoteAllStrings`
@@ -39,6 +50,19 @@ global class DatabaseLayerTestUtils {
 		);
 		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
 		DatabaseLayer.Utils?.resetParameters();
+	}
+
+	/**
+	 * @description Builds a plain text email to one address
+	 * @param address The To address
+	 * @return An unsent email
+	 */
+	public static Messaging.SingleEmailMessage initEmail(String address) {
+		Messaging.SingleEmailMessage email = new Messaging.SingleEmailMessage();
+		email.setPlainTextBody('Testing');
+		email.setSubject('Testing');
+		email.setToAddresses(new List<String>{ address });
+		return email;
 	}
 
 	/**
@@ -99,6 +123,28 @@ global class DatabaseLayerTestUtils {
 		return fake;
 	}
 
+	// **** PRIVATE **** //
+	/**
+	 * @description Mocks the `SoqlQuoteAllStrings` parameter with a value
+	 * @param value The parameter's value, ex: `true`
+	 */
+	private static void mockQuoteAllStrings(String value) {
+		DatabaseLayerTestUtils.mockParameter('SoqlQuoteAllStrings', value);
+		DatabaseLayer.Plugins.init();
+	}
+
+	/**
+	 * @description Usernames are unique across every org, so the org Id and a random number keep parallel runs apart
+	 * @return A username no other test user has
+	 */
+	private static String buildUsername() {
+		DatabaseLayerTestUtils.userCount++;
+		String orgId = UserInfo.getOrganizationId();
+		Integer salt = Crypto.getRandomInteger();
+		return 'user' + DatabaseLayerTestUtils.userCount + '.' + orgId + '.' + salt + '@example.com.invalid';
+	}
+
+	// **** INNER TYPES **** //
 	/** @description Reports the governor limits a test sets as spent, in place of the transaction's real usage */
 	public class FakeLimits extends DatabaseLayerUtils.Limits {
 		/** @description The relationship subqueries to report as spent */
@@ -107,6 +153,8 @@ global class DatabaseLayerTestUtils {
 		public Integer dmlRows;
 		/** @description The DML statements to report as spent */
 		public Integer dmlStatements;
+		/** @description The Messaging.sendEmail and sendEmailMessage calls to report as spent */
+		public Integer emailInvocations;
 		/** @description The cursor fetch calls to report as spent */
 		public Integer fetchCalls;
 		/** @description The SOQL queries to report as spent */
@@ -119,6 +167,7 @@ global class DatabaseLayerTestUtils {
 			this.aggregateQueries = 0;
 			this.dmlRows = 0;
 			this.dmlStatements = 0;
+			this.emailInvocations = 0;
 			this.fetchCalls = 0;
 			this.queries = 0;
 			this.queryRows = 0;
@@ -146,6 +195,14 @@ global class DatabaseLayerTestUtils {
 		 */
 		protected override Integer getDmlStatements() {
 			return this.dmlStatements;
+		}
+
+		/**
+		 * @description Reports the fake email invocations
+		 * @return The Messaging.sendEmail and sendEmailMessage calls to report as spent
+		 */
+		protected override Integer getEmailInvocations() {
+			return this.emailInvocations;
 		}
 
 		/**
@@ -204,8 +261,8 @@ global class DatabaseLayerTestUtils {
 		}
 	}
 
-	/** @description A plugin for both DML and SOQL that counts its calls in DmlPluginSpy and SoqlPluginSpy */
-	public virtual class SamplePlugin implements Dml.PreAndPostProcessor, Soql.PreAndPostProcessor {
+	/** @description A plugin for DML, email, and SOQL that counts its calls in each one's spy */
+	public virtual class SamplePlugin implements Dml.PreAndPostProcessor, Emails.PreAndPostProcessor, Soql.PreAndPostProcessor {
 		/**
 		 * @description Counts the call and keeps the request
 		 * @param request The DML request being processed
@@ -237,6 +294,34 @@ global class DatabaseLayerTestUtils {
 
 		/**
 		 * @description Counts the call
+		 * @param request The email request being processed
+		 */
+		public void processPreEmail(Emails.Request request) {
+			// Should be able to serialize the Emails.Request object:
+			JSON.serialize(request, true);
+			DatabaseLayerTestUtils.EmailPluginSpy.numPreCalls += 1;
+		}
+
+		/**
+		 * @description Counts the call
+		 * @param request The email request that was processed
+		 * @param results The results from the email operation
+		 */
+		public void processPostEmail(Emails.Request request, Object results) {
+			DatabaseLayerTestUtils.EmailPluginSpy.numPostCalls += 1;
+		}
+
+		/**
+		 * @description Counts the call
+		 * @param request The email request that failed
+		 * @param error The exception that occurred
+		 */
+		public void processEmailError(Emails.Request request, Exception error) {
+			DatabaseLayerTestUtils.EmailPluginSpy.numErrorCalls += 1;
+		}
+
+		/**
+		 * @description Counts the call
 		 * @param request The SOQL request being processed
 		 */
 		public void processPreSoql(Soql.Request request) {
@@ -262,26 +347,5 @@ global class DatabaseLayerTestUtils {
 		public void processSoqlError(Soql.Request request, Exception error) {
 			DatabaseLayerTestUtils.SoqlPluginSpy.numErrorCalls += 1;
 		}
-	}
-
-	// **** PRIVATE **** //
-	/**
-	 * @description Mocks the `SoqlQuoteAllStrings` parameter with a value
-	 * @param value The parameter's value, ex: `true`
-	 */
-	private static void mockQuoteAllStrings(String value) {
-		DatabaseLayerTestUtils.mockParameter('SoqlQuoteAllStrings', value);
-		DatabaseLayer.Plugins.init();
-	}
-
-	/**
-	 * @description Usernames are unique across every org, so the org Id and a random number keep parallel runs apart
-	 * @return A username no other test user has
-	 */
-	private static String buildUsername() {
-		DatabaseLayerTestUtils.userCount++;
-		String orgId = UserInfo.getOrganizationId();
-		Integer salt = Crypto.getRandomInteger();
-		return 'user' + DatabaseLayerTestUtils.userCount + '.' + orgId + '.' + salt + '@example.com.invalid';
 	}
 }

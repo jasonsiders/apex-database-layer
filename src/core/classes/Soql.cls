@@ -193,6 +193,17 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		return new Soql.Request(this, operation);
 	}
 
+	// **** PRIVATE **** //
+	/**
+	 * @description COUNT() queries cannot select fields, so this builds one without changing the caller's SELECT clause
+	 * @return The SOQL query string, with COUNT() as its only SELECT clause
+	 */
+	private String toCountQueryString() {
+		String countClause = new Soql.Aggregation(Soql.Function.COUNT)?.toString();
+		return this.buildQueryString(countClause);
+	}
+
+	// **** INNER TYPES **** //
 	/**
 	 * @description SOQL date literals that take no number, ex: `TODAY`
 	 * For one that takes a number, ex: `LAST_N_DAYS:30`, use {@link Soql.RelativeDate}
@@ -3044,16 +3055,6 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 				fieldNames?.add(fieldName);
 			}
 		}
-	}
-
-	// **** PRIVATE **** //
-	/**
-	 * @description COUNT() queries cannot select fields, so this builds one without changing the caller's SELECT clause
-	 * @return The SOQL query string, with COUNT() as its only SELECT clause
-	 */
-	private String toCountQueryString() {
-		String countClause = new Soql.Aggregation(Soql.Function.COUNT)?.toString();
-		return this.buildQueryString(countClause);
 	}
 
 	/**

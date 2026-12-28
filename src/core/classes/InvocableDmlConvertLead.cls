@@ -17,6 +17,70 @@ public inherited sharing class InvocableDmlConvertLead {
 		return new InvocableDmlConvertLead()?.run(inputs);
 	}
 
+	// **** PRIVATE **** //
+	/** @description Only the invocable method creates instances, so callers go through it, like Flow does */
+	private InvocableDmlConvertLead() {
+	}
+
+	/**
+	 * @description Converts every input's lead in a single DML operation, using the first input's settings
+	 * @param inputs One input per flow interview
+	 * @return One output per input, in the same order
+	 */
+	private List<InvocableDmlConvertLead.Output> run(List<InvocableDmlConvertLead.Input> inputs) {
+		if (inputs?.isEmpty() == false) {
+			List<Database.LeadConvertResult> results = this.convertLeads(inputs);
+			return this.initOutputs(results);
+		} else {
+			return new List<InvocableDmlConvertLead.Output>{};
+		}
+	}
+
+	/**
+	 * @description Goes through DatabaseLayer.Dml, so plugins and MockDml apply to flows too
+	 * Runs without sharing when the first input's settings call for it
+	 * @param inputs One input per flow interview; the first one's settings apply to all
+	 * @return One result per input, in the same order
+	 */
+	private List<Database.LeadConvertResult> convertLeads(List<InvocableDmlConvertLead.Input> inputs) {
+		List<Database.LeadConvert> leadsToConvert = this.initLeadConverts(inputs);
+		InvocableDml.Input settings = inputs?.get(0)?.toSettings();
+		Database.DmlOptions options = settings?.initDmlOptions();
+		System.AccessLevel accessLevel = settings?.getAccessLevel();
+		return settings?.isWithoutSharing() == true
+			? new InvocableDmlConvertLead.SystemModeRunner().run(leadsToConvert, options, accessLevel)
+			: DatabaseLayer.Dml?.doConvert(leadsToConvert, options, accessLevel);
+	}
+
+	/**
+	 * @description Each input converts its own lead, with its own options
+	 * @param inputs One input per flow interview
+	 * @return One lead to convert per input, in the same order
+	 */
+	private List<Database.LeadConvert> initLeadConverts(List<InvocableDmlConvertLead.Input> inputs) {
+		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>{};
+		for (InvocableDmlConvertLead.Input input : inputs) {
+			Database.LeadConvert leadToConvert = input?.toLeadConvert();
+			leadsToConvert?.add(leadToConvert);
+		}
+		return leadsToConvert;
+	}
+
+	/**
+	 * @description Results come back in conversion order, which is input order
+	 * @param results The conversion's results
+	 * @return One output per input, in the same order
+	 */
+	private List<InvocableDmlConvertLead.Output> initOutputs(List<Database.LeadConvertResult> results) {
+		List<InvocableDmlConvertLead.Output> outputs = new List<InvocableDmlConvertLead.Output>{};
+		for (Database.LeadConvertResult result : results) {
+			InvocableDmlConvertLead.Output output = new InvocableDmlConvertLead.Output(result);
+			outputs?.add(output);
+		}
+		return outputs;
+	}
+
+	// **** INNER TYPES **** //
 	/** @description Flat, primitive inputs, mirroring Database.LeadConvert, so Flow's standard editor can set them */
 	public class Input {
 		/** @description Text, not an enum, since Flow can't pass System.AccessLevel */
@@ -162,69 +226,6 @@ public inherited sharing class InvocableDmlConvertLead {
 			this.opportunityId = result?.getOpportunityId();
 			this.result = new InvocableDmlResult(result);
 		}
-	}
-
-	// **** PRIVATE **** //
-	/** @description Only the invocable method creates instances, so callers go through it, like Flow does */
-	private InvocableDmlConvertLead() {
-	}
-
-	/**
-	 * @description Converts every input's lead in a single DML operation, using the first input's settings
-	 * @param inputs One input per flow interview
-	 * @return One output per input, in the same order
-	 */
-	private List<InvocableDmlConvertLead.Output> run(List<InvocableDmlConvertLead.Input> inputs) {
-		if (inputs?.isEmpty() == false) {
-			List<Database.LeadConvertResult> results = this.convertLeads(inputs);
-			return this.initOutputs(results);
-		} else {
-			return new List<InvocableDmlConvertLead.Output>{};
-		}
-	}
-
-	/**
-	 * @description Goes through DatabaseLayer.Dml, so plugins and MockDml apply to flows too
-	 * Runs without sharing when the first input's settings call for it
-	 * @param inputs One input per flow interview; the first one's settings apply to all
-	 * @return One result per input, in the same order
-	 */
-	private List<Database.LeadConvertResult> convertLeads(List<InvocableDmlConvertLead.Input> inputs) {
-		List<Database.LeadConvert> leadsToConvert = this.initLeadConverts(inputs);
-		InvocableDml.Input settings = inputs?.get(0)?.toSettings();
-		Database.DmlOptions options = settings?.initDmlOptions();
-		System.AccessLevel accessLevel = settings?.getAccessLevel();
-		return settings?.isWithoutSharing() == true
-			? new InvocableDmlConvertLead.SystemModeRunner().run(leadsToConvert, options, accessLevel)
-			: DatabaseLayer.Dml?.doConvert(leadsToConvert, options, accessLevel);
-	}
-
-	/**
-	 * @description Each input converts its own lead, with its own options
-	 * @param inputs One input per flow interview
-	 * @return One lead to convert per input, in the same order
-	 */
-	private List<Database.LeadConvert> initLeadConverts(List<InvocableDmlConvertLead.Input> inputs) {
-		List<Database.LeadConvert> leadsToConvert = new List<Database.LeadConvert>{};
-		for (InvocableDmlConvertLead.Input input : inputs) {
-			Database.LeadConvert leadToConvert = input?.toLeadConvert();
-			leadsToConvert?.add(leadToConvert);
-		}
-		return leadsToConvert;
-	}
-
-	/**
-	 * @description Results come back in conversion order, which is input order
-	 * @param results The conversion's results
-	 * @return One output per input, in the same order
-	 */
-	private List<InvocableDmlConvertLead.Output> initOutputs(List<Database.LeadConvertResult> results) {
-		List<InvocableDmlConvertLead.Output> outputs = new List<InvocableDmlConvertLead.Output>{};
-		for (Database.LeadConvertResult result : results) {
-			InvocableDmlConvertLead.Output output = new InvocableDmlConvertLead.Output(result);
-			outputs?.add(output);
-		}
-		return outputs;
 	}
 
 	/** @description Converts leads without sharing, which `Dml` inherits, since it's `inherited sharing` */

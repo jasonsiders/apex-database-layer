@@ -143,6 +143,62 @@ public inherited sharing class InvocableSoql {
 		return options;
 	}
 
+	// **** PRIVATE **** //
+	/**
+	 * @description Offers an object only if the running user can query it, and Salesforce hasn't hidden it
+	 * @param options The objects so far, which receive this one
+	 * @param objectType The object
+	 */
+	private static void addObjectOption(List<InvocableSoql.ObjectOption> options, SObjectType objectType) {
+		DescribeSObjectResult describe = DatabaseLayer.Utils.Schema.describeObject(objectType);
+		if (describe?.isQueryable() == true && describe?.isDeprecatedAndHidden() == false) {
+			InvocableSoql.ObjectOption option = new InvocableSoql.ObjectOption(describe);
+			options?.add(option);
+		}
+	}
+
+	/**
+	 * @description Offers a field only if the running user can read it
+	 * @param options The fields so far, which receive this one
+	 * @param field The field
+	 * @param objectApiName The field's object
+	 */
+	private static void addFieldOption(
+		List<InvocableSoql.FieldOption> options,
+		SObjectField field,
+		String objectApiName
+	) {
+		DescribeFieldResult describe = field?.getDescribe();
+		if (describe?.isAccessible() == true) {
+			InvocableSoql.FieldOption option = new InvocableSoql.FieldOption(describe, objectApiName);
+			options?.add(option);
+		}
+	}
+
+	/**
+	 * @description How a logic token changes the parenthesis depth
+	 * @param token A condition number, AND, OR, NOT, or a parenthesis
+	 * @return 1 for an opening parenthesis, -1 for a closing one, and 0 for anything else
+	 */
+	private static Integer getDepthChange(String token) {
+		Integer opening = (token == '(') ? 1 : 0;
+		return (token == ')') ? -1 : opening;
+	}
+
+	/**
+	 * @description Lists the condition numbers for a number of conditions
+	 * @param conditionCount The number of conditions
+	 * @return The numbers from 1 to the number of conditions
+	 */
+	private static List<Integer> listConditionNumbers(Integer conditionCount) {
+		List<Integer> conditionNumbers = new List<Integer>{};
+		for (Integer conditionNumber = 1; conditionNumber <= conditionCount; conditionNumber++) {
+			conditionNumbers?.add(conditionNumber);
+		}
+		return conditionNumbers;
+	}
+
+	// **** INNER TYPES **** //
 	/** @description A field the editor offers, with what it needs to build conditions on it */
 	public class FieldOption {
 		/** @description The field's API name */
@@ -1626,61 +1682,6 @@ public inherited sharing class InvocableSoql {
 			Soql.SortOrder order = new Soql.SortOrder(this.field, sortDirection);
 			return order?.setNullOrder(nullOrderType);
 		}
-	}
-
-	// **** PRIVATE **** //
-	/**
-	 * @description Offers an object only if the running user can query it, and Salesforce hasn't hidden it
-	 * @param options The objects so far, which receive this one
-	 * @param objectType The object
-	 */
-	private static void addObjectOption(List<InvocableSoql.ObjectOption> options, SObjectType objectType) {
-		DescribeSObjectResult describe = DatabaseLayer.Utils.Schema.describeObject(objectType);
-		if (describe?.isQueryable() == true && describe?.isDeprecatedAndHidden() == false) {
-			InvocableSoql.ObjectOption option = new InvocableSoql.ObjectOption(describe);
-			options?.add(option);
-		}
-	}
-
-	/**
-	 * @description Offers a field only if the running user can read it
-	 * @param options The fields so far, which receive this one
-	 * @param field The field
-	 * @param objectApiName The field's object
-	 */
-	private static void addFieldOption(
-		List<InvocableSoql.FieldOption> options,
-		SObjectField field,
-		String objectApiName
-	) {
-		DescribeFieldResult describe = field?.getDescribe();
-		if (describe?.isAccessible() == true) {
-			InvocableSoql.FieldOption option = new InvocableSoql.FieldOption(describe, objectApiName);
-			options?.add(option);
-		}
-	}
-
-	/**
-	 * @description How a logic token changes the parenthesis depth
-	 * @param token A condition number, AND, OR, NOT, or a parenthesis
-	 * @return 1 for an opening parenthesis, -1 for a closing one, and 0 for anything else
-	 */
-	private static Integer getDepthChange(String token) {
-		Integer opening = (token == '(') ? 1 : 0;
-		return (token == ')') ? -1 : opening;
-	}
-
-	/**
-	 * @description Lists the condition numbers for a number of conditions
-	 * @param conditionCount The number of conditions
-	 * @return The numbers from 1 to the number of conditions
-	 */
-	private static List<Integer> listConditionNumbers(Integer conditionCount) {
-		List<Integer> conditionNumbers = new List<Integer>{};
-		for (Integer conditionNumber = 1; conditionNumber <= conditionCount; conditionNumber++) {
-			conditionNumbers?.add(conditionNumber);
-		}
-		return conditionNumbers;
 	}
 
 	/**

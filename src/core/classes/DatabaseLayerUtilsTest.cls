@@ -148,6 +148,61 @@ private class DatabaseLayerUtilsTest {
 	}
 
 	@IsTest
+	private static void shouldBlockQueriesPastTheQueryLimit() {
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.queries = Limits.getLimitQueries() - 2;
+		String expected = 'Too many SOQL queries: ' + (fake.queries + 3);
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.Limits.checkQueries(3, 0);
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
+	}
+
+	@IsTest
+	private static void shouldAllowTheLastEmailInvocation() {
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.emailInvocations = Limits.getLimitEmailInvocations() - 1;
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.Limits.checkEmailInvocations();
+		} catch (Exception error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Assert.isNull(caught, 'Blocked the last email invocation');
+	}
+
+	@IsTest
+	private static void shouldBlockAnEmailInvocationPastTheLimit() {
+		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
+		fake.emailInvocations = Limits.getLimitEmailInvocations();
+		String expected = 'Too many Email Invocations: ' + (fake.emailInvocations + 1);
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.Limits.checkEmailInvocations();
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
+	}
+
+	@IsTest
 	private static void shouldReturnWhateverMetadataIsDefinedInOrg() {
 		String parameterName = 'DmlPreAndPostProcessor';
 		String expected = DatabaseLayerParameter__mdt.getInstance(parameterName)?.Value__c;
