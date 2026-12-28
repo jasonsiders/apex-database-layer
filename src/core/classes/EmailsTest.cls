@@ -39,6 +39,40 @@ private class EmailsTest {
 	}
 
 	@IsTest
+	private static void shouldSendOneEmail() {
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+
+		Test.startTest();
+		// Not all or nothing, since an org without email access fails the send
+		Emails.SendEmailResult result = DatabaseLayer.Emails.sendEmail(email, false);
+		Test.stopTest();
+
+		Assert.isNotNull(result, 'Did not return a result');
+		EmailsTest.assertMatchesNative(result);
+	}
+
+	@IsTest
+	private static void shouldThrowWhenAnAllOrNothingSendOfOneEmailFails() {
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+		email.setToAddresses(null);
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Emails.sendEmail(email);
+			Assert.fail('Did not throw a System.EmailException');
+		} catch (System.EmailException error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Assert.isTrue(
+			caught?.getMessage()?.startsWith('SendEmail failed. First exception on row 0'),
+			'Wrong message: ' + caught
+		);
+	}
+
+	@IsTest
 	private static void shouldBlockADraftSendOfMoreThanTenDrafts() {
 		List<Id> draftIds = new List<Id>{};
 		for (Integer index = 0; index < 11; index++) {
@@ -188,6 +222,22 @@ private class EmailsTest {
 		Assert.areEqual(2, results?.size(), 'Wrong # of results');
 		EmailsTest.assertMatchesNative(results?.get(0));
 		EmailsTest.assertMatchesNative(results?.get(1));
+	}
+
+	@IsTest
+	private static void shouldRenderOneBody() {
+		Id whoId = UserInfo.getUserId();
+
+		Test.startTest();
+		Emails.RenderEmailTemplateBodyResult result = DatabaseLayer.Emails.renderEmailTemplate(
+			whoId,
+			null,
+			'Hi {!User.FirstName}'
+		);
+		Test.stopTest();
+
+		Assert.isNotNull(result, 'Did not return a result');
+		EmailsTest.assertMatchesNative(result);
 	}
 
 	@IsTest

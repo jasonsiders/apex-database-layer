@@ -46,9 +46,10 @@ System.debug(forwarded?.subject);
 
 ### `renderEmailTemplate`
 
-Replaces the merge fields in each body with the values of the `whoId` and `whatId` records.
+Replaces the merge fields in each body with the values of the `whoId` and `whatId` records. The single-body overload returns that body's result.
 
 - `List<Emails.RenderEmailTemplateBodyResult> renderEmailTemplate(String whoId, String whatId, List<String> bodies)`
+- `Emails.RenderEmailTemplateBodyResult renderEmailTemplate(String whoId, String whatId, String body)`
 
 Each body spends one SOQL query, and a call takes at most 10 bodies. With 11 or more, the platform throws `System.EmailTemplateRenderException: LIMIT_EXCEEDED: Too many template bodies for request.`
 
@@ -92,10 +93,12 @@ See [Reserving Capacity](#reserving-capacity) for the exceptions it throws.
 
 ### `sendEmail`
 
-Sends single and mass emails. Returns one result per email, in the same order as the emails.
+Sends single and mass emails. Returns one result per email, in the same order as the emails. The single-email overloads return that email's result.
 
 - `List<Emails.SendEmailResult> sendEmail(List<Messaging.Email> emails)`
 - `List<Emails.SendEmailResult> sendEmail(List<Messaging.Email> emails, Boolean allOrNothing)`
+- `Emails.SendEmailResult sendEmail(Messaging.Email email)`
+- `Emails.SendEmailResult sendEmail(Messaging.Email email, Boolean allOrNothing)`
 
 `allOrNothing` defaults to `true`. When `true`, one failed email throws a `System.EmailException`, and none of the emails send. When `false`, each failure comes back in its result:
 
@@ -110,10 +113,12 @@ for (Emails.SendEmailResult result : results) {
 
 ### `sendEmailMessage`
 
-Sends draft `EmailMessage` records. Returns one result per draft, in the same order as the Ids.
+Sends draft `EmailMessage` records. Returns one result per draft, in the same order as the Ids. The single-draft overloads return that draft's result.
 
 - `List<Emails.SendEmailResult> sendEmailMessage(List<Id> emailMessageIds)`
 - `List<Emails.SendEmailResult> sendEmailMessage(List<Id> emailMessageIds, Boolean allOrNothing)`
+- `Emails.SendEmailResult sendEmailMessage(Id emailMessageId)`
+- `Emails.SendEmailResult sendEmailMessage(Id emailMessageId, Boolean allOrNothing)`
 
 `allOrNothing` defaults to `true`. The Salesforce docs say that `Messaging.sendEmailMessage` ignores `allOrNothing`, but the platform honors it. When `true`, one failed draft throws a `System.EmailException`, ex: `SendEmailMessage failed. First exception on row N; first error: CODE, message: []`, and none of the drafts send. When `false`, each failure comes back in its result.
 

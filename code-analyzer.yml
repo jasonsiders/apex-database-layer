@@ -116,7 +116,7 @@ suppressions:
       reason: "The results don't depend on the running user's permissions, so the tests don't need System.runAs()"
   "src/core/classes/Emails.cls":
     - rule_selector: "pmd:AvoidBooleanMethodParameters"
-      max_suppressed_violations: 5
+      max_suppressed_violations: 7
       reason: "Global overloads mirror Messaging methods, which take a Boolean allOrNothing, includeForwardedAttachments, or updateEmailTemplateUsage"
     - rule_selector: "pmd:AvoidGlobalModifier"
       max_suppressed_violations: null

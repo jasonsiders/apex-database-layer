@@ -196,7 +196,7 @@ private class MockEmailsTest {
 
 		Test.startTest();
 		try {
-			DatabaseLayer.Emails.sendEmail(null);
+			DatabaseLayer.Emails.sendEmail((List<Messaging.Email>) null);
 			Assert.fail('Did not throw a System.IllegalArgumentException');
 		} catch (System.IllegalArgumentException error) {
 			caught = error;
@@ -256,6 +256,31 @@ private class MockEmailsTest {
 		Assert.areEqual(results?.get(0), MockEmails.SENT.getEmailMessageResult(draftId), 'Wrong result');
 		Assert.isTrue(MockEmails.SENT.wasEmailMessageSent(draftId), 'Did not send the draft');
 		Assert.isTrue(MockEmails.SENT.getAll()?.isEmpty(), 'Recorded a draft as a Messaging.Email');
+	}
+
+	@IsTest
+	private static void shouldSendOneDraft() {
+		Id draftId = MockRecord.initRecordId(EmailMessage.SObjectType);
+
+		Test.startTest();
+		Emails.SendEmailResult result = DatabaseLayer.Emails.sendEmailMessage(draftId);
+		Test.stopTest();
+
+		Assert.isTrue(result?.isSuccess(), 'Did not succeed');
+		Assert.isTrue(MockEmails.SENT.wasEmailMessageSent(draftId), 'Did not send the draft');
+	}
+
+	@IsTest
+	private static void shouldReturnTheFailureOfOneDraftWhenNotAllOrNothing() {
+		Id draftId = MockRecord.initRecordId(EmailMessage.SObjectType);
+		MockEmails.shouldFail();
+
+		Test.startTest();
+		Emails.SendEmailResult result = DatabaseLayer.Emails.sendEmailMessage(draftId, false);
+		Test.stopTest();
+
+		Assert.isFalse(result?.isSuccess(), 'Did not fail');
+		Assert.isFalse(MockEmails.SENT.wasEmailMessageSent(draftId), 'Sent the failing draft');
 	}
 
 	@IsTest
@@ -340,7 +365,7 @@ private class MockEmailsTest {
 
 		Test.startTest();
 		try {
-			DatabaseLayer.Emails.sendEmailMessage(null);
+			DatabaseLayer.Emails.sendEmailMessage((List<Id>) null);
 			Assert.fail('Did not throw a System.IllegalArgumentException');
 		} catch (System.IllegalArgumentException error) {
 			caught = error;

@@ -64,6 +64,20 @@ global inherited sharing virtual class Emails {
 	}
 
 	/**
+	 * @description Renders one body, like renderEmailTemplate(whoId, whatId, bodies)
+	 * Spends one SOQL query
+	 * @param whoId The contact, lead, or user whose merge fields to use
+	 * @param whatId The record whose merge fields to use, ex: an account
+	 * @param body The text to merge
+	 * @return The result for the body
+	 * @throws DatabaseLayer.LimitException When the body would exceed the SOQL query limit
+	 */
+	global Emails.RenderEmailTemplateBodyResult renderEmailTemplate(String whoId, String whatId, String body) {
+		List<String> bodies = new List<String>{ body };
+		return this.renderEmailTemplate(whoId, whatId, bodies)?.get(0);
+	}
+
+	/**
 	 * @description Mirrors Messaging.renderStoredEmailTemplate(templateId, whoId, whatId)
 	 * Spends one SOQL query
 	 * @param templateId The email template to render
@@ -166,6 +180,30 @@ global inherited sharing virtual class Emails {
 	}
 
 	/**
+	 * @description Sends one email, like sendEmail(emails), which is all or nothing
+	 * @param email The single or mass email to send
+	 * @return The result for the email
+	 * @throws System.EmailException When the email fails
+	 * @throws DatabaseLayer.LimitException When the send would exceed the email invocation limit
+	 */
+	global Emails.SendEmailResult sendEmail(Messaging.Email email) {
+		return this.sendEmail(email, true);
+	}
+
+	/**
+	 * @description Sends one email, like sendEmail(emails, allOrNothing)
+	 * @param email The single or mass email to send
+	 * @param allOrNothing Whether a failure throws, instead of returning in the result
+	 * @return The result for the email
+	 * @throws System.EmailException When allOrNothing is true and the email fails
+	 * @throws DatabaseLayer.LimitException When the send would exceed the email invocation limit
+	 */
+	global Emails.SendEmailResult sendEmail(Messaging.Email email, Boolean allOrNothing) {
+		List<Messaging.Email> emails = new List<Messaging.Email>{ email };
+		return this.sendEmail(emails, allOrNothing)?.get(0);
+	}
+
+	/**
 	 * @description Mirrors Messaging.sendEmailMessage(emailMessageIds), which is all or nothing
 	 * Without Draft Emails, Messaging.sendEmailMessage throws an uncatchable System.UnexpectedException
 	 * @param emailMessageIds The draft EmailMessage records to send
@@ -192,6 +230,32 @@ global inherited sharing virtual class Emails {
 		request.allOrNothing = allOrNothing;
 		request.emailMessageIds = emailMessageIds;
 		return (List<Emails.SendEmailResult>) request?.process();
+	}
+
+	/**
+	 * @description Sends one draft, like sendEmailMessage(emailMessageIds), which is all or nothing
+	 * Without Draft Emails, Messaging.sendEmailMessage throws an uncatchable System.UnexpectedException
+	 * @param emailMessageId The draft EmailMessage record to send
+	 * @return The result for the draft
+	 * @throws System.EmailException When the draft fails
+	 * @throws DatabaseLayer.LimitException When the send would exceed the email invocation limit
+	 */
+	global Emails.SendEmailResult sendEmailMessage(Id emailMessageId) {
+		return this.sendEmailMessage(emailMessageId, true);
+	}
+
+	/**
+	 * @description Sends one draft, like sendEmailMessage(emailMessageIds, allOrNothing)
+	 * Without Draft Emails, Messaging.sendEmailMessage throws an uncatchable System.UnexpectedException
+	 * @param emailMessageId The draft EmailMessage record to send
+	 * @param allOrNothing Whether a failure throws, instead of returning in the result
+	 * @return The result for the draft
+	 * @throws System.EmailException When allOrNothing is true and the draft fails
+	 * @throws DatabaseLayer.LimitException When the send would exceed the email invocation limit
+	 */
+	global Emails.SendEmailResult sendEmailMessage(Id emailMessageId, Boolean allOrNothing) {
+		List<Id> emailMessageIds = new List<Id>{ emailMessageId };
+		return this.sendEmailMessage(emailMessageIds, allOrNothing)?.get(0);
 	}
 
 	/**
