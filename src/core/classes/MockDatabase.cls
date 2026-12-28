@@ -9,6 +9,14 @@ global class MockDatabase {
 	global static MockDml.State Dml { get; private set; }
 	/** @description Each simulated email that sent, and the email failures */
 	global static MockEmails.State Emails { get; private set; }
+	/** @description The simulator for every query without one of its own */
+	global static MockSoql.State Soql { get; private set; }
+	/** @description The simulator that each duplicate check asks */
+	global static MockDuplicates.State Duplicates { get; private set; }
+	/** @description Each custom permission's grants and revokes */
+	global static MockPermissions.State Permissions { get; private set; }
+	/** @description Each Custom Metadata Type's mock records */
+	global static MockCmdt.State Cmdt { get; private set; }
 
 	static {
 		MockDatabase.initialize();
@@ -17,6 +25,7 @@ global class MockDatabase {
 	// **** PUBLIC **** //
 	/** @description Returns every module's mock state and configuration to how it is at the start of a test */
 	global static void reset() {
+		MockDatabase.Cmdt?.resetAll();
 		MockDatabase.initialize();
 	}
 
@@ -25,6 +34,10 @@ global class MockDatabase {
 	private static void initialize() {
 		MockDatabase.Dml = new MockDml.State();
 		MockDatabase.Emails = new MockEmails.State();
+		MockDatabase.Soql = new MockSoql.State();
+		MockDatabase.Duplicates = new MockDuplicates.State();
+		MockDatabase.Permissions = new MockPermissions.State();
+		MockDatabase.Cmdt = new MockCmdt.State();
 	}
 
 	/**

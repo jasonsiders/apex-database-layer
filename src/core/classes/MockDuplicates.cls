@@ -5,11 +5,14 @@
 @IsTest
 global class MockDuplicates extends Duplicates {
 	// **** PUBLIC **** //
-	/** @description The simulator that decides each record's result; a BaseSimulator unless a test sets its own */
-	global static MockDuplicates.Simulator simulator { get; private set; }
-
-	static {
-		MockDuplicates.setMock();
+	/**
+	 * @description Deprecated: use `MockDatabase.Duplicates.simulator` instead, which this returns; it will be removed in v5.0.0
+	 * The simulator that decides each record's result; a BaseSimulator unless a test sets its own
+	 */
+	global static MockDuplicates.Simulator simulator {
+		get {
+			return MockDatabase.Duplicates?.simulator;
+		}
 	}
 
 	/**
@@ -21,27 +24,22 @@ global class MockDuplicates extends Duplicates {
 	}
 
 	/**
-	 * @description Sets a custom simulator to control duplicate detection behavior in tests
+	 * @description Deprecated: use `MockDatabase.Duplicates.setMock()` instead, which this calls; it will be removed in v5.0.0
+	 * Sets a custom simulator to control duplicate detection behavior in tests
 	 * @param simulator The custom simulator implementation
 	 * @return The configured simulator instance
 	 */
 	global static MockDuplicates.Simulator setMock(MockDuplicates.Simulator simulator) {
-		MockDuplicates.simulator = simulator;
-		return simulator;
+		return MockDatabase.Duplicates?.setMock(simulator);
 	}
 
 	/**
-	 * @description Returns the current BaseSimulator, or installs a new one in place of any other simulator
+	 * @description Deprecated: use `MockDatabase.Duplicates.setMock()` instead, which this calls; it will be removed in v5.0.0
+	 * Returns the current BaseSimulator, or installs a new one in place of any other simulator
 	 * @return The BaseSimulator instance
 	 */
 	global static MockDuplicates.BaseSimulator setMock() {
-		if (MockDuplicates.simulator instanceof MockDuplicates.BaseSimulator) {
-			// Keeps the results a test already configured on it
-			return (MockDuplicates.BaseSimulator) MockDuplicates.simulator;
-		} else {
-			MockDuplicates.Simulator baseSimulator = new MockDuplicates.BaseSimulator();
-			return (MockDuplicates.BaseSimulator) MockDuplicates.setMock(baseSimulator);
-		}
+		return MockDatabase.Duplicates?.setMock();
 	}
 
 	/**
@@ -572,7 +570,7 @@ global class MockDuplicates extends Duplicates {
 		/** @description The result each object type returns, by object API name */
 		private transient Map<String, MockDuplicates.FindDuplicatesResult> resultsByType;
 
-		/** @description Private, so callers get one through MockDuplicates.setMock() */
+		/** @description Private, so callers get one through MockDatabase.Duplicates.setMock() */
 		private BaseSimulator() {
 			this.resultsByType = new Map<String, MockDuplicates.FindDuplicatesResult>{};
 		}
@@ -664,6 +662,42 @@ global class MockDuplicates extends Duplicates {
 		MockDuplicates.FindDuplicatesResult simulate(SObject record);
 	}
 
+	/** @description The duplicate detection share of MockDatabase: the simulator that each check asks */
+	global class State {
+		/** @description The simulator that decides each record's result; a BaseSimulator unless a test sets its own */
+		global MockDuplicates.Simulator simulator { get; private set; }
+
+		/** @description Private, since callers read the current one from MockDatabase.Duplicates */
+		@TestVisible
+		private State() {
+			this.setMock();
+		}
+
+		/**
+		 * @description Sets a custom simulator to control duplicate detection behavior in tests
+		 * @param simulator The custom simulator implementation
+		 * @return The configured simulator instance
+		 */
+		global MockDuplicates.Simulator setMock(MockDuplicates.Simulator simulator) {
+			this.simulator = simulator;
+			return simulator;
+		}
+
+		/**
+		 * @description Returns the current BaseSimulator, or installs a new one in place of any other simulator
+		 * @return The BaseSimulator instance
+		 */
+		global MockDuplicates.BaseSimulator setMock() {
+			if (this.simulator instanceof MockDuplicates.BaseSimulator) {
+				// Keeps the results a test already configured on it
+				return (MockDuplicates.BaseSimulator) this.simulator;
+			} else {
+				MockDuplicates.Simulator baseSimulator = new MockDuplicates.BaseSimulator();
+				return (MockDuplicates.BaseSimulator) this.setMock(baseSimulator);
+			}
+		}
+	}
+
 	// **** PRIVATE **** //
 	/** @description A findDuplicates call that asks the simulator, after the checks Datacloud makes */
 	private class Request extends Duplicates.Request {
@@ -711,7 +745,7 @@ global class MockDuplicates extends Duplicates {
 		 */
 		private Duplicates.FindDuplicatesResult simulateResult(SObject record) {
 			this.validateSObjectTypes(record);
-			return MockDuplicates.simulator?.simulate(record);
+			return MockDatabase.Duplicates?.simulator?.simulate(record);
 		}
 
 		/**

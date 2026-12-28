@@ -266,6 +266,112 @@ private class MockDatabaseTest {
 		Assert.isFalse(MockDatabase.Emails.resetOnRollback, 'Did not turn resetOnRollback back off');
 	}
 
+	@IsTest
+	private static void shouldSimulateEveryQuery() {
+		Account mockAccount = (Account) new MockRecord(Account.SObjectType)?.withId()?.toSObject();
+		Soql query = DatabaseLayer.Soql.newQuery(Account.SObjectType);
+
+		Test.startTest();
+		MockDatabase.Soql.setGlobalMock()?.withResults(new List<Account>{ mockAccount });
+		List<Account> results = query?.query();
+		Test.stopTest();
+
+		Assert.areEqual(1, results?.size(), 'Did not use the global simulator');
+	}
+
+	@IsTest
+	private static void shouldResetSoql() {
+		Account mockAccount = (Account) new MockRecord(Account.SObjectType)?.withId()?.toSObject();
+		MockDatabase.Soql.setGlobalMock()?.withResults(new List<Account>{ mockAccount });
+		Soql query = DatabaseLayer.Soql.newQuery(Account.SObjectType);
+
+		Test.startTest();
+		MockDatabase.reset();
+		List<Account> results = query?.query();
+		Test.stopTest();
+
+		Assert.areEqual(0, results?.size() ?? 0, 'Kept the global simulator');
+	}
+
+	@IsTest
+	private static void shouldShareTheDuplicateSimulator() {
+		Test.startTest();
+		MockDuplicates.BaseSimulator simulator = MockDatabase.Duplicates.setMock();
+		Test.stopTest();
+
+		Assert.isTrue(MockDatabase.Duplicates.simulator === simulator, 'Did not set the simulator');
+		Assert.isTrue(MockDuplicates.simulator === simulator, 'MockDuplicates.simulator is not shared');
+	}
+
+	@IsTest
+	private static void shouldResetDuplicates() {
+		MockDuplicates.BaseSimulator simulator = MockDatabase.Duplicates.setMock();
+
+		Test.startTest();
+		MockDatabase.reset();
+		Test.stopTest();
+
+		Assert.isTrue(MockDatabase.Duplicates.simulator instanceof MockDuplicates.BaseSimulator, 'No base simulator');
+		Assert.isFalse(MockDatabase.Duplicates.simulator === simulator, 'Kept the simulator');
+	}
+
+	@IsTest
+	private static void shouldGrantPermissions() {
+		Test.startTest();
+		MockDatabase.Permissions.grant('Example_Permission');
+		Test.stopTest();
+
+		Assert.isTrue(DatabaseLayer.Permissions.hasPermission('Example_Permission'), 'Did not grant the permission');
+	}
+
+	@IsTest
+	private static void shouldResetPermissions() {
+		MockDatabase.Permissions.grantToAll('Example_Permission');
+
+		Test.startTest();
+		MockDatabase.reset();
+		Test.stopTest();
+
+		Assert.isFalse(DatabaseLayer.Permissions.hasPermission('Example_Permission'), 'Kept the grant');
+	}
+
+	@IsTest
+	private static void shouldMockCustomMetadata() {
+		DatabaseLayerParameter__mdt parameter = new DatabaseLayerParameter__mdt(DeveloperName = 'Example');
+
+		Test.startTest();
+		MockDatabase.Cmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
+		Test.stopTest();
+
+		Cmdt.Repository repository = DatabaseLayer.Cmdt.ofType(DatabaseLayerParameter__mdt.SObjectType);
+		Assert.isTrue(repository instanceof MockCmdt.Repository, 'Did not mock the type');
+		Assert.isNotNull(repository?.getInstance('Example'), 'Did not add the record');
+	}
+
+	@IsTest
+	private static void shouldResetOneCustomMetadataType() {
+		MockDatabase.Cmdt.mock(DatabaseLayerParameter__mdt.SObjectType);
+
+		Test.startTest();
+		MockDatabase.Cmdt.reset(DatabaseLayerParameter__mdt.SObjectType);
+		Test.stopTest();
+
+		Cmdt.Repository repository = DatabaseLayer.Cmdt.ofType(DatabaseLayerParameter__mdt.SObjectType);
+		Assert.isFalse(repository instanceof MockCmdt.Repository, 'Kept the mock');
+	}
+
+	@IsTest
+	private static void shouldResetCustomMetadata() {
+		MockDatabase.Cmdt.mock(DatabaseLayerParameter__mdt.SObjectType);
+
+		Test.startTest();
+		MockDatabase.reset();
+		Test.stopTest();
+
+		Cmdt.Repository repository = DatabaseLayer.Cmdt.ofType(DatabaseLayerParameter__mdt.SObjectType);
+		Assert.isFalse(repository instanceof MockCmdt.Repository, 'Kept the mock');
+	}
+
 	// **** INNER TYPES **** //
 	/** @description Fails every insert */
 	private class InsertFailure implements MockDml.ConditionalFailure {

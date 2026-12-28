@@ -6,8 +6,6 @@ global class MockSoql extends Soql {
 	private static final String AGGREGATE_KEY_PREFIX = 'expr';
 
 	// **** MEMBERS **** //
-	/** @description Simulates every query that has no simulator of its own */
-	private static MockSoql.Simulator globalMock;
 	/** @description Simulates this query, in place of the global simulator */
 	private transient MockSoql.Simulator currentMock;
 
@@ -30,23 +28,22 @@ global class MockSoql extends Soql {
 	}
 
 	/**
-	 * @description Sets a global mock simulator to be used for all SOQL queries unless overridden
+	 * @description Deprecated: use `MockDatabase.Soql.setGlobalMock()` instead, which this calls; it will be removed in v5.0.0
+	 * Sets a global mock simulator to be used for all SOQL queries unless overridden
 	 * @param simulator The simulator to use for mocking queries
 	 * @return The configured simulator instance
 	 */
 	global static MockSoql.Simulator setGlobalMock(MockSoql.Simulator simulator) {
-		MockSoql.globalMock = simulator;
-		return simulator;
+		return MockDatabase.Soql?.setGlobalMock(simulator);
 	}
 
 	/**
-	 * @description Creates and sets a new StaticResults global mock with fluent interface
+	 * @description Deprecated: use `MockDatabase.Soql.setGlobalMock()` instead, which this calls; it will be removed in v5.0.0
+	 * Creates and sets a new StaticResults global mock with fluent interface
 	 * @return A StaticResults instance for method chaining
 	 */
 	global static MockSoql.StaticResults setGlobalMock() {
-		MockSoql.StaticResults simulator = new MockSoql.StaticResults();
-		MockSoql.setGlobalMock(simulator);
-		return simulator;
+		return MockDatabase.Soql?.setGlobalMock();
 	}
 
 	/**
@@ -85,7 +82,7 @@ global class MockSoql extends Soql {
 	 * @return The simulator for this query, or null if there is none
 	 */
 	private MockSoql.Simulator getSimulator() {
-		return this.currentMock ?? MockSoql.globalMock;
+		return this.currentMock ?? MockDatabase.Soql?.globalMock;
 	}
 
 	// **** INNER TYPES **** //
@@ -419,6 +416,37 @@ global class MockSoql extends Soql {
 		 * @return List of objects representing query results
 		 */
 		List<Object> simulateQuery(Soql queryToMock);
+	}
+
+	/** @description The SOQL share of MockDatabase: the simulator for every query without one of its own */
+	global class State {
+		/** @description Simulates every query that has no simulator of its own */
+		private MockSoql.Simulator globalMock;
+
+		/** @description Private, since callers read the current one from MockDatabase.Soql */
+		@TestVisible
+		private State() {
+		}
+
+		/**
+		 * @description Sets a global mock simulator to be used for all SOQL queries unless overridden
+		 * @param simulator The simulator to use for mocking queries
+		 * @return The configured simulator instance
+		 */
+		global MockSoql.Simulator setGlobalMock(MockSoql.Simulator simulator) {
+			this.globalMock = simulator;
+			return simulator;
+		}
+
+		/**
+		 * @description Creates and sets a new StaticResults global mock with fluent interface
+		 * @return A StaticResults instance for method chaining
+		 */
+		global MockSoql.StaticResults setGlobalMock() {
+			MockSoql.StaticResults simulator = new MockSoql.StaticResults();
+			this.setGlobalMock(simulator);
+			return simulator;
+		}
 	}
 
 	/** @description Returns the same results, or throws the same error, for every query it simulates */
