@@ -158,7 +158,3 @@ try {
 ### Failed Sends
 
 When the org's email deliverability is off, sends fail with `NO_SINGLE_MAIL_PERMISSION` (_Single email is not enabled for your organization or profile._). Past the org's daily limits, they fail with `SINGLE_EMAIL_LIMIT_EXCEEDED` or `MASS_MAIL_LIMIT_EXCEEDED`. See [Mocking Emails](./Mocking-Emails#simulating-failures) to simulate these in tests.
-
-### Variables Named `emails`
-
-Apex ignores case, so in a scope with a variable named `emails`, the name `Emails` in an expression refers to the variable instead of the class. For example, `Emails.Operation.SEND_EMAIL` fails to compile, with `Variable does not exist: Operation`. Type names, ex: `List<Emails.SendEmailResult>`, still compile. Name these variables something else, ex: `emailsToSend`.

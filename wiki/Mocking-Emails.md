@@ -156,7 +156,3 @@ try {
 `renderEmailTemplate` returns each body unchanged, since the mock doesn't read merge fields. `renderStoredEmailTemplate` returns a `Messaging.SingleEmailMessage` with the template Id, the `whoId` as its target object, and the `whatId`, but no subject or body.
 
 When a failure returns an error, `renderEmailTemplate` fails every body in the call, and `renderStoredEmailTemplate` throws a `System.EmailTemplateRenderException`.
-
-### Variables Named `emails`
-
-Apex ignores case, so in a scope with a variable named `emails`, `Emails.Operation.SEND_EMAIL` fails to compile, with `Variable does not exist: Operation`. Name these variables something else, ex: `emailsToSend`.
