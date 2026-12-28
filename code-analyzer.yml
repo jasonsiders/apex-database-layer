@@ -62,8 +62,8 @@ suppressions:
       max_suppressed_violations: null
       reason: "Total across many small methods; the most complex scores 1"
     - rule_selector: "pmd:EmptyStatementBlock"
-      max_suppressed_violations: 1
-      reason: "Private constructor, so only DatabaseLayerUtils creates SObjects"
+      max_suppressed_violations: 2
+      reason: "Private constructor, so only DatabaseLayerUtils creates SObjects; and Limits.spend, which records nothing, since the platform records real usage itself"
     - rule_selector: "pmd:PropertyNamingConventions"
       max_suppressed_violations: 5
       reason: "Properties are named after the utilities they hold, so callers write DatabaseLayer.Utils.Schema like a namespace"
@@ -240,6 +240,9 @@ suppressions:
     - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
       max_suppressed_violations: null
       reason: "Mocked DML and SOQL don't check the running user's access, so the tests don't need System.runAs()"
+    - rule_selector: "pmd:CyclomaticComplexity"
+      max_suppressed_violations: null
+      reason: "One test per behavior adds up; the most complex test scores 3"
   "src/core/classes/MockDml.cls":
     - rule_selector: "pmd:AvoidBooleanMethodParameters"
       max_suppressed_violations: 2
