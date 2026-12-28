@@ -267,6 +267,33 @@ global inherited sharing virtual class Emails {
 		return new Emails.Request(operation);
 	}
 
+	// **** PRIVATE **** //
+	/**
+	 * @description Wraps each email to send
+	 * @param emails The single and mass emails
+	 * @return The wrapped emails, in the same order; null if the list is, so the send throws its null list exception
+	 */
+	private List<Emails.Message> wrapEmails(List<Messaging.Email> emails) {
+		List<Emails.Message> messages = new List<Emails.Message>{};
+		for (Messaging.Email email : emails ?? new List<Messaging.Email>{}) {
+			Emails.Message message = new Emails.Message(email);
+			messages?.add(message);
+		}
+		return (emails != null) ? messages : null;
+	}
+
+	/**
+	 * @description Runs a reserve operation
+	 * @param operation RESERVE_MASS_EMAIL_CAPACITY or RESERVE_SINGLE_EMAIL_CAPACITY
+	 * @param amountReserved The number of addresses to reserve capacity for
+	 */
+	private void reserveCapacity(Emails.Operation operation, Integer amountReserved) {
+		Emails.Request request = this.initRequest(operation);
+		request.amountReserved = amountReserved;
+		request?.process();
+	}
+
+	// **** INNER TYPES **** //
 	/** @description One email in a send, whose summary serializes without its bodies or attachments, ex: in logs */
 	global class Message {
 		/** @description The wrapped email; transient, so serializing a request leaves out its bodies and attachments */
@@ -822,31 +849,5 @@ global inherited sharing virtual class Emails {
 		global Messaging.SendEmailResult toMessagingType() {
 			return this.nativeResult;
 		}
-	}
-
-	// **** PRIVATE **** //
-	/**
-	 * @description Wraps each email to send
-	 * @param emails The single and mass emails
-	 * @return The wrapped emails, in the same order; null if the list is, so the send throws its null list exception
-	 */
-	private List<Emails.Message> wrapEmails(List<Messaging.Email> emails) {
-		List<Emails.Message> messages = new List<Emails.Message>{};
-		for (Messaging.Email email : emails ?? new List<Messaging.Email>{}) {
-			Emails.Message message = new Emails.Message(email);
-			messages?.add(message);
-		}
-		return (emails != null) ? messages : null;
-	}
-
-	/**
-	 * @description Runs a reserve operation
-	 * @param operation RESERVE_MASS_EMAIL_CAPACITY or RESERVE_SINGLE_EMAIL_CAPACITY
-	 * @param amountReserved The number of addresses to reserve capacity for
-	 */
-	private void reserveCapacity(Emails.Operation operation, Integer amountReserved) {
-		Emails.Request request = this.initRequest(operation);
-		request.amountReserved = amountReserved;
-		request?.process();
 	}
 }

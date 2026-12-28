@@ -82,6 +82,23 @@ global class MockEmails extends Emails {
 		return new MockEmails.Request(operation);
 	}
 
+	// **** PRIVATE **** //
+	/**
+	 * @description Runs every ConditionalFailure in MockEmails.FAILURES against an attempt, until one fails it
+	 * @param attempt The attempt
+	 * @return The first error a failure returns, or null
+	 */
+	private static Messaging.SendEmailError checkFailures(MockEmails.Attempt attempt) {
+		Messaging.SendEmailError error;
+		Iterator<MockEmails.ConditionalFailure> failures = MockEmails.FAILURES?.iterator();
+		while (error == null && failures?.hasNext() == true) {
+			MockEmails.ConditionalFailure failure = failures?.next();
+			error = failure?.checkFailure(attempt);
+		}
+		return error;
+	}
+
+	// **** INNER TYPES **** //
 	/** @description One email, draft, reserve, or render that a ConditionalFailure can fail */
 	global class Attempt {
 		/** @description The operation's request, ex: to check its operation or parameters */
@@ -349,22 +366,6 @@ global class MockEmails extends Emails {
 				this.resultsByEmailMessageId?.put(emailMessageId, result);
 			}
 		}
-	}
-
-	// **** PRIVATE **** //
-	/**
-	 * @description Runs every ConditionalFailure in MockEmails.FAILURES against an attempt, until one fails it
-	 * @param attempt The attempt
-	 * @return The first error a failure returns, or null
-	 */
-	private static Messaging.SendEmailError checkFailures(MockEmails.Attempt attempt) {
-		Messaging.SendEmailError error;
-		Iterator<MockEmails.ConditionalFailure> failures = MockEmails.FAILURES?.iterator();
-		while (error == null && failures?.hasNext() == true) {
-			MockEmails.ConditionalFailure failure = failures?.next();
-			error = failure?.checkFailure(attempt);
-		}
-		return error;
 	}
 
 	/** @description Fails every attempt, for MockEmails.shouldFail() */
