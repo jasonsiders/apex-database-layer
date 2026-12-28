@@ -24,25 +24,11 @@ DatabaseLayer.useMocks();
 Assert.isInstanceOfType(DatabaseLayer.Emails, MockEmails.class, 'Not a mock');
 ```
 
-## Methods
+## Mockable Methods
 
-Each method mirrors the `Messaging` method of the same name. Methods that return `Messaging.SendEmailResult` or `Messaging.RenderEmailTemplateBodyResult` objects return [`Emails.SendEmailResult`](./The-Emails.SendEmailResult-Class) and [`Emails.RenderEmailTemplateBodyResult`](./The-Emails.RenderEmailTemplateBodyResult-Class) objects instead, since tests can't build the `Messaging` types.
+Each of these methods runs as an [`Emails.Operation`](./The-Emails.Operation-Enum), which [`MockEmails`](./The-MockEmails-Class) simulates in tests, and [plugins](./Plugin:-Emails.PreAndPostProcessor) run before and after it. Sends and renders also check the transaction's [limits](./The-DatabaseLayer.LimitException-Class) first.
 
-Each method except `extractInboundEmail` runs as an [`Emails.Operation`](./The-Emails.Operation-Enum), and [plugins](./Plugin:-Emails.PreAndPostProcessor) run before and after it. Sends and renders also check the transaction's [limits](./The-DatabaseLayer.LimitException-Class) first.
-
-### `extractInboundEmail`
-
-Parses a raw email, in RFC 822 format, into a `Messaging.InboundEmail`. The source can be a `Blob`, or a `Messaging.InboundEmail.BinaryAttachment` whose `mimeTypeSubType` is `message/rfc822`, ex: an email forwarded as an attachment.
-
-This method parses in memory and spends no limits, so it isn't an operation. Plugins don't run, and `MockEmails` calls the real `Messaging` method.
-
-- `Messaging.InboundEmail extractInboundEmail(Messaging.InboundEmail.BinaryAttachment source, Boolean includeForwardedAttachments)`
-- `Messaging.InboundEmail extractInboundEmail(Blob source, Boolean includeForwardedAttachments)`
-
-```apex
-Messaging.InboundEmail forwarded = DatabaseLayer.Emails.extractInboundEmail(attachment, false);
-System.debug(forwarded?.subject);
-```
+Each method mirrors the `Messaging` method of the same name, except `sendDraftEmail`, which mirrors `Messaging.sendEmailMessage`. Methods that return `Messaging.SendEmailResult` or `Messaging.RenderEmailTemplateBodyResult` objects return [`Emails.SendEmailResult`](./The-Emails.SendEmailResult-Class) and [`Emails.RenderEmailTemplateBodyResult`](./The-Emails.RenderEmailTemplateBodyResult-Class) objects instead, since tests can't build the `Messaging` types.
 
 ### `renderEmailTemplate`
 
@@ -130,6 +116,22 @@ Boolean isDraftEmailEnabled = fields?.containsKey('isprivatedraft');
 if (isDraftEmailEnabled) {
     DatabaseLayer.Emails.sendDraftEmail(draftIds);
 }
+```
+
+## Other Methods
+
+### `extractInboundEmail`
+
+Parses a raw email, in RFC 822 format, into a `Messaging.InboundEmail`. The source can be a `Blob`, or a `Messaging.InboundEmail.BinaryAttachment` whose `mimeTypeSubType` is `message/rfc822`, ex: an email forwarded as an attachment.
+
+This method parses in memory and spends no limits, so it isn't an operation. Plugins don't run, and `MockEmails` calls the real `Messaging` method.
+
+- `Messaging.InboundEmail extractInboundEmail(Messaging.InboundEmail.BinaryAttachment source, Boolean includeForwardedAttachments)`
+- `Messaging.InboundEmail extractInboundEmail(Blob source, Boolean includeForwardedAttachments)`
+
+```apex
+Messaging.InboundEmail forwarded = DatabaseLayer.Emails.extractInboundEmail(attachment, false);
+System.debug(forwarded?.subject);
 ```
 
 ## Considerations

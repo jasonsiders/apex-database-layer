@@ -26,7 +26,7 @@ The `MockEmails` class is only available in test contexts (`@IsTest`). For examp
 
 ## Behavior
 
-`MockEmails` inherits all of the same methods as its parent `Emails` class, documented [here](./The-Emails-Class#methods). However, these methods do **not** send or render email:
+`MockEmails` inherits all of the same methods as its parent `Emails` class, documented [here](./The-Emails-Class#mockable-methods). However, these methods do **not** send or render email:
 
 - **`sendEmail`** records each email that sent in `MockEmails.SENT`. With `allOrNothing` set to `true`, a failed email throws a `System.EmailException` worded like the platform's, ex: `SendEmail failed. First exception on row 0; first error: UNKNOWN_EXCEPTION, Failed by MockEmails.shouldFail(): []`, and no emails are recorded. With `allOrNothing` set to `false`, failed emails come back in their results, and only the emails that sent are recorded.
 - **`sendDraftEmail`** works the same way, and records each draft's result, including failed ones. It works without the _Draft Emails_ feature.
