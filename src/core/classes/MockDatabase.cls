@@ -56,7 +56,8 @@ global class MockDatabase {
 
 	// **** INNER TYPES **** //
 	/**
-	 * @description Simulated governor limit usage, off until simulate() or setUsage(), so subscriber tests that loop over mocks pass
+	 * @description Simulated governor limit usage, off until simulate() or setUsage()
+	 * Off by default, so subscriber tests that loop over mocks pass
 	 * Rollbacks don't restore it, like the platform's usage
 	 */
 	global class LimitState {
@@ -78,7 +79,8 @@ global class MockDatabase {
 		}
 
 		/**
-		 * @description Turns on simulation and sets a limit's usage, ex: to the limit, so the next operation that spends it fails
+		 * @description Turns on simulation, and sets a limit's usage
+		 * Ex: set it to the limit, so the next operation that spends it fails
 		 * @param governorLimit The limit
 		 * @param usage The usage
 		 */
@@ -87,7 +89,7 @@ global class MockDatabase {
 			this.usage?.put(governorLimit, usage);
 		}
 
-		/** @description Makes DatabaseLayer's limit checks read and add to the simulated usage, in place of the platform's */
+		/** @description Makes DatabaseLayer's limit checks use the simulated usage, in place of the platform's */
 		global void simulate() {
 			DatabaseLayer.Utils.Limits = new MockDatabase.SimulatedLimits();
 		}
@@ -100,9 +102,9 @@ global class MockDatabase {
 
 	/** @description What a rollback to a savepoint restores: the DML histories and sent emails, per resetOnRollback */
 	public class Snapshot {
-		/** @description A copy of the DML histories when the savepoint was set, or null if Dml.resetOnRollback was off */
+		/** @description The DML histories when the savepoint was set, or null if Dml.resetOnRollback was off */
 		private MockDml.Database dmlHistories;
-		/** @description A copy of the sent emails when the savepoint was set, or null if Emails.resetOnRollback was off */
+		/** @description The sent emails when the savepoint was set, or null if Emails.resetOnRollback was off */
 		private MockEmails.EmailHistory sentEmails;
 
 		/** @description Copies the state that each module's resetOnRollback restores */

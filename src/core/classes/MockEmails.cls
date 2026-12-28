@@ -457,24 +457,6 @@ global class MockEmails extends Emails {
 			this.SENT?.erase();
 		}
 
-		/**
-		 * @description Copies the sent emails for a savepoint, so a rollback can remove the emails sent after it
-		 * @return The copy, or null if resetOnRollback is off
-		 */
-		@TestVisible
-		private MockEmails.EmailHistory capture() {
-			return this.resetOnRollback == true ? this.SENT?.snapshot() : null;
-		}
-
-		/**
-		 * @description Replaces the sent emails with copies of a savepoint's, so later sends don't change what a later rollback restores
-		 * @param copy The savepoint's copy, or null to keep the sent emails
-		 */
-		@TestVisible
-		private void restore(MockEmails.EmailHistory copy) {
-			copy?.copyTo(this.SENT);
-		}
-
 		/** @description Replaces any other failures, so every email operation fails */
 		global void shouldFail() {
 			this.shouldSucceed();
@@ -493,6 +475,24 @@ global class MockEmails extends Emails {
 		/** @description Clears all failure conditions, so every email operation succeeds */
 		global void shouldSucceed() {
 			this.FAILURES?.clear();
+		}
+
+		/**
+		 * @description Copies the sent emails for a savepoint, so a rollback can remove the emails sent after it
+		 * @return The copy, or null if resetOnRollback is off
+		 */
+		@TestVisible
+		private MockEmails.EmailHistory capture() {
+			return this.resetOnRollback == true ? this.SENT?.snapshot() : null;
+		}
+
+		/**
+		 * @description Replaces the sent emails with a copy of a savepoint's, so a later rollback restores the same state
+		 * @param copy The savepoint's copy, or null to keep the sent emails
+		 */
+		@TestVisible
+		private void restore(MockEmails.EmailHistory copy) {
+			copy?.copyTo(this.SENT);
 		}
 	}
 

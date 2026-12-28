@@ -1907,7 +1907,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		/**
 		 * @description Checks that a fetch, the query it spends, and its rows fit the budget; mock cursors call it too
 		 * @param count The number of rows the fetch spends
-		 * @throws DatabaseLayer.LimitException When the fetch would exceed the transaction's fetch call, query, or row limit
+		 * @throws DatabaseLayer.LimitException When the fetch would exceed a fetch call, query, or row limit
 		 */
 		protected void checkFetchLimits(Integer count) {
 			DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.QUERIES, 1);

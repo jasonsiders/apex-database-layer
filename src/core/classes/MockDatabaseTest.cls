@@ -13,7 +13,8 @@ private class MockDatabaseTest {
 		DatabaseLayer.Dml.doInsert(account);
 		Test.stopTest();
 
-		Assert.isTrue(MockDatabase.Dml.INSERTED?.wasProcessed(account), 'Did not record the insert');
+		Boolean wasInserted = MockDatabase.Dml.INSERTED?.wasProcessed(account);
+		Assert.isTrue(wasInserted, 'Did not record the insert');
 	}
 
 	@IsTest
@@ -59,7 +60,8 @@ private class MockDatabaseTest {
 		}
 		Test.stopTest();
 
-		Assert.isFalse(MockDatabase.Dml.INSERTED?.wasProcessed(account), 'Recorded a failed insert');
+		Boolean wasInserted = MockDatabase.Dml.INSERTED?.wasProcessed(account);
+		Assert.isFalse(wasInserted, 'Recorded a failed insert');
 	}
 
 	@IsTest
@@ -84,7 +86,8 @@ private class MockDatabaseTest {
 		DatabaseLayer.Dml.doInsert(account);
 		Test.stopTest();
 
-		Assert.isTrue(MockDatabase.Dml.INSERTED?.wasProcessed(account), 'Did not record the insert');
+		Boolean wasInserted = MockDatabase.Dml.INSERTED?.wasProcessed(account);
+		Assert.isTrue(wasInserted, 'Did not record the insert');
 	}
 
 	@IsTest
@@ -93,7 +96,8 @@ private class MockDatabaseTest {
 		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
 		Test.stopTest();
 
-		Assert.isNotNull(MockDatabase.Dml.SAVEPOINTS?.get(savepoint), 'Did not track the savepoint');
+		MockDml.Savepoint mockSavepoint = MockDatabase.Dml.SAVEPOINTS?.get(savepoint);
+		Assert.isNotNull(mockSavepoint, 'Did not track the savepoint');
 	}
 
 	@IsTest
@@ -121,7 +125,8 @@ private class MockDatabaseTest {
 		Test.stopTest();
 
 		Assert.isFalse(MockDml.MockDatabase?.resetOnRollback, 'MockDml.MockDatabase.resetOnRollback is not shared');
-		Assert.isTrue(MockDatabase.Dml.INSERTED?.wasProcessed(account), 'Rolled back the insert');
+		Boolean wasInserted = MockDatabase.Dml.INSERTED?.wasProcessed(account);
+		Assert.isTrue(wasInserted, 'Rolled back the insert');
 	}
 
 	@IsTest
@@ -161,14 +166,16 @@ private class MockDatabaseTest {
 		DatabaseLayer.Emails.sendEmail(email);
 		Test.stopTest();
 
-		Assert.isTrue(MockDatabase.Emails.SENT?.wasSentTo('jdoe@example.com.invalid'), 'Did not record the email');
+		Boolean wasSent = MockDatabase.Emails.SENT?.wasSentTo('jdoe@example.com.invalid');
+		Assert.isTrue(wasSent, 'Did not record the email');
 		Assert.isTrue(MockEmails.SENT === MockDatabase.Emails.SENT, 'MockEmails.SENT is not shared');
 		Assert.isTrue(MockEmails.FAILURES === MockDatabase.Emails.FAILURES, 'MockEmails.FAILURES is not shared');
 	}
 
 	@IsTest
 	private static void shouldEraseEmailHistory() {
-		DatabaseLayer.Emails.sendEmail(DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid'));
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+		DatabaseLayer.Emails.sendEmail(email);
 
 		Test.startTest();
 		MockDatabase.Emails.eraseHistory();
@@ -225,38 +232,46 @@ private class MockDatabaseTest {
 		Test.stopTest();
 
 		Assert.isFalse(MockDatabase.Emails.resetOnRollback, 'resetOnRollback should be off by default');
-		Assert.isTrue(MockDatabase.Emails.SENT?.wasSentTo('jdoe@example.com.invalid'), 'Rolled back the email');
+		Boolean wasSent = MockDatabase.Emails.SENT?.wasSentTo('jdoe@example.com.invalid');
+		Assert.isTrue(wasSent, 'Rolled back the email');
 	}
 
 	@IsTest
 	private static void shouldRestoreEmailsOnRollbackWhenResetOnRollbackIsOn() {
 		MockDatabase.Emails.resetOnRollback = true;
-		DatabaseLayer.Emails.sendEmail(DatabaseLayerTestUtils.initEmail('before@example.com.invalid'));
+		Messaging.SingleEmailMessage emailBefore = DatabaseLayerTestUtils.initEmail('before@example.com.invalid');
+		Messaging.SingleEmailMessage emailAfter = DatabaseLayerTestUtils.initEmail('after@example.com.invalid');
+		DatabaseLayer.Emails.sendEmail(emailBefore);
 		Id draftId = MockRecord.initRecordId(EmailMessage.SObjectType);
 
 		Test.startTest();
 		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
-		DatabaseLayer.Emails.sendEmail(DatabaseLayerTestUtils.initEmail('after@example.com.invalid'));
+		DatabaseLayer.Emails.sendEmail(emailAfter);
 		DatabaseLayer.Emails.sendDraftEmail(draftId);
 		DatabaseLayer.Dml.rollback(savepoint);
 		Test.stopTest();
 
 		MockEmails.EmailHistory sent = MockDatabase.Emails.SENT;
+		Boolean wasSentBefore = sent?.wasSentTo('before@example.com.invalid');
+		Boolean wasSentAfter = sent?.wasSentTo('after@example.com.invalid');
+		Emails.SendEmailResult draftResult = sent?.getDraftResult(draftId);
 		Assert.areEqual(1, sent?.getAll()?.size(), 'Wrong # of emails');
-		Assert.isTrue(sent?.wasSentTo('before@example.com.invalid'), 'Rolled back the email before the savepoint');
-		Assert.isFalse(sent?.wasSentTo('after@example.com.invalid'), 'Kept the email after the savepoint');
-		Assert.isNull(sent?.getDraftResult(draftId), 'Kept the draft after the savepoint');
+		Assert.isTrue(wasSentBefore, 'Rolled back the email before the savepoint');
+		Assert.isFalse(wasSentAfter, 'Kept the email after the savepoint');
+		Assert.isNull(draftResult, 'Kept the draft after the savepoint');
 	}
 
 	@IsTest
 	private static void shouldRestoreEmailsOnEachRollbackToTheSameSavepoint() {
 		MockDatabase.Emails.resetOnRollback = true;
+		Messaging.SingleEmailMessage firstEmail = DatabaseLayerTestUtils.initEmail('first@example.com.invalid');
+		Messaging.SingleEmailMessage secondEmail = DatabaseLayerTestUtils.initEmail('second@example.com.invalid');
 
 		Test.startTest();
 		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
-		DatabaseLayer.Emails.sendEmail(DatabaseLayerTestUtils.initEmail('first@example.com.invalid'));
+		DatabaseLayer.Emails.sendEmail(firstEmail);
 		DatabaseLayer.Dml.rollback(savepoint);
-		DatabaseLayer.Emails.sendEmail(DatabaseLayerTestUtils.initEmail('second@example.com.invalid'));
+		DatabaseLayer.Emails.sendEmail(secondEmail);
 		DatabaseLayer.Dml.rollback(savepoint);
 		Test.stopTest();
 
@@ -265,7 +280,8 @@ private class MockDatabaseTest {
 
 	@IsTest
 	private static void shouldResetEmails() {
-		DatabaseLayer.Emails.sendEmail(DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid'));
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+		DatabaseLayer.Emails.sendEmail(email);
 		MockDatabase.Emails.shouldFail();
 		MockDatabase.Emails.resetOnRollback = true;
 
@@ -333,7 +349,8 @@ private class MockDatabaseTest {
 		MockDatabase.Permissions.grant('Example_Permission');
 		Test.stopTest();
 
-		Assert.isTrue(DatabaseLayer.Permissions.hasPermission('Example_Permission'), 'Did not grant the permission');
+		Boolean hasPermission = DatabaseLayer.Permissions.hasPermission('Example_Permission');
+		Assert.isTrue(hasPermission, 'Did not grant the permission');
 	}
 
 	@IsTest
@@ -344,7 +361,8 @@ private class MockDatabaseTest {
 		MockDatabase.reset();
 		Test.stopTest();
 
-		Assert.isFalse(DatabaseLayer.Permissions.hasPermission('Example_Permission'), 'Kept the grant');
+		Boolean hasPermission = DatabaseLayer.Permissions.hasPermission('Example_Permission');
+		Assert.isFalse(hasPermission, 'Kept the grant');
 	}
 
 	@IsTest
@@ -356,8 +374,9 @@ private class MockDatabaseTest {
 		Test.stopTest();
 
 		Cmdt.Repository repository = DatabaseLayer.Cmdt.ofType(DatabaseLayerParameter__mdt.SObjectType);
+		SObject instance = repository?.getInstance('Example');
 		Assert.isTrue(repository instanceof MockCmdt.Repository, 'Did not mock the type');
-		Assert.isNotNull(repository?.getInstance('Example'), 'Did not add the record');
+		Assert.isNotNull(instance, 'Did not add the record');
 	}
 
 	@IsTest
@@ -405,13 +424,12 @@ private class MockDatabaseTest {
 		DatabaseLayer.Soql.newQuery(Account.SObjectType)?.query();
 		Test.stopTest();
 
-		Assert.areEqual(
-			1,
-			MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS),
-			'Wrong statements'
-		);
-		Assert.areEqual(2, MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_ROWS), 'Wrong DML rows');
-		Assert.areEqual(1, MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.QUERIES), 'Wrong queries');
+		Integer statements = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS);
+		Integer rows = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_ROWS);
+		Integer queries = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.QUERIES);
+		Assert.areEqual(1, statements, 'Wrong statements');
+		Assert.areEqual(2, rows, 'Wrong DML rows');
+		Assert.areEqual(1, queries, 'Wrong queries');
 	}
 
 	@IsTest
@@ -430,7 +448,8 @@ private class MockDatabaseTest {
 		Test.stopTest();
 
 		String expected = 'Too many SOQL queries: ' + (maxQueries + 1);
-		Assert.isTrue(caught?.getMessage()?.startsWith(expected), 'Wrong message: ' + caught?.getMessage());
+		Boolean hasExpectedMessage = caught?.getMessage()?.startsWith(expected);
+		Assert.isTrue(hasExpectedMessage, 'Wrong message: ' + caught?.getMessage());
 	}
 
 	@IsTest
@@ -446,7 +465,7 @@ private class MockDatabaseTest {
 		Assert.areEqual(0, queries, 'Kept the simulated usage, or kept simulating');
 	}
 
-	// **** INNER TYPES **** //
+	// **** HELPER **** //
 	/** @description Fails every insert */
 	private class InsertFailure implements MockDml.ConditionalFailure {
 		/**

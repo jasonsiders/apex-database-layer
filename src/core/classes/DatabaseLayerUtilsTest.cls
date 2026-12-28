@@ -471,7 +471,7 @@ private class DatabaseLayerUtilsTest {
 		Assert.areEqual(System.AccessLevel.USER_MODE, level, 'Did not default to USER_MODE');
 	}
 
-	// **** HELPERS **** //
+	// **** HELPER **** //
 	/**
 	 * @description Checks a limit, expecting the check to throw
 	 * @param governorLimit The limit to check

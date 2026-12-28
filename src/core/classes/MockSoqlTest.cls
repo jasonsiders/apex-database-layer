@@ -72,6 +72,7 @@ private class MockSoqlTest {
 		DatabaseLayer.LimitException caught;
 		try {
 			cursor?.fetch(0, 1);
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
 		} catch (DatabaseLayer.LimitException error) {
 			caught = error;
 		}
@@ -93,13 +94,12 @@ private class MockSoqlTest {
 		cursor?.fetch(0, 2);
 		Test.stopTest();
 
-		Assert.areEqual(1, MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.QUERIES), 'Wrong queries');
-		Assert.areEqual(
-			1,
-			MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR),
-			'Wrong fetch calls'
-		);
-		Assert.areEqual(2, MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.QUERY_ROWS), 'Wrong rows');
+		Integer queries = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.QUERIES);
+		Integer fetchCalls = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR);
+		Integer rows = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.QUERY_ROWS);
+		Assert.areEqual(1, queries, 'Wrong queries');
+		Assert.areEqual(1, fetchCalls, 'Wrong fetch calls');
+		Assert.areEqual(2, rows, 'Wrong rows');
 	}
 
 	@IsTest

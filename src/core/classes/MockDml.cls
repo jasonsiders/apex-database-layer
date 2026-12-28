@@ -1295,24 +1295,6 @@ global class MockDml extends Dml {
 			this.histories = new MockDml.Database();
 		}
 
-		/**
-		 * @description Copies the histories for a savepoint, so a rollback can restore them
-		 * @return The copy, or null if resetOnRollback is off
-		 */
-		@TestVisible
-		private MockDml.Database capture() {
-			return this.resetOnRollback == true ? this.histories?.snapshot() : null;
-		}
-
-		/**
-		 * @description Replaces the histories with a copy of a savepoint's, so later operations don't change what a later rollback restores
-		 * @param copy The savepoint's copy, or null to keep the histories
-		 */
-		@TestVisible
-		private void restore(MockDml.Database copy) {
-			this.histories = copy?.snapshot() ?? this.histories;
-		}
-
 		/** @description Replaces any other failures, so every DML operation fails */
 		global void shouldFail() {
 			this.shouldSucceed();
@@ -1331,6 +1313,24 @@ global class MockDml extends Dml {
 		/** @description Clears all failure conditions, allowing all DML operations to succeed */
 		global void shouldSucceed() {
 			this.FAILURES?.clear();
+		}
+
+		/**
+		 * @description Copies the histories for a savepoint, so a rollback can restore them
+		 * @return The copy, or null if resetOnRollback is off
+		 */
+		@TestVisible
+		private MockDml.Database capture() {
+			return this.resetOnRollback == true ? this.histories?.snapshot() : null;
+		}
+
+		/**
+		 * @description Replaces the histories with a copy of a savepoint's, so a later rollback restores the same state
+		 * @param copy The savepoint's copy, or null to keep the histories
+		 */
+		@TestVisible
+		private void restore(MockDml.Database copy) {
+			this.histories = copy?.snapshot() ?? this.histories;
 		}
 	}
 

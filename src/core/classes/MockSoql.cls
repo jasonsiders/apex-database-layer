@@ -146,11 +146,11 @@ global class MockSoql extends Soql {
 		}
 
 		/**
-		 * @description Checks the limits and validates the arguments like a real cursor, then returns the records in that range
+		 * @description Checks the limits and arguments like a real cursor, then returns the records in that range
 		 * @param position The index of the first record to fetch
 		 * @param count The number of records to fetch
 		 * @return The fetched records
-		 * @throws DatabaseLayer.LimitException When the fetch would exceed the transaction's fetch call, query, or row limit
+		 * @throws DatabaseLayer.LimitException When the fetch would exceed a fetch call, query, or row limit
 		 * @throws Soql.InvalidParameterValueException If either argument is negative, or the range is out of bounds
 		 */
 		global override List<SObject> fetch(Integer position, Integer count) {
