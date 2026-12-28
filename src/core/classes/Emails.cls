@@ -298,63 +298,59 @@ global inherited sharing virtual class Emails {
 	global class Message {
 		/** @description The wrapped email; transient, so serializing a request leaves out its bodies and attachments */
 		private transient Messaging.Email email;
-		/** @description The wrapped email, if it's a mass email */
-		private transient Messaging.MassEmailMessage massEmail;
-		/** @description The wrapped email, if it's a single email */
-		private transient Messaging.SingleEmailMessage singleEmail;
 		/** @description The start of the plain text body, or else the HTML body; null for a mass email */
 		global String abbreviatedBody {
 			get {
-				String body = this.singleEmail?.getPlainTextBody() ?? this.singleEmail?.getHtmlBody();
+				String body = this.getSingleEmail()?.getPlainTextBody() ?? this.getSingleEmail()?.getHtmlBody();
 				return body?.abbreviate(Emails.MAX_BODY_LENGTH);
 			}
 		}
 		/** @description The Bcc addresses; null for a mass email */
 		global List<String> bccAddresses {
 			get {
-				return this.singleEmail?.getBccAddresses();
+				return this.getSingleEmail()?.getBccAddresses();
 			}
 		}
 		/** @description The Cc addresses; null for a mass email */
 		global List<String> ccAddresses {
 			get {
-				return this.singleEmail?.getCcAddresses();
+				return this.getSingleEmail()?.getCcAddresses();
 			}
 		}
 		/** @description The number of file and entity attachments; null for a mass email */
 		global Integer numAttachments {
 			get {
-				return (this.singleEmail != null) ? this.countAttachments() : null;
+				return (this.getSingleEmail() != null) ? this.countAttachments() : null;
 			}
 		}
 		/** @description The subject; null for a mass email */
 		global String subject {
 			get {
-				return this.singleEmail?.getSubject();
+				return this.getSingleEmail()?.getSubject();
 			}
 		}
 		/** @description A single email's target object, or a mass email's target objects; null if there are none */
 		global List<Id> targetObjectIds {
 			get {
-				return this.massEmail?.getTargetObjectIds() ?? this.listTargetObjectId();
+				return this.getMassEmail()?.getTargetObjectIds() ?? this.listTargetObjectId();
 			}
 		}
 		/** @description The email template */
 		global Id templateId {
 			get {
-				return this.singleEmail?.getTemplateId() ?? this.massEmail?.getTemplateId();
+				return this.getSingleEmail()?.getTemplateId() ?? this.getMassEmail()?.getTemplateId();
 			}
 		}
 		/** @description The To addresses; null for a mass email */
 		global List<String> toAddresses {
 			get {
-				return this.singleEmail?.getToAddresses();
+				return this.getSingleEmail()?.getToAddresses();
 			}
 		}
 		/** @description The record whose merge fields the email uses; null for a mass email */
 		global Id whatId {
 			get {
-				return this.singleEmail?.getWhatId();
+				return this.getSingleEmail()?.getWhatId();
 			}
 		}
 
@@ -364,10 +360,6 @@ global inherited sharing virtual class Emails {
 		 */
 		public Message(Messaging.Email email) {
 			this.email = email;
-			this.massEmail = (email instanceof Messaging.MassEmailMessage) ? (Messaging.MassEmailMessage) email : null;
-			this.singleEmail = (email instanceof Messaging.SingleEmailMessage)
-				? (Messaging.SingleEmailMessage) email
-				: null;
 		}
 
 		/**
@@ -379,12 +371,30 @@ global inherited sharing virtual class Emails {
 		}
 
 		/**
+		 * @description Gets the wrapped email, if it's a mass email
+		 * @return The mass email, or null
+		 */
+		private Messaging.MassEmailMessage getMassEmail() {
+			return (this.email instanceof Messaging.MassEmailMessage) ? (Messaging.MassEmailMessage) this.email : null;
+		}
+
+		/**
+		 * @description Gets the wrapped email, if it's a single email
+		 * @return The single email, or null
+		 */
+		private Messaging.SingleEmailMessage getSingleEmail() {
+			return (this.email instanceof Messaging.SingleEmailMessage)
+				? (Messaging.SingleEmailMessage) this.email
+				: null;
+		}
+
+		/**
 		 * @description Counts a single email's file and entity attachments
 		 * @return The number of attachments
 		 */
 		private Integer countAttachments() {
-			Integer numFiles = this.singleEmail?.getFileAttachments()?.size() ?? 0;
-			Integer numEntities = this.singleEmail?.getEntityAttachments()?.size() ?? 0;
+			Integer numFiles = this.getSingleEmail()?.getFileAttachments()?.size() ?? 0;
+			Integer numEntities = this.getSingleEmail()?.getEntityAttachments()?.size() ?? 0;
 			return numFiles + numEntities;
 		}
 
@@ -393,7 +403,7 @@ global inherited sharing virtual class Emails {
 		 * @return The target object in a list, or null if there is none
 		 */
 		private List<Id> listTargetObjectId() {
-			Id targetObjectId = this.singleEmail?.getTargetObjectId();
+			Id targetObjectId = this.getSingleEmail()?.getTargetObjectId();
 			return (targetObjectId != null) ? new List<Id>{ targetObjectId } : null;
 		}
 	}
