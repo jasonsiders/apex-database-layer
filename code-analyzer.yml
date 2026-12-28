@@ -226,10 +226,24 @@ suppressions:
     - rule_selector: "pmd:AvoidGlobalModifier"
       max_suppressed_violations: null
       reason: "Mocking API that subscriber tests call, so it stays global"
+    - rule_selector: "pmd:EmptyStatementBlock"
+      max_suppressed_violations: 1
+      reason: "Private constructor, since callers read the current State from MockDatabase.Cmdt"
+  "src/core/classes/MockDatabase.cls":
+    - rule_selector: "pmd:AvoidGlobalModifier"
+      max_suppressed_violations: null
+      reason: "Mocking API that subscriber tests call, so it stays global"
+    - rule_selector: "pmd:PropertyNamingConventions"
+      max_suppressed_violations: 7
+      reason: "Each module's state is named after the module, so callers write MockDatabase.Dml.INSERTED like a namespace"
+  "src/core/classes/MockDatabaseTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "Mocked DML and SOQL don't check the running user's access, so the tests don't need System.runAs()"
   "src/core/classes/MockDml.cls":
     - rule_selector: "pmd:AvoidBooleanMethodParameters"
-      max_suppressed_violations: 1
-      reason: "The global resetOnRollback property's setter, which PMD counts as a method with a Boolean parameter"
+      max_suppressed_violations: 2
+      reason: "The global resetOnRollback properties' setters, which PMD counts as methods with a Boolean parameter"
     - rule_selector: "pmd:AvoidGlobalModifier"
       max_suppressed_violations: null
       reason: "Mocking API that subscriber tests call, so it stays global"
@@ -239,9 +253,12 @@ suppressions:
     - rule_selector: "pmd:CyclomaticComplexity"
       max_suppressed_violations: null
       reason: "Total across the Request class's small methods; the most complex scores 7"
+    - rule_selector: "pmd:NcssCount"
+      max_suppressed_violations: null
+      reason: "Total across many small methods and inner classes, including the deprecated members v5.0.0 removes; the longest method has 4 statements"
     - rule_selector: "pmd:PropertyNamingConventions"
-      max_suppressed_violations: 9
-      reason: "Global histories are upper case, ex: MockDml.INSERTED, since tests read them like constants; MockDatabase is named after its type"
+      max_suppressed_violations: 21
+      reason: "Global histories, failures, and savepoints are upper case, ex: MockDatabase.Dml.INSERTED, since tests read them like constants; MockDatabase is named after its type"
   "src/core/classes/MockDmlTest.cls":
     - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
       max_suppressed_violations: null
@@ -264,12 +281,18 @@ suppressions:
       max_suppressed_violations: null
       reason: "Mocked DML and SOQL don't check the running user's access, so the tests don't need System.runAs()"
   "src/core/classes/MockEmails.cls":
+    - rule_selector: "pmd:AvoidBooleanMethodParameters"
+      max_suppressed_violations: 1
+      reason: "The global resetOnRollback property's setter, which PMD counts as a method with a Boolean parameter"
     - rule_selector: "pmd:AvoidGlobalModifier"
       max_suppressed_violations: null
       reason: "Mocking API that subscriber tests call, so it stays global"
     - rule_selector: "pmd:CognitiveComplexity"
       max_suppressed_violations: null
       reason: "Total across many small methods; the most complex scores 2"
+    - rule_selector: "pmd:PropertyNamingConventions"
+      max_suppressed_violations: 4
+      reason: "The sent emails and failures are upper case, ex: MockDatabase.Emails.SENT, since tests read them like constants"
   "src/core/classes/MockEmailsTest.cls":
     - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
       max_suppressed_violations: null
@@ -285,6 +308,9 @@ suppressions:
     - rule_selector: "pmd:AvoidGlobalModifier"
       max_suppressed_violations: null
       reason: "Mocking API that subscriber tests call, so it stays global"
+    - rule_selector: "pmd:CognitiveComplexity"
+      max_suppressed_violations: null
+      reason: "Total across many small methods, including the deprecated members v5.0.0 removes; the most complex scores 1"
   "src/core/classes/MockPermissionsTest.cls":
     - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
       max_suppressed_violations: null
@@ -308,8 +334,8 @@ suppressions:
       max_suppressed_violations: null
       reason: "Mocking API that subscriber tests call, so it stays global"
     - rule_selector: "pmd:EmptyStatementBlock"
-      max_suppressed_violations: 1
-      reason: "Private constructor, since callers get StaticResults from setGlobalMock or setMock"
+      max_suppressed_violations: 2
+      reason: "Private constructors, since callers get StaticResults from setGlobalMock or setMock, and the current State from MockDatabase.Soql"
   "src/core/classes/MockSoqlTest.cls":
     - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
       max_suppressed_violations: null

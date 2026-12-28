@@ -393,7 +393,11 @@ private class MockDatabaseTest {
 		DatabaseLayer.Soql.newQuery(Account.SObjectType)?.query();
 		Test.stopTest();
 
-		Assert.areEqual(1, MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS), 'Wrong statements');
+		Assert.areEqual(
+			1,
+			MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS),
+			'Wrong statements'
+		);
 		Assert.areEqual(2, MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_ROWS), 'Wrong DML rows');
 		Assert.areEqual(1, MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.QUERIES), 'Wrong queries');
 	}

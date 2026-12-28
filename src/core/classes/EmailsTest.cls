@@ -237,9 +237,10 @@ private class EmailsTest {
 	@IsTest
 	private static void shouldBlockARenderPastTheQueryLimit() {
 		MockDatabase.Limits.simulate();
-		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, Limits.getLimitQueries() - 1);
+		Integer usage = Limits.getLimitQueries() - 1;
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, usage);
 		List<String> bodies = new List<String>{ 'One query', 'Per body' };
-		String expected = 'Too many SOQL queries: ' + (MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.QUERIES) + 2);
+		String expected = 'Too many SOQL queries: ' + (usage + 2);
 		Exception caught;
 
 		Test.startTest();

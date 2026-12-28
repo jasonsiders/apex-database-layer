@@ -161,8 +161,9 @@ private class SoqlTest {
 	private static void shouldBlockACursorFetchPastTheFetchLimit() {
 		Soql.Cursor cursor = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql()?.getCursor();
 		MockDatabase.Limits.simulate();
-		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR, Limits.getLimitFetchCallsOnApexCursor());
-		String expected = 'Too many fetch calls on Apex cursors: ' + (MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR) + 1);
+		Integer usage = Limits.getLimitFetchCallsOnApexCursor();
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR, usage);
+		String expected = 'Too many fetch calls on Apex cursors: ' + (usage + 1);
 		Exception caught;
 
 		Test.startTest();
@@ -2709,8 +2710,9 @@ private class SoqlTest {
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
 		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
 		MockDatabase.Limits.simulate();
-		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, Limits.getLimitQueries());
-		String expected = 'Too many SOQL queries: ' + (MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.QUERIES) + 1) + '\nQuery: [' + soql?.toString() + ']';
+		Integer usage = Limits.getLimitQueries();
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, usage);
+		String expected = 'Too many SOQL queries: ' + (usage + 1) + '\nQuery: [' + soql?.toString() + ']';
 		Exception caught;
 
 		Test.startTest();
@@ -2749,8 +2751,9 @@ private class SoqlTest {
 		Soql.Subquery contacts = new Soql.Subquery(Contact.AccountId);
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(contacts)?.toSoql();
 		MockDatabase.Limits.simulate();
-		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES, Limits.getLimitAggregateQueries());
-		String expected = 'Too many aggregate queries: ' + (MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES) + 1);
+		Integer usage = Limits.getLimitAggregateQueries();
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES, usage);
+		String expected = 'Too many aggregate queries: ' + (usage + 1);
 		Exception caught;
 
 		Test.startTest();
@@ -2773,8 +2776,9 @@ private class SoqlTest {
 		Soql.Subquery contacts = new Soql.Subquery(Contact.AccountId)?.addSelect(cases)?.toSubquery();
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(contacts)?.toSoql();
 		MockDatabase.Limits.simulate();
-		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES, Limits.getLimitAggregateQueries() - 1);
-		String expected = 'Too many aggregate queries: ' + (MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES) + 2);
+		Integer usage = Limits.getLimitAggregateQueries() - 1;
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES, usage);
+		String expected = 'Too many aggregate queries: ' + (usage + 2);
 		Exception caught;
 
 		Test.startTest();
@@ -2801,7 +2805,10 @@ private class SoqlTest {
 			?.toSubquery();
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(contacts)?.toSoql();
 		MockDatabase.Limits.simulate();
-		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES, Limits.getLimitAggregateQueries() - 1);
+		MockDatabase.Limits.setUsage(
+			DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES,
+			Limits.getLimitAggregateQueries() - 1
+		);
 
 		Test.startTest();
 		List<Account> accounts = (List<Account>) soql?.query();

@@ -1072,8 +1072,9 @@ private class DmlTest {
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(pluginName);
 		Account account = DmlTest.initAccount();
 		MockDatabase.Limits.simulate();
-		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS, Limits.getLimitDmlStatements());
-		String expectedMessage = 'Too many DML statements: ' + (MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS) + 1);
+		Integer usage = Limits.getLimitDmlStatements();
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS, usage);
+		String expectedMessage = 'Too many DML statements: ' + (usage + 1);
 		Exception caught;
 
 		Test.startTest();
@@ -1100,8 +1101,9 @@ private class DmlTest {
 		Account secondAccount = DmlTest.initAccount();
 		List<Account> accounts = new List<Account>{ firstAccount, secondAccount };
 		MockDatabase.Limits.simulate();
-		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.DML_ROWS, Limits.getLimitDmlRows() - 1);
-		String expectedMessage = 'Too many DML rows: ' + (MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_ROWS) + accounts?.size());
+		Integer usage = Limits.getLimitDmlRows() - 1;
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.DML_ROWS, usage);
+		String expectedMessage = 'Too many DML rows: ' + (usage + accounts?.size());
 		Exception caught;
 
 		Test.startTest();
