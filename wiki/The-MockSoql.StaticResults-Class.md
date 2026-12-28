@@ -1,6 +1,6 @@
 Not all testing scenarios require the creation of a custom `MockSoql.Simulator` object. Most simple use cases can be handled by using the included `MockSoql.StaticResults` object.
 
-This object cannot be directly constructed. Create an instance of this object by calling the 0-argument versions of the `MockSoql.setGlobalMock()` static method, or the `setMock()` instance method.
+This object cannot be directly constructed. Create an instance of this object by calling the 0-argument versions of the [`MockDatabase.Soql.setGlobalMock()`](./The-MockDatabase-Class#soql) method, or the `setMock()` instance method.
 
 This object implements `MockSoql.Simulator` interface, and includes methods which allow callers to inject a static list of results, or an exception to be thrown. Whenever the query runs, the injected results are returned.
 
@@ -18,10 +18,10 @@ Injects an error to be thrown each time the query runs. Callers can provide a sp
 ```apex
 DatabaseLayer.useMocks();
 // Queries will always throw a System.QueryException:
-MockSoql.setGlobalMock()?.withError();
+MockDatabase.Soql.setGlobalMock()?.withError();
 // Queries will always throw some other exception type:
 System.Exception someOtherError = new System.CalloutException();
-MockSoql.setGlobalMock()?.withError(someOtherError);
+MockDatabase.Soql.setGlobalMock()?.withError(someOtherError);
 ```
 
 #### `withResults`
@@ -34,5 +34,5 @@ Injects a static list of results. This list will be returned each time the query
 DatabaseLayer.useMocks();
 Account mockAccount = (Account) new MockRecord(Account.SObjectType)?.withId()?.toSObject();
 // Queries will always return the provided List<Object>
-MockSoql.setGlobalMock()?.withResults(new List<Account>{ mockAccont });
+MockDatabase.Soql.setGlobalMock()?.withResults(new List<Account>{ mockAccount });
 ```

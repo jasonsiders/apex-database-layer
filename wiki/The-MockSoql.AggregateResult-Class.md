@@ -5,7 +5,7 @@ You can use this object along in conjunction with existing mocking methods to in
 ```apex
 DatabaseLayer.useMocks();
 MockSoql.AggregateResult agg = new MockSoql.AggregateResult()?.addParameter('numRecords', 100);
-MockSoql?.setGlobalMock()?.withResults(new List<MockSoql.AggregateResult>{ agg });
+MockDatabase.Soql.setGlobalMock()?.withResults(new List<MockSoql.AggregateResult>{ agg });
 List<Soql.AggregateResult> results = soql?.aggregateQuery();
 ```
 

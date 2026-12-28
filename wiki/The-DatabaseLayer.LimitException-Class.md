@@ -59,12 +59,25 @@ These aren't checked:
 
 ## Mocks
 
-Mock queries and mock DML spend no real limits, but are still checked against the transaction's real usage. They throw only when the real budget is spent, or when a mock DML operation has more records than the DML rows left. `MockSoql` cursor fetches aren't checked. `MockDml` savepoints call the real `Database` methods, so they spend real DML statements, and `setSavepoint` and `releaseSavepoint` check them. `MockEmails` operations are checked like real ones, but spend no email invocations or SOQL queries.
+By default, mock queries, mock cursor fetches, and mock DML spend no real limits, but are still checked against the transaction's real usage. They throw only when the real budget is spent, or when a mock DML operation or fetch has more records than the rows left. `MockDml` savepoints call the real `Database` methods, so they spend real DML statements, and `setSavepoint` and `releaseSavepoint` check them. `MockEmails` operations are checked like real ones, but spend no email invocations or SOQL queries.
 
-To test how your code handles this error, have a mock throw one. For queries, throw it from a [`MockSoql.Simulator`](./The-MockSoql.Simulator-Interface). For DML, return it from a [`MockDml.ConditionalFailure`](./The-MockDml.ConditionalFailure-Interface):
+### Simulating Governor Limits
+
+To test how your code handles this error, simulate the transaction's limits with [`MockDatabase.Limits`](./The-MockDatabase-Class#limits). Its `setUsage` method turns simulation on, and sets a limit's usage. Set it to the limit, and the next operation that spends it throws:
+
+```apex
+DatabaseLayer.useMocks();
+MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.EMAIL_INVOCATIONS, Limits.getLimitEmailInvocations());
+DatabaseLayer.Emails.sendEmail(emailsToSend);
+// ! DatabaseLayer.LimitException: Too many Email Invocations: 11
+```
+
+Once simulation is on, the limit checks read and add to simulated usage instead of the platform's, for real and mock operations alike. To turn it on without setting any usage, call `simulate()`. Simulation is off by default until `v5.0.0`, since it fails tests that run more mock operations than the platform allows. Rollbacks don't restore simulated usage, and [`MockDatabase.reset()`](./The-MockDatabase-Class#reset) turns simulation off. See [`MockDatabase.Limits`](./The-MockDatabase-Class#limits) for what each operation spends, and [`DatabaseLayer.GovernorLimit`](./The-DatabaseLayer.GovernorLimit-Enum) for each limit.
+
+Without simulation, have a mock throw the error. For queries, throw it from a [`MockSoql.Simulator`](./The-MockSoql.Simulator-Interface). For DML, return it from a [`MockDml.ConditionalFailure`](./The-MockDml.ConditionalFailure-Interface):
 
 ```apex
 return new DatabaseLayer.LimitException('Too many DML statements: 151');
 ```
 
-A [`MockEmails.ConditionalFailure`](./The-MockEmails.ConditionalFailure-Interface) returns a `Messaging.SendEmailError` instead of an `Exception`, so `MockEmails` can't throw this error.
+A [`MockEmails.ConditionalFailure`](./The-MockEmails.ConditionalFailure-Interface) returns a `Messaging.SendEmailError` instead of an `Exception`, so for emails, use `setUsage`.

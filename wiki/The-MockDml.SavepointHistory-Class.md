@@ -1,14 +1,14 @@
-This class stores all `MockDml.Savepoint` objects generated throughout a transction. You can interact with this class's methods to retrieve a specific savepoint, or all savepoints.
+This class stores all `MockDml.Savepoint` objects generated throughout a transaction. Read it from [`MockDatabase.Dml.SAVEPOINTS`](./The-MockDatabase-Class#dml). You can interact with this class's methods to retrieve a specific savepoint, or all savepoints.
 
 ```apex
 DatabaseLayer.useMocks();
 System.Savepoint sp1 = DatabaseLayer.Dml.setSavepoint();
 System.Savepoint sp2 = DatabaseLayer.Dml.setSavepoint();
 // Get all savepoints:
-List<MockDml.Savepoint> all = MockDml.SAVEPOINTS?.getAll();
+List<MockDml.Savepoint> all = MockDatabase.Dml.SAVEPOINTS?.getAll();
 // Get a specific savepoint:
-MockDml.Savepoint first = MockDml.SAVEPOINTS?.get(0);
-MockDml.Savepoint second = MockDml.SAVEPOINTS?.get(sp2);
+MockDml.Savepoint first = MockDatabase.Dml.SAVEPOINTS?.get(0);
+MockDml.Savepoint second = MockDatabase.Dml.SAVEPOINTS?.get(sp2);
 ```
 
 ---

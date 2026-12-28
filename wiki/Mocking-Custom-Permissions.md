@@ -24,20 +24,20 @@ Boolean canApprove = DatabaseLayer.Permissions.hasPermission('Can_Approve_Discou
 
 Next, call `DatabaseLayer.useMocks()` in your test. Once this is called, `DatabaseLayer.Permissions` returns a [`MockPermissions`](./The-MockPermissions-Class) instance, and all custom permissions return `false` until granted.
 
-Finally, use the static [`MockPermissions`](./The-MockPermissions-Class) methods to grant or revoke the permissions needed for your test:
+Finally, use [`MockDatabase.Permissions`](./The-MockDatabase-Class#permissions) to grant or revoke the permissions needed for your test:
 
 ```apex
 @IsTest
 static void shouldApproveDiscountWithPermission() {
     DatabaseLayer.useMocks();
-    MockPermissions.grant('Can_Approve_Discounts');
+    MockDatabase.Permissions.grant('Can_Approve_Discounts');
     Opportunity opp = (Opportunity) new MockRecord(Opportunity.SObjectType)?.withId()?.toSObject();
 
     Test.startTest();
     DiscountService.approve(opp);
     Test.stopTest();
 
-    Assert.isTrue(MockDml.UPDATED.wasProcessed(opp), 'Discount was not approved');
+    Assert.isTrue(MockDatabase.Dml.UPDATED.wasProcessed(opp), 'Discount was not approved');
 }
 
 @IsTest
@@ -50,7 +50,7 @@ static void shouldNotApproveDiscountWithoutPermission() {
     DiscountService.approve(opp);
     Test.stopTest();
 
-    Assert.isFalse(MockDml.UPDATED.wasProcessed(opp), 'Discount was approved');
+    Assert.isFalse(MockDatabase.Dml.UPDATED.wasProcessed(opp), 'Discount was approved');
 }
 ```
 
@@ -60,7 +60,7 @@ By default, `grant` and `revoke` apply to the running user. Pass a `User` or `Li
 
 ```apex
 User salesRep = TestUserFactory.insertSalesRep();
-MockPermissions.grant('Can_Approve_Discounts', salesRep);
+MockDatabase.Permissions.grant('Can_Approve_Discounts', salesRep);
 System.runAs(salesRep) {
     Assert.isTrue(DatabaseLayer.Permissions.hasPermission('Can_Approve_Discounts'), 'Not granted');
 }
@@ -73,15 +73,17 @@ Assert.isFalse(DatabaseLayer.Permissions.hasPermission('Can_Approve_Discounts'),
 Use `grantToAll` and `revokeFromAll` to apply a permission to every user. The most recent call wins, so you can grant a permission to everyone except a specific user:
 
 ```apex
-MockPermissions.grantToAll('Can_Approve_Discounts');
-MockPermissions.revoke('Can_Approve_Discounts', salesRep);
+MockDatabase.Permissions.grantToAll('Can_Approve_Discounts');
+MockDatabase.Permissions.revoke('Can_Approve_Discounts', salesRep);
 ```
+
+To clear every grant and revoke, along with every other module's mock state, call [`MockDatabase.reset()`](./The-MockDatabase-Class#reset).
 
 ## Namespaced Permissions
 
 Custom permissions from other packages must include the package's namespace prefix, both in production code and in tests:
 
 ```apex
-MockPermissions.grant('SBQQ__HideGlobalHeader');
+MockDatabase.Permissions.grant('SBQQ__HideGlobalHeader');
 Boolean hidden = DatabaseLayer.Permissions.hasPermission('SBQQ__HideGlobalHeader');
 ```

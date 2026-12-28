@@ -2,7 +2,7 @@ The `Cmdt` class provides a repository-based approach to retrieving Custom Metad
 
 This class abstracts direct access to Custom Metadata Type records by providing a consistent, testable interface. It supports both real and mock CMDT record retrieval, and implements intelligent caching for performance optimization.
 
-Acting as a centralized access point for CMDT operations, the class promotes separation of concerns and enables comprehensive testing through the [`MockCmdt`](./The-MockCmdt-Class) framework.
+Acting as a centralized access point for CMDT operations, the class promotes separation of concerns and supports mocking through the [`MockCmdt`](./The-MockCmdt-Class) framework.
 
 ```apex
 // Retrieve all records of a specific CMDT type
@@ -19,7 +19,7 @@ In test contexts, you can easily switch to mock behavior:
 ```apex
 DatabaseLayer.useMocks();
 MySetting__mdt mockSetting = new MySetting__mdt(DeveloperName = 'Test_Setting');
-MockCmdt.mock(MySetting__mdt.SObjectType).add(mockSetting);
+MockDatabase.Cmdt.mock(MySetting__mdt.SObjectType).add(mockSetting);
 
 // This will now return the mock record
 MySetting__mdt result = (MySetting__mdt) DatabaseLayer.Cmdt.ofType(MySetting__mdt.SObjectType)

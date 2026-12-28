@@ -36,6 +36,7 @@
 ## Reference Guide
 
 - [**DatabaseLayer**](./The-DatabaseLayer-Class)
+    - [DatabaseLayer.GovernorLimit](./The-DatabaseLayer.GovernorLimit-Enum)
     - [DatabaseLayer.LimitException](./The-DatabaseLayer.LimitException-Class)
     - [DatabaseLayer.SoqlProvider](./The-DatabaseLayer.SoqlProvider-Class)
 - [**DatabaseLayerTestUtils**](./The-DatabaseLayerTestUtils-Class)
@@ -43,6 +44,7 @@
     - [Dml.Operation](./The-Dml.Operation-Enum)
     - [Dml.PreAndPostProcessor](./The-Dml.PreAndPostProcessor-Interface)
     - [Dml.Request](./The-Dml.Request-Class)
+- [**MockDatabase**](./The-MockDatabase-Class)
 - [**MockDml**](./The-MockDml-Class)
     - [MockDml.ConditionalFailure](./The-MockDml.ConditionalFailure-Interface)
     - [MockDml.Database](./The-MockDml.Database-Class)
