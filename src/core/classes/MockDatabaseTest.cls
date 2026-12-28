@@ -125,6 +125,18 @@ private class MockDatabaseTest {
 	}
 
 	@IsTest
+	private static void shouldKeepResetOnRollbackThroughRollbacksAndErases() {
+		Test.startTest();
+		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
+		MockDatabase.Dml.resetOnRollback = false;
+		DatabaseLayer.Dml.rollback(savepoint);
+		MockDatabase.Dml.eraseAllHistories();
+		Test.stopTest();
+
+		Assert.isFalse(MockDatabase.Dml.resetOnRollback, 'Turned resetOnRollback back on');
+	}
+
+	@IsTest
 	private static void shouldResetDml() {
 		DatabaseLayer.Dml.setSavepoint();
 		DatabaseLayer.Dml.doInsert(new Account(Name = 'Test'));
@@ -405,7 +417,6 @@ private class MockDatabaseTest {
 	@IsTest
 	private static void shouldThrowAtTheSimulatedLimit() {
 		Integer maxQueries = Limits.getLimitQueries();
-		MockDatabase.Limits.simulate();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, maxQueries);
 		Exception caught;
 
@@ -424,7 +435,6 @@ private class MockDatabaseTest {
 
 	@IsTest
 	private static void shouldResetLimits() {
-		MockDatabase.Limits.simulate();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, Limits.getLimitQueries());
 
 		Test.startTest();

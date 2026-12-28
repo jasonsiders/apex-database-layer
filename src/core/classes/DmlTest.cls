@@ -1016,7 +1016,6 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldBlockSetSavepointPastTheStatementLimit() {
-		MockDatabase.Limits.simulate();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS, Limits.getLimitDmlStatements());
 
 		Test.startTest();
@@ -1033,7 +1032,6 @@ private class DmlTest {
 	private static void shouldRollbackPastTheStatementLimit() {
 		// At the limit, the platform's uncatchable error aborts the transaction, and with it the work to undo
 		Account account = DmlTest.initAccount();
-		MockDatabase.Limits.simulate();
 
 		Test.startTest();
 		// A savepoint set before Test.startTest() doesn't exist after it
@@ -1050,8 +1048,6 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldBlockReleaseSavepointPastTheStatementLimit() {
-		MockDatabase.Limits.simulate();
-
 		Test.startTest();
 		// A savepoint set before Test.startTest() doesn't exist after it
 		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
@@ -1071,7 +1067,6 @@ private class DmlTest {
 		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(pluginName);
 		Account account = DmlTest.initAccount();
-		MockDatabase.Limits.simulate();
 		Integer usage = Limits.getLimitDmlStatements();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS, usage);
 		String expectedMessage = 'Too many DML statements: ' + (usage + 1);
@@ -1100,7 +1095,6 @@ private class DmlTest {
 		Account firstAccount = DmlTest.initAccount();
 		Account secondAccount = DmlTest.initAccount();
 		List<Account> accounts = new List<Account>{ firstAccount, secondAccount };
-		MockDatabase.Limits.simulate();
 		Integer usage = Limits.getLimitDmlRows() - 1;
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.DML_ROWS, usage);
 		String expectedMessage = 'Too many DML rows: ' + (usage + accounts?.size());
@@ -1122,7 +1116,6 @@ private class DmlTest {
 	@IsTest
 	private static void shouldAllowEmptyDmlPastTheStatementLimit() {
 		// DML on an empty list spends no statement
-		MockDatabase.Limits.simulate();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS, Limits.getLimitDmlStatements());
 
 		Test.startTest();
@@ -1136,7 +1129,6 @@ private class DmlTest {
 	private static void shouldPublishPastTheStatementLimit() {
 		// Publish-immediately events spend a separate budget, which Apex can't tell apart, so publish isn't checked
 		BatchApexErrorEvent event = new BatchApexErrorEvent();
-		MockDatabase.Limits.simulate();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS, Limits.getLimitDmlStatements());
 
 		Test.startTest();
@@ -1150,7 +1142,6 @@ private class DmlTest {
 	private static void shouldNotCheckAsyncDmlAgainstTheStatementLimit() {
 		// DML on external objects spends no DML statements or rows
 		Account account = DmlTest.initAccount();
-		MockDatabase.Limits.simulate();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS, Limits.getLimitDmlStatements());
 		System.TypeException caught;
 
@@ -1170,7 +1161,6 @@ private class DmlTest {
 	private static void shouldNotCheckImmediateDmlAgainstTheStatementLimit() {
 		// DML on external objects spends no DML statements or rows
 		Account account = DmlTest.initAccount();
-		MockDatabase.Limits.simulate();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS, Limits.getLimitDmlStatements());
 		System.TypeException caught;
 

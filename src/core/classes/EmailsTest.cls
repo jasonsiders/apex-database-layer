@@ -91,7 +91,6 @@ private class EmailsTest {
 
 	@IsTest
 	private static void shouldBlockASendPastTheEmailInvocationLimit() {
-		MockDatabase.Limits.simulate();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.EMAIL_INVOCATIONS, Limits.getLimitEmailInvocations());
 		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
 		List<Messaging.Email> emails = new List<Messaging.Email>{ email };
@@ -151,7 +150,6 @@ private class EmailsTest {
 
 	@IsTest
 	private static void shouldBlockADraftSendPastTheEmailInvocationLimit() {
-		MockDatabase.Limits.simulate();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.EMAIL_INVOCATIONS, Limits.getLimitEmailInvocations());
 		List<Id> draftIds = new List<Id>{};
 
@@ -236,7 +234,6 @@ private class EmailsTest {
 
 	@IsTest
 	private static void shouldBlockARenderPastTheQueryLimit() {
-		MockDatabase.Limits.simulate();
 		Integer usage = Limits.getLimitQueries() - 1;
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, usage);
 		List<String> bodies = new List<String>{ 'One query', 'Per body' };
@@ -324,7 +321,6 @@ private class EmailsTest {
 
 	@IsTest
 	private static void shouldBlockAStoredRenderPastTheQueryLimit() {
-		MockDatabase.Limits.simulate();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, Limits.getLimitQueries());
 		Id templateId = MockRecord.initRecordId(EmailTemplate.SObjectType);
 
@@ -384,7 +380,6 @@ private class EmailsTest {
 	private static void shouldRunTheErrorPluginWhenAnOperationFails() {
 		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
 		DatabaseLayerTestUtils.initEmailPlugin(pluginName);
-		MockDatabase.Limits.simulate();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.EMAIL_INVOCATIONS, Limits.getLimitEmailInvocations());
 		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
 		List<Messaging.Email> emails = new List<Messaging.Email>{ email };

@@ -95,7 +95,7 @@ global class MockPermissions extends Permissions {
 	 * @return True if the permission was granted to the running user
 	 */
 	protected override Boolean checkPermission(String permissionName) {
-		return MockDatabase.Permissions?.isGranted(permissionName) == true;
+		return MockDatabase.Permissions?.isGranted(permissionName);
 	}
 
 	// **** PRIVATE **** //
@@ -201,12 +201,12 @@ global class MockPermissions extends Permissions {
 		/**
 		 * @description Checks the running user's state for a custom permission, falling back to the all-users state
 		 * @param permissionName The API name of the custom permission
-		 * @return True if the permission was granted to the running user, or null if it never was
+		 * @return True if the permission was granted to the running user, or false if it was revoked or never granted
 		 */
 		private Boolean isGranted(String permissionName) {
 			String key = MockPermissions.toKey(permissionName);
 			Id userId = UserInfo.getUserId();
-			return this.userStates?.get(key)?.get(userId) ?? this.defaultStates?.get(key);
+			return this.userStates?.get(key)?.get(userId) ?? this.defaultStates?.get(key) ?? false;
 		}
 
 		/**

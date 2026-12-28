@@ -17,7 +17,7 @@ global class MockDatabase {
 	global static MockPermissions.State Permissions { get; private set; }
 	/** @description Each Custom Metadata Type's mock records */
 	global static MockCmdt.State Cmdt { get; private set; }
-	/** @description Simulated governor limit usage, which DatabaseLayer's limit checks read once simulate() is on */
+	/** @description Simulated governor limit usage, which DatabaseLayer's limit checks read once simulation is on */
 	global static MockDatabase.LimitState Limits { get; private set; }
 
 	static {
@@ -56,7 +56,7 @@ global class MockDatabase {
 
 	// **** INNER TYPES **** //
 	/**
-	 * @description Simulated governor limit usage, off until simulate(), so subscriber tests that loop over mocks pass
+	 * @description Simulated governor limit usage, off until simulate() or setUsage(), so subscriber tests that loop over mocks pass
 	 * Rollbacks don't restore it, like the platform's usage
 	 */
 	global class LimitState {
@@ -78,11 +78,12 @@ global class MockDatabase {
 		}
 
 		/**
-		 * @description Sets the simulated usage of a limit, ex: to the limit, so the next operation that spends it fails
+		 * @description Turns on simulation and sets a limit's usage, ex: to the limit, so the next operation that spends it fails
 		 * @param governorLimit The limit
 		 * @param usage The usage
 		 */
 		global void setUsage(DatabaseLayer.GovernorLimit governorLimit, Integer usage) {
+			this.simulate();
 			this.usage?.put(governorLimit, usage);
 		}
 
@@ -107,16 +108,14 @@ global class MockDatabase {
 		/** @description Copies the state that each module's resetOnRollback restores */
 		@TestVisible
 		private Snapshot() {
-			Boolean resetsDml = MockDatabase.Dml?.resetOnRollback == true;
-			Boolean resetsEmails = MockDatabase.Emails?.resetOnRollback == true;
-			this.dmlHistories = resetsDml ? MockDatabase.Dml?.histories?.snapshot() : null;
-			this.sentEmails = resetsEmails ? MockDatabase.Emails?.SENT?.copy() : null;
+			this.dmlHistories = MockDatabase.Dml?.capture();
+			this.sentEmails = MockDatabase.Emails?.capture();
 		}
 
-		/** @description Restores copies, so operations after this rollback don't change what a later rollback restores */
+		/** @description Restores each module's copy */
 		public void restore() {
-			MockDatabase.Dml.histories = this.dmlHistories?.snapshot() ?? MockDatabase.Dml?.histories;
-			this.sentEmails?.copyTo(MockDatabase.Emails?.SENT);
+			MockDatabase.Dml?.restore(this.dmlHistories);
+			MockDatabase.Emails?.restore(this.sentEmails);
 		}
 	}
 
@@ -131,7 +130,7 @@ global class MockDatabase {
 		public override void check(DatabaseLayer.GovernorLimit governorLimit, Integer amount) {
 			super.check(governorLimit, amount);
 			Integer usage = this.getUsage(governorLimit) + amount;
-			MockDatabase.Limits?.setUsage(governorLimit, usage);
+			MockDatabase.Limits?.usage?.put(governorLimit, usage);
 		}
 
 		/**

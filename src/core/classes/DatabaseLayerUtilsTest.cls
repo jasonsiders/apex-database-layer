@@ -76,7 +76,7 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldAllowTheLastQuery() {
-		DatabaseLayerUtilsTest.simulateUsage(DatabaseLayer.GovernorLimit.QUERIES, Limits.getLimitQueries() - 1);
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, Limits.getLimitQueries() - 1);
 		Exception caught;
 
 		Test.startTest();
@@ -92,7 +92,7 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldAllowTheLastDmlRows() {
-		DatabaseLayerUtilsTest.simulateUsage(DatabaseLayer.GovernorLimit.DML_ROWS, Limits.getLimitDmlRows() - 2);
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.DML_ROWS, Limits.getLimitDmlRows() - 2);
 		Exception caught;
 
 		Test.startTest();
@@ -109,7 +109,7 @@ private class DatabaseLayerUtilsTest {
 	@IsTest
 	private static void shouldBlockAStatementPastTheDmlStatementLimit() {
 		Integer usage = Limits.getLimitDmlStatements();
-		DatabaseLayerUtilsTest.simulateUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS, usage);
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS, usage);
 		String expected = 'Too many DML statements: ' + (usage + 1);
 
 		Test.startTest();
@@ -122,7 +122,7 @@ private class DatabaseLayerUtilsTest {
 	@IsTest
 	private static void shouldBlockAFetchPastTheFetchCallLimit() {
 		Integer usage = Limits.getLimitFetchCallsOnApexCursor();
-		DatabaseLayerUtilsTest.simulateUsage(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR, usage);
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR, usage);
 		String expected = 'Too many fetch calls on Apex cursors: ' + (usage + 1);
 
 		Test.startTest();
@@ -135,7 +135,7 @@ private class DatabaseLayerUtilsTest {
 	@IsTest
 	private static void shouldBlockSubqueriesPastTheAggregateQueryLimit() {
 		Integer usage = Limits.getLimitAggregateQueries() - 1;
-		DatabaseLayerUtilsTest.simulateUsage(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES, usage);
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES, usage);
 		String expected = 'Too many aggregate queries: ' + (usage + 2);
 
 		Test.startTest();
@@ -148,7 +148,7 @@ private class DatabaseLayerUtilsTest {
 	@IsTest
 	private static void shouldBlockRowsPastTheQueryRowLimit() {
 		Integer usage = Limits.getLimitQueryRows() - 1;
-		DatabaseLayerUtilsTest.simulateUsage(DatabaseLayer.GovernorLimit.QUERY_ROWS, usage);
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERY_ROWS, usage);
 		String expected = 'Too many query rows: ' + (usage + 2);
 
 		Test.startTest();
@@ -161,7 +161,7 @@ private class DatabaseLayerUtilsTest {
 	@IsTest
 	private static void shouldBlockQueriesPastTheQueryLimit() {
 		Integer usage = Limits.getLimitQueries() - 2;
-		DatabaseLayerUtilsTest.simulateUsage(DatabaseLayer.GovernorLimit.QUERIES, usage);
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, usage);
 		String expected = 'Too many SOQL queries: ' + (usage + 3);
 
 		Test.startTest();
@@ -174,7 +174,7 @@ private class DatabaseLayerUtilsTest {
 	@IsTest
 	private static void shouldAllowTheLastEmailInvocation() {
 		Integer usage = Limits.getLimitEmailInvocations() - 1;
-		DatabaseLayerUtilsTest.simulateUsage(DatabaseLayer.GovernorLimit.EMAIL_INVOCATIONS, usage);
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.EMAIL_INVOCATIONS, usage);
 		Exception caught;
 
 		Test.startTest();
@@ -191,7 +191,7 @@ private class DatabaseLayerUtilsTest {
 	@IsTest
 	private static void shouldBlockAnEmailInvocationPastTheLimit() {
 		Integer usage = Limits.getLimitEmailInvocations();
-		DatabaseLayerUtilsTest.simulateUsage(DatabaseLayer.GovernorLimit.EMAIL_INVOCATIONS, usage);
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.EMAIL_INVOCATIONS, usage);
 		String expected = 'Too many Email Invocations: ' + (usage + 1);
 
 		Test.startTest();
@@ -487,15 +487,5 @@ private class DatabaseLayerUtilsTest {
 			caught = error;
 		}
 		return caught;
-	}
-
-	/**
-	 * @description Simulates the transaction's usage of a limit
-	 * @param governorLimit The limit
-	 * @param usage The usage to report
-	 */
-	private static void simulateUsage(DatabaseLayer.GovernorLimit governorLimit, Integer usage) {
-		MockDatabase.Limits.simulate();
-		MockDatabase.Limits.setUsage(governorLimit, usage);
 	}
 }

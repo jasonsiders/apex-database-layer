@@ -846,7 +846,6 @@ private class MockDmlTest {
 		Test.startTest();
 		// A savepoint set before Test.startTest() doesn't exist after it
 		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
-		MockDatabase.Limits.simulate();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS, Limits.getLimitDmlStatements());
 		try {
 			DatabaseLayer.Dml.releaseSavepoint(savepoint);
@@ -907,6 +906,17 @@ private class MockDmlTest {
 		MockDml.Savepoint savepointInfo = savepointInfos?.get(0);
 		Assert.isFalse(savepointInfo?.wasReleased, 'Should not have been released');
 		Assert.isTrue(savepointInfo?.wasRolledBack, 'Was not rolled back');
+	}
+
+	@IsTest
+	private static void shouldTurnResetOnRollbackBackOnWhenErasingAllHistories() {
+		MockDml.MockDatabase.resetOnRollback = false;
+
+		Test.startTest();
+		MockDml.eraseAllHistories();
+		Test.stopTest();
+
+		Assert.isTrue(MockDml.MockDatabase?.resetOnRollback, 'Did not turn resetOnRollback back on');
 	}
 
 	@IsTest

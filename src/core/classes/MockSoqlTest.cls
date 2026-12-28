@@ -50,7 +50,6 @@ private class MockSoqlTest {
 		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
 		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
 		soql?.setMock()?.withResults(accounts);
-		MockDatabase.Limits.simulate();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, Limits.getLimitQueries());
 
 		Test.startTest();

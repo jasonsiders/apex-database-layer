@@ -6,6 +6,8 @@ global class MockDml extends Dml {
 	private static final String EVENT_UUID_FIELD;
 	/** @description The error for each operation that needs a record Id, keyed by operation */
 	private static final Map<Dml.Operation, String> MISSING_ID_ERRORS;
+	/** @description Reaches MockDatabase's statics, which the deprecated MockDatabase property hides inside MockDml */
+	private static final MockDatabase REGISTRY;
 
 	// **** MEMBERS **** //
 	/**
@@ -41,7 +43,7 @@ global class MockDml extends Dml {
 	 */
 	global static final MockDml.RecordHistory CONVERTED {
 		get {
-			return MockDml.MockDatabase?.converted;
+			return MockDml.state?.CONVERTED;
 		}
 	}
 	/**
@@ -50,7 +52,7 @@ global class MockDml extends Dml {
 	 */
 	global static final MockDml.RecordHistory DELETED {
 		get {
-			return MockDml.MockDatabase?.deleted;
+			return MockDml.state?.DELETED;
 		}
 	}
 	/**
@@ -59,7 +61,7 @@ global class MockDml extends Dml {
 	 */
 	global static final MockDml.RecordHistory INSERTED {
 		get {
-			return MockDml.MockDatabase?.inserted;
+			return MockDml.state?.INSERTED;
 		}
 	}
 	/**
@@ -68,7 +70,7 @@ global class MockDml extends Dml {
 	 */
 	global static MockDml.PlatformEventHistory PUBLISHED {
 		get {
-			return MockDml.MockDatabase?.published;
+			return MockDml.state?.PUBLISHED;
 		}
 	}
 	/**
@@ -77,7 +79,7 @@ global class MockDml extends Dml {
 	 */
 	global static final MockDml.RecordHistory PURGED {
 		get {
-			return MockDml.MockDatabase?.purged;
+			return MockDml.state?.PURGED;
 		}
 	}
 	/**
@@ -86,7 +88,7 @@ global class MockDml extends Dml {
 	 */
 	global static final MockDml.RecordHistory UNDELETED {
 		get {
-			return MockDml.MockDatabase?.undeleted;
+			return MockDml.state?.UNDELETED;
 		}
 	}
 	/**
@@ -95,7 +97,7 @@ global class MockDml extends Dml {
 	 */
 	global static final MockDml.RecordHistory UPDATED {
 		get {
-			return MockDml.MockDatabase?.updated;
+			return MockDml.state?.UPDATED;
 		}
 	}
 	/**
@@ -104,7 +106,7 @@ global class MockDml extends Dml {
 	 */
 	global static final MockDml.RecordHistory UPSERTED {
 		get {
-			return MockDml.MockDatabase?.upserted;
+			return MockDml.state?.UPSERTED;
 		}
 	}
 	/**
@@ -113,13 +115,13 @@ global class MockDml extends Dml {
 	 */
 	private static MockDml.State state {
 		get {
-			MockDatabase registry = new MockDatabase();
-			return registry.getDmlState();
+			return MockDml.REGISTRY?.getDmlState();
 		}
 	}
 
 	static {
 		EVENT_UUID_FIELD = 'EventUuid';
+		REGISTRY = new MockDatabase();
 		// Copies the platform's update error. For the others, the platform throws a non-DML exception instead
 		MISSING_ID_ERRORS = new Map<Dml.Operation, String>{
 			Dml.Operation.DO_DELETE => 'Id not specified in a delete call',
@@ -140,10 +142,11 @@ global class MockDml extends Dml {
 
 	/**
 	 * @description Deprecated: use `MockDatabase.Dml.eraseAllHistories()` instead, which this calls; it will be removed in v5.0.0
-	 * Resets all DML operation histories to their original state
+	 * Resets all DML operation histories to their original state, and turns resetOnRollback back on
 	 */
 	global static void eraseAllHistories() {
 		MockDml.state?.eraseAllHistories();
+		MockDml.state.resetOnRollback = true;
 	}
 
 	/**
@@ -189,7 +192,7 @@ global class MockDml extends Dml {
 	public override void releaseSavepoint(System.Savepoint savepoint) {
 		// The real release goes first, so a DatabaseLayer.LimitException leaves the mock savepoint as it was
 		super.releaseSavepoint(savepoint);
-		MockDml.SAVEPOINTS?.get(savepoint)?.release();
+		MockDml.state?.SAVEPOINTS?.get(savepoint)?.release();
 	}
 
 	/**
@@ -197,7 +200,7 @@ global class MockDml extends Dml {
 	 * @param savepoint The savepoint to roll back to
 	 */
 	public override void rollback(System.Savepoint savepoint) {
-		MockDml.SAVEPOINTS?.get(savepoint)?.rollback();
+		MockDml.state?.SAVEPOINTS?.get(savepoint)?.rollback();
 		super.rollback(savepoint);
 	}
 
@@ -207,7 +210,7 @@ global class MockDml extends Dml {
 	 */
 	public override System.Savepoint setSavepoint() {
 		System.Savepoint savepoint = super.setSavepoint();
-		MockDml.SAVEPOINTS?.add(savepoint);
+		MockDml.state?.SAVEPOINTS?.add(savepoint);
 		return savepoint;
 	}
 
@@ -228,10 +231,17 @@ global class MockDml extends Dml {
 	 */
 	global class Database {
 		/**
-		 * @description True by default, so a rollback restores the mock database like a real one
-		 * Set it to false to skip the snapshot each savepoint takes
+		 * @description Deprecated: use `MockDatabase.Dml.resetOnRollback` instead, which this reads and sets; it will be removed in v5.0.0
+		 * True by default, so a rollback restores the mock database like a real one; transient, so snapshots skip it
 		 */
-		global Boolean resetOnRollback { get; set; }
+		global transient Boolean resetOnRollback {
+			get {
+				return MockDml.state?.resetOnRollback;
+			}
+			set {
+				MockDml.state.resetOnRollback = value;
+			}
+		}
 		/** @description History of lead conversion operations */
 		global MockDml.RecordHistory converted { get; private set; }
 		/** @description History of delete operations */
@@ -259,12 +269,11 @@ global class MockDml extends Dml {
 			this.undeleted = new MockDml.RecordHistory(Dml.Operation.DO_UNDELETE);
 			this.updated = new MockDml.RecordHistory(Dml.Operation.DO_UPDATE);
 			this.upserted = new MockDml.RecordHistory(Dml.Operation.DO_UPSERT);
-			this.resetOnRollback = true;
 		}
 
 		/**
 		 * @description Deep copies through JSON, which can be slow for large histories
-		 * Set resetOnRollback to false to skip the snapshot each savepoint takes
+		 * Set MockDatabase.Dml.resetOnRollback to false to skip the snapshot each savepoint takes
 		 * @return A deep copy of the current database state
 		 */
 		global Database snapshot() {
@@ -518,7 +527,7 @@ global class MockDml extends Dml {
 		 * @throws System.DmlException If allOrNone is true and any record fails
 		 */
 		protected override List<Database.DeleteResult> doDelete() {
-			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.DELETED, this.allOrNone);
+			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.state?.DELETED, this.allOrNone);
 			List<Database.DeleteResult> results = this.toDeleteResults(mockResults);
 			this.runDeleteCallbackIfAsync(results);
 			return results;
@@ -530,7 +539,10 @@ global class MockDml extends Dml {
 		 * @throws System.DmlException If allOrNone is true and any record fails
 		 */
 		protected override List<Database.SaveResult> doInsert() {
-			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.INSERTED, this.options?.OptAllOrNone);
+			List<MockDml.Result> mockResults = this.generateMockResults(
+				MockDml.state?.INSERTED,
+				this.options?.OptAllOrNone
+			);
 			List<Database.SaveResult> results = this.toSaveResults(mockResults);
 			this.runSaveCallbackIfAsync(results);
 			return results;
@@ -541,7 +553,7 @@ global class MockDml extends Dml {
 		 * @return A Database.SaveResult for each event, in the same order as the events
 		 */
 		protected override List<Database.SaveResult> doPublish() {
-			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.PUBLISHED, false);
+			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.state?.PUBLISHED, false);
 			return this.toSaveResults(mockResults);
 		}
 
@@ -551,7 +563,7 @@ global class MockDml extends Dml {
 		 * @throws System.DmlException If allOrNone is true and any record fails
 		 */
 		protected override List<Database.UndeleteResult> doUndelete() {
-			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.UNDELETED, this.allOrNone);
+			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.state?.UNDELETED, this.allOrNone);
 			return this.toUndeleteResults(mockResults);
 		}
 
@@ -561,7 +573,10 @@ global class MockDml extends Dml {
 		 * @throws System.DmlException If allOrNone is true and any record fails
 		 */
 		protected override List<Database.SaveResult> doUpdate() {
-			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.UPDATED, this.options?.OptAllOrNone);
+			List<MockDml.Result> mockResults = this.generateMockResults(
+				MockDml.state?.UPDATED,
+				this.options?.OptAllOrNone
+			);
 			List<Database.SaveResult> results = this.toSaveResults(mockResults);
 			this.runSaveCallbackIfAsync(results);
 			return results;
@@ -573,7 +588,7 @@ global class MockDml extends Dml {
 		 * @throws System.DmlException If allOrNone is true and any record fails
 		 */
 		protected override List<Database.UpsertResult> doUpsert() {
-			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.UPSERTED, this.allOrNone);
+			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.state?.UPSERTED, this.allOrNone);
 			return this.toUpsertResults(mockResults);
 		}
 
@@ -583,7 +598,7 @@ global class MockDml extends Dml {
 		 * @throws System.DmlException If any record fails
 		 */
 		protected override List<Database.EmptyRecycleBinResult> emptyRecycleBin() {
-			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.PURGED, true);
+			List<MockDml.Result> mockResults = this.generateMockResults(MockDml.state?.PURGED, true);
 			return this.toEmptyRecycleBinResults(mockResults);
 		}
 
@@ -600,14 +615,14 @@ global class MockDml extends Dml {
 		}
 
 		/**
-		 * @description Checks the record's Id, then runs every ConditionalFailure in MockDml.FAILURES against it
+		 * @description Checks the record's Id, then runs every ConditionalFailure in MockDatabase.Dml.FAILURES against it
 		 * @param operation The DML operation being performed
 		 * @param record The record being processed
 		 * @throws Exception The first error found, if the record should fail
 		 */
 		private void checkFailures(Dml.Operation operation, SObject record) {
 			this.validateRecordId(operation, record);
-			for (MockDml.ConditionalFailure failure : MockDml.FAILURES) {
+			for (MockDml.ConditionalFailure failure : MockDml.state?.FAILURES) {
 				this.throwConditionalFailure(failure, operation, record);
 			}
 		}
@@ -733,7 +748,9 @@ global class MockDml extends Dml {
 				return this.simulateConversion(leadToConvert, leadRecord, relatedRecords);
 			} catch (System.DmlException error) {
 				this.deregisterConversion(leadRecord, relatedRecords);
-				return (MockDml.LeadConvertResult) MockDml.CONVERTED?.handleDmlError(leadRecord, error, allOrNone);
+				return (MockDml.LeadConvertResult) MockDml.state
+					?.CONVERTED
+					?.handleDmlError(leadRecord, error, allOrNone);
 			}
 		}
 
@@ -769,7 +786,7 @@ global class MockDml extends Dml {
 			this.simulateInsertsIfNew(relatedRecords);
 			MockDml.LeadConvertResult result = new MockDml.LeadConvertResult(leadRecord)?.setIds(relatedRecords);
 			Lead convertedLead = this.buildConvertedLead(leadToConvert, result);
-			this.generateMockResult(MockDml.CONVERTED, convertedLead, true);
+			this.generateMockResult(MockDml.state?.CONVERTED, convertedLead, true);
 			return result;
 		}
 
@@ -797,9 +814,9 @@ global class MockDml extends Dml {
 		 */
 		private void deregisterConversion(Lead leadRecord, List<SObject> relatedRecords) {
 			for (SObject record : relatedRecords) {
-				MockDml.INSERTED?.deregisterDml(record);
+				MockDml.state?.INSERTED?.deregisterDml(record);
 			}
-			MockDml.CONVERTED?.deregisterDml(leadRecord);
+			MockDml.state?.CONVERTED?.deregisterDml(leadRecord);
 		}
 
 		/**
@@ -848,7 +865,7 @@ global class MockDml extends Dml {
 		 */
 		private void simulateInsertIfNew(SObject record) {
 			if (record != null && record?.Id == null) {
-				this.generateMockResult(MockDml.INSERTED, record, true);
+				this.generateMockResult(MockDml.state?.INSERTED, record, true);
 			}
 		}
 
@@ -972,7 +989,7 @@ global class MockDml extends Dml {
 		 */
 		private void undoConversion(Database.LeadConvert leadToConvert, MockDml.LeadConvertResult result) {
 			Lead convertedLead = new Lead(Id = result?.leadid);
-			MockDml.CONVERTED?.deregisterDml(convertedLead);
+			MockDml.state?.CONVERTED?.deregisterDml(convertedLead);
 			this.undoInsertIfCreated(leadToConvert?.getAccountId(), result?.accountid);
 			this.undoInsertIfCreated(leadToConvert?.getContactId(), result?.contactid);
 			this.undoInsertIfCreated(leadToConvert?.getOpportunityId(), result?.opportunityid);
@@ -998,7 +1015,7 @@ global class MockDml extends Dml {
 		private void undoInsertIfCreated(Id providedId, Id resultId) {
 			if (resultId != providedId) {
 				SObject record = resultId?.getSObjectType()?.newSObject(resultId);
-				MockDml.INSERTED?.deregisterDml(record);
+				MockDml.state?.INSERTED?.deregisterDml(record);
 			}
 		}
 
@@ -1039,7 +1056,7 @@ global class MockDml extends Dml {
 
 	/** @description Keys platform events by EventUuid, since the platform doesn't give a published event an Id */
 	global virtual class PlatformEventHistory extends MockDml.History {
-		/** @description Private, since callers read the current one from MockDml.PUBLISHED */
+		/** @description Private, since callers read the current one from MockDatabase.Dml.PUBLISHED */
 		private PlatformEventHistory() {
 			super(Dml.Operation.DO_PUBLISH);
 		}
@@ -1077,7 +1094,7 @@ global class MockDml extends Dml {
 	/** @description Keys records by Id, generating one for a record that doesn't have one, as an insert would */
 	global virtual class RecordHistory extends MockDml.History {
 		/**
-		 * @description Private, since callers read the current ones from MockDml.MockDatabase
+		 * @description Private, since callers read the current ones from MockDatabase.Dml
 		 * @param operation The DML operation this history records
 		 */
 		private RecordHistory(Dml.Operation operation) {
@@ -1186,7 +1203,7 @@ global class MockDml extends Dml {
 			this.name = 'SavepointValue' + index;
 			this.wasReleased = false;
 			this.wasRolledBack = false;
-			this.captureCurrentState();
+			this.snapshot = new MockDatabase.Snapshot();
 		}
 
 		/** @description Drops the snapshot, so a later rollback to this savepoint leaves the mock state as it is */
@@ -1199,11 +1216,6 @@ global class MockDml extends Dml {
 		private void rollback() {
 			this.snapshot?.restore();
 			this.wasRolledBack = true;
-		}
-
-		/** @description Copies the mock state that a rollback to this savepoint restores */
-		private void captureCurrentState() {
-			this.snapshot = new MockDatabase.Snapshot();
 		}
 	}
 
@@ -1263,18 +1275,10 @@ global class MockDml extends Dml {
 		}
 		/**
 		 * @description True by default, so a rollback restores the histories like a real database
-		 * Set it to false to skip the copy each savepoint takes; eraseAllHistories turns it back on
+		 * Set it to false to skip the copy each savepoint takes
 		 */
-		global Boolean resetOnRollback {
-			get {
-				return this.histories?.resetOnRollback;
-			}
-			set {
-				this.histories.resetOnRollback = value;
-			}
-		}
+		global Boolean resetOnRollback { get; set; }
 		/** @description Each operation's history; eraseAllHistories and rollbacks replace it */
-		@TestVisible
 		private MockDml.Database histories { get; set; }
 
 		/** @description Private, since callers read the current one from MockDatabase.Dml */
@@ -1283,11 +1287,30 @@ global class MockDml extends Dml {
 			this.FAILURES = new List<MockDml.ConditionalFailure>{};
 			this.SAVEPOINTS = new MockDml.SavepointHistory();
 			this.histories = new MockDml.Database();
+			this.resetOnRollback = true;
 		}
 
 		/** @description Resets every operation's history to empty */
 		global void eraseAllHistories() {
 			this.histories = new MockDml.Database();
+		}
+
+		/**
+		 * @description Copies the histories for a savepoint, so a rollback can restore them
+		 * @return The copy, or null if resetOnRollback is off
+		 */
+		@TestVisible
+		private MockDml.Database capture() {
+			return this.resetOnRollback == true ? this.histories?.snapshot() : null;
+		}
+
+		/**
+		 * @description Replaces the histories with a copy of a savepoint's, so later operations don't change what a later rollback restores
+		 * @param copy The savepoint's copy, or null to keep the histories
+		 */
+		@TestVisible
+		private void restore(MockDml.Database copy) {
+			this.histories = copy?.snapshot() ?? this.histories;
 		}
 
 		/** @description Replaces any other failures, so every DML operation fails */

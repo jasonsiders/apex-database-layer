@@ -147,7 +147,6 @@ private class SoqlTest {
 	private static void shouldOpenACursorPastTheQueryLimit() {
 		// Opening a cursor spends no query; each fetch does
 		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
-		MockDatabase.Limits.simulate();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, Limits.getLimitQueries());
 
 		Test.startTest();
@@ -160,7 +159,6 @@ private class SoqlTest {
 	@IsTest
 	private static void shouldBlockACursorFetchPastTheFetchLimit() {
 		Soql.Cursor cursor = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql()?.getCursor();
-		MockDatabase.Limits.simulate();
 		Integer usage = Limits.getLimitFetchCallsOnApexCursor();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR, usage);
 		String expected = 'Too many fetch calls on Apex cursors: ' + (usage + 1);
@@ -2709,7 +2707,6 @@ private class SoqlTest {
 	private static void shouldBlockAQueryPastTheQueryLimit() {
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(DatabaseLayerTestUtils.SamplePlugin.class.getName());
 		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(1)?.toSoql();
-		MockDatabase.Limits.simulate();
 		Integer usage = Limits.getLimitQueries();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, usage);
 		String expected = 'Too many SOQL queries: ' + (usage + 1) + '\nQuery: [' + soql?.toString() + ']';
@@ -2736,7 +2733,6 @@ private class SoqlTest {
 	private static void shouldQueryCustomMetadataPastTheQueryLimit() {
 		// Custom metadata queries without long text fields spend no query
 		Soql soql = DatabaseLayer.Soql.newQuery(DatabaseLayerParameter__mdt.SObjectType)?.toSoql();
-		MockDatabase.Limits.simulate();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, Limits.getLimitQueries());
 
 		Test.startTest();
@@ -2750,7 +2746,6 @@ private class SoqlTest {
 	private static void shouldBlockSubqueriesPastTheAggregateQueryLimit() {
 		Soql.Subquery contacts = new Soql.Subquery(Contact.AccountId);
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(contacts)?.toSoql();
-		MockDatabase.Limits.simulate();
 		Integer usage = Limits.getLimitAggregateQueries();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES, usage);
 		String expected = 'Too many aggregate queries: ' + (usage + 1);
@@ -2775,7 +2770,6 @@ private class SoqlTest {
 		Soql.Subquery cases = new Soql.Subquery(Case.ContactId);
 		Soql.Subquery contacts = new Soql.Subquery(Contact.AccountId)?.addSelect(cases)?.toSubquery();
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(contacts)?.toSoql();
-		MockDatabase.Limits.simulate();
 		Integer usage = Limits.getLimitAggregateQueries() - 1;
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES, usage);
 		String expected = 'Too many aggregate queries: ' + (usage + 2);
@@ -2804,7 +2798,6 @@ private class SoqlTest {
 			?.addWhere(Contact.Id, Soql.IN_COLLECTION, caseContactIds)
 			?.toSubquery();
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(contacts)?.toSoql();
-		MockDatabase.Limits.simulate();
 		MockDatabase.Limits.setUsage(
 			DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES,
 			Limits.getLimitAggregateQueries() - 1
@@ -2822,7 +2815,6 @@ private class SoqlTest {
 		// A COUNT() query drops the SELECT clause's subqueries
 		Soql.Subquery contacts = new Soql.Subquery(Contact.AccountId);
 		Soql soql = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.addSelect(contacts)?.toSoql();
-		MockDatabase.Limits.simulate();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES, Limits.getLimitAggregateQueries());
 
 		Test.startTest();
@@ -2835,7 +2827,6 @@ private class SoqlTest {
 	@IsTest
 	private static void shouldRestoreTheRowLimitWhenQueryFirstFails() {
 		Soql soql = DatabaseLayer.Soql.newQuery(User.SObjectType)?.setRowLimit(200)?.toSoql();
-		MockDatabase.Limits.simulate();
 		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, Limits.getLimitQueries());
 
 		Test.startTest();
