@@ -846,8 +846,8 @@ private class MockDmlTest {
 		Test.startTest();
 		// A savepoint set before Test.startTest() doesn't exist after it
 		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.dmlStatements = Limits.getLimitDmlStatements();
+		MockDatabase.Limits.simulate();
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS, Limits.getLimitDmlStatements());
 		try {
 			DatabaseLayer.Dml.releaseSavepoint(savepoint);
 			Assert.fail('Did not throw a DatabaseLayer.LimitException');

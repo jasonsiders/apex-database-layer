@@ -372,6 +372,66 @@ private class MockDatabaseTest {
 		Assert.isFalse(repository instanceof MockCmdt.Repository, 'Kept the mock');
 	}
 
+	@IsTest
+	private static void shouldNotSimulateLimitsByDefault() {
+		Test.startTest();
+		DatabaseLayer.Dml.doInsert(new Account(Name = 'Test'));
+		Test.stopTest();
+
+		Integer statements = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS);
+		Assert.areEqual(0, statements, 'Simulated usage without simulate()');
+	}
+
+	@IsTest
+	private static void shouldSimulateLimitUsage() {
+		List<Account> accounts = new List<Account>{ new Account(Name = 'First'), new Account(Name = 'Second') };
+		MockDatabase.Soql.setGlobalMock()?.withResults(new List<Account>{});
+
+		Test.startTest();
+		MockDatabase.Limits.simulate();
+		DatabaseLayer.Dml.doInsert(accounts);
+		DatabaseLayer.Soql.newQuery(Account.SObjectType)?.query();
+		Test.stopTest();
+
+		Assert.areEqual(1, MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS), 'Wrong statements');
+		Assert.areEqual(2, MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_ROWS), 'Wrong DML rows');
+		Assert.areEqual(1, MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.QUERIES), 'Wrong queries');
+	}
+
+	@IsTest
+	private static void shouldThrowAtTheSimulatedLimit() {
+		Integer maxQueries = Limits.getLimitQueries();
+		MockDatabase.Limits.simulate();
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, maxQueries);
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Soql.newQuery(Account.SObjectType)?.query();
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		String expected = 'Too many SOQL queries: ' + (maxQueries + 1);
+		Assert.isTrue(caught?.getMessage()?.startsWith(expected), 'Wrong message: ' + caught?.getMessage());
+	}
+
+	@IsTest
+	private static void shouldResetLimits() {
+		MockDatabase.Limits.simulate();
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, Limits.getLimitQueries());
+
+		Test.startTest();
+		MockDatabase.reset();
+		DatabaseLayer.Soql.newQuery(Account.SObjectType)?.query();
+		Test.stopTest();
+
+		Integer queries = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.QUERIES);
+		Assert.areEqual(0, queries, 'Kept the simulated usage, or kept simulating');
+	}
+
 	// **** INNER TYPES **** //
 	/** @description Fails every insert */
 	private class InsertFailure implements MockDml.ConditionalFailure {

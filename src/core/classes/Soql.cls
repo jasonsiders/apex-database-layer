@@ -1894,7 +1894,9 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 */
 		global virtual List<SObject> fetch(Integer position, Integer count) {
 			try {
-				DatabaseLayer.Utils.Limits.checkFetch(count);
+				DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.QUERIES, 1);
+				DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR, 1);
+				DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.QUERY_ROWS, count ?? 0);
 				return this.cursor?.fetch(position, count);
 			} catch (System.InvalidParameterValueException error) {
 				// Apex can't construct this exception, so real and mock cursors both throw a wrapper instead
@@ -2463,7 +2465,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			Boolean isCustomMetadata = this.query?.entity?.endsWithIgnoreCase('__mdt') == true;
 			if (this.operation != Soql.Operation.GET_CURSOR && isCustomMetadata == false) {
 				Integer numSubqueries = this.countSubqueries();
-				DatabaseLayer.Utils.Limits.checkQueries(numSubqueries);
+				DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.QUERIES, 1);
+				DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES, numSubqueries);
 			}
 		}
 

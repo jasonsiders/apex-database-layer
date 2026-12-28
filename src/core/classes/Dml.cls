@@ -1458,7 +1458,7 @@ global inherited sharing virtual class Dml {
 	 * @throws DatabaseLayer.LimitException When releasing would exceed the transaction's DML statement limit
 	 */
 	global virtual void releaseSavepoint(System.Savepoint savepoint) {
-		DatabaseLayer.Utils.Limits.checkDmlStatements();
+		DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.DML_STATEMENTS, 1);
 		Database.releaseSavepoint(savepoint);
 	}
 
@@ -1480,7 +1480,7 @@ global inherited sharing virtual class Dml {
 	 * @throws DatabaseLayer.LimitException When the savepoint would exceed the transaction's DML statement limit
 	 */
 	global virtual System.Savepoint setSavepoint() {
-		DatabaseLayer.Utils.Limits.checkDmlStatements();
+		DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.DML_STATEMENTS, 1);
 		return Database.setSavepoint();
 	}
 
@@ -1783,7 +1783,8 @@ global inherited sharing virtual class Dml {
 		 */
 		private void checkLimits() {
 			if (this.spendsDmlLimits() == true) {
-				DatabaseLayer.Utils.Limits.checkDml(this.numRecords);
+				DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.DML_STATEMENTS, 1);
+				DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.DML_ROWS, this.numRecords);
 			}
 		}
 

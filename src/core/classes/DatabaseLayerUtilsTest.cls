@@ -57,14 +57,31 @@ private class DatabaseLayerUtilsTest {
 	}
 
 	@IsTest
-	private static void shouldAllowTheLastQuery() {
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.queries = Limits.getLimitQueries() - 1;
+	private static void shouldCheckEachLimitAgainstThePlatform() {
+		List<DatabaseLayer.GovernorLimit> governorLimits = DatabaseLayer.GovernorLimit.values();
 		Exception caught;
 
 		Test.startTest();
 		try {
-			DatabaseLayer.Utils.Limits.checkQueries(0);
+			for (DatabaseLayer.GovernorLimit governorLimit : governorLimits) {
+				DatabaseLayer.Utils.Limits.check(governorLimit, 0);
+			}
+		} catch (Exception error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		Assert.isNull(caught, 'Blocked an operation that spends nothing');
+	}
+
+	@IsTest
+	private static void shouldAllowTheLastQuery() {
+		DatabaseLayerUtilsTest.simulateUsage(DatabaseLayer.GovernorLimit.QUERIES, Limits.getLimitQueries() - 1);
+		Exception caught;
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.QUERIES, 1);
 		} catch (Exception error) {
 			caught = error;
 		}
@@ -75,13 +92,12 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldAllowTheLastDmlRows() {
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.dmlRows = Limits.getLimitDmlRows() - 2;
+		DatabaseLayerUtilsTest.simulateUsage(DatabaseLayer.GovernorLimit.DML_ROWS, Limits.getLimitDmlRows() - 2);
 		Exception caught;
 
 		Test.startTest();
 		try {
-			DatabaseLayer.Utils.Limits.checkDml(2);
+			DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.DML_ROWS, 2);
 		} catch (Exception error) {
 			caught = error;
 		}
@@ -91,19 +107,26 @@ private class DatabaseLayerUtilsTest {
 	}
 
 	@IsTest
-	private static void shouldBlockAFetchPastTheQueryLimit() {
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.queries = Limits.getLimitQueries();
-		String expected = 'Too many SOQL queries: ' + (fake.queries + 1);
-		Exception caught;
+	private static void shouldBlockAStatementPastTheDmlStatementLimit() {
+		Integer usage = Limits.getLimitDmlStatements();
+		DatabaseLayerUtilsTest.simulateUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS, usage);
+		String expected = 'Too many DML statements: ' + (usage + 1);
 
 		Test.startTest();
-		try {
-			DatabaseLayer.Utils.Limits.checkFetch(1);
-			Assert.fail('Did not throw a DatabaseLayer.LimitException');
-		} catch (DatabaseLayer.LimitException error) {
-			caught = error;
-		}
+		Exception caught = DatabaseLayerUtilsTest.check(DatabaseLayer.GovernorLimit.DML_STATEMENTS, 1);
+		Test.stopTest();
+
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
+	}
+
+	@IsTest
+	private static void shouldBlockAFetchPastTheFetchCallLimit() {
+		Integer usage = Limits.getLimitFetchCallsOnApexCursor();
+		DatabaseLayerUtilsTest.simulateUsage(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR, usage);
+		String expected = 'Too many fetch calls on Apex cursors: ' + (usage + 1);
+
+		Test.startTest();
+		Exception caught = DatabaseLayerUtilsTest.check(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR, 1);
 		Test.stopTest();
 
 		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
@@ -111,37 +134,25 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldBlockSubqueriesPastTheAggregateQueryLimit() {
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.aggregateQueries = Limits.getLimitAggregateQueries() - 1;
-		String expected = 'Too many aggregate queries: ' + (fake.aggregateQueries + 2);
-		Exception caught;
+		Integer usage = Limits.getLimitAggregateQueries() - 1;
+		DatabaseLayerUtilsTest.simulateUsage(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES, usage);
+		String expected = 'Too many aggregate queries: ' + (usage + 2);
 
 		Test.startTest();
-		try {
-			DatabaseLayer.Utils.Limits.checkQueries(2);
-			Assert.fail('Did not throw a DatabaseLayer.LimitException');
-		} catch (DatabaseLayer.LimitException error) {
-			caught = error;
-		}
+		Exception caught = DatabaseLayerUtilsTest.check(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES, 2);
 		Test.stopTest();
 
 		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
 	}
 
 	@IsTest
-	private static void shouldBlockAFetchPastTheQueryRowLimit() {
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.queryRows = Limits.getLimitQueryRows() - 1;
-		String expected = 'Too many query rows: ' + (fake.queryRows + 2);
-		Exception caught;
+	private static void shouldBlockRowsPastTheQueryRowLimit() {
+		Integer usage = Limits.getLimitQueryRows() - 1;
+		DatabaseLayerUtilsTest.simulateUsage(DatabaseLayer.GovernorLimit.QUERY_ROWS, usage);
+		String expected = 'Too many query rows: ' + (usage + 2);
 
 		Test.startTest();
-		try {
-			DatabaseLayer.Utils.Limits.checkFetch(2);
-			Assert.fail('Did not throw a DatabaseLayer.LimitException');
-		} catch (DatabaseLayer.LimitException error) {
-			caught = error;
-		}
+		Exception caught = DatabaseLayerUtilsTest.check(DatabaseLayer.GovernorLimit.QUERY_ROWS, 2);
 		Test.stopTest();
 
 		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
@@ -149,18 +160,12 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldBlockQueriesPastTheQueryLimit() {
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.queries = Limits.getLimitQueries() - 2;
-		String expected = 'Too many SOQL queries: ' + (fake.queries + 3);
-		Exception caught;
+		Integer usage = Limits.getLimitQueries() - 2;
+		DatabaseLayerUtilsTest.simulateUsage(DatabaseLayer.GovernorLimit.QUERIES, usage);
+		String expected = 'Too many SOQL queries: ' + (usage + 3);
 
 		Test.startTest();
-		try {
-			DatabaseLayer.Utils.Limits.checkQueries(3, 0);
-			Assert.fail('Did not throw a DatabaseLayer.LimitException');
-		} catch (DatabaseLayer.LimitException error) {
-			caught = error;
-		}
+		Exception caught = DatabaseLayerUtilsTest.check(DatabaseLayer.GovernorLimit.QUERIES, 3);
 		Test.stopTest();
 
 		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
@@ -168,13 +173,13 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldAllowTheLastEmailInvocation() {
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.emailInvocations = Limits.getLimitEmailInvocations() - 1;
+		Integer usage = Limits.getLimitEmailInvocations() - 1;
+		DatabaseLayerUtilsTest.simulateUsage(DatabaseLayer.GovernorLimit.EMAIL_INVOCATIONS, usage);
 		Exception caught;
 
 		Test.startTest();
 		try {
-			DatabaseLayer.Utils.Limits.checkEmailInvocations();
+			DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.EMAIL_INVOCATIONS, 1);
 		} catch (Exception error) {
 			caught = error;
 		}
@@ -185,18 +190,12 @@ private class DatabaseLayerUtilsTest {
 
 	@IsTest
 	private static void shouldBlockAnEmailInvocationPastTheLimit() {
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.emailInvocations = Limits.getLimitEmailInvocations();
-		String expected = 'Too many Email Invocations: ' + (fake.emailInvocations + 1);
-		Exception caught;
+		Integer usage = Limits.getLimitEmailInvocations();
+		DatabaseLayerUtilsTest.simulateUsage(DatabaseLayer.GovernorLimit.EMAIL_INVOCATIONS, usage);
+		String expected = 'Too many Email Invocations: ' + (usage + 1);
 
 		Test.startTest();
-		try {
-			DatabaseLayer.Utils.Limits.checkEmailInvocations();
-			Assert.fail('Did not throw a DatabaseLayer.LimitException');
-		} catch (DatabaseLayer.LimitException error) {
-			caught = error;
-		}
+		Exception caught = DatabaseLayerUtilsTest.check(DatabaseLayer.GovernorLimit.EMAIL_INVOCATIONS, 1);
 		Test.stopTest();
 
 		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
@@ -470,5 +469,33 @@ private class DatabaseLayerUtilsTest {
 		Test.stopTest();
 
 		Assert.areEqual(System.AccessLevel.USER_MODE, level, 'Did not default to USER_MODE');
+	}
+
+	// **** HELPERS **** //
+	/**
+	 * @description Checks a limit, expecting the check to throw
+	 * @param governorLimit The limit to check
+	 * @param amount How much of the limit to spend
+	 * @return The DatabaseLayer.LimitException the check threw
+	 */
+	private static Exception check(DatabaseLayer.GovernorLimit governorLimit, Integer amount) {
+		Exception caught;
+		try {
+			DatabaseLayer.Utils.Limits.check(governorLimit, amount);
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			caught = error;
+		}
+		return caught;
+	}
+
+	/**
+	 * @description Simulates the transaction's usage of a limit
+	 * @param governorLimit The limit
+	 * @param usage The usage to report
+	 */
+	private static void simulateUsage(DatabaseLayer.GovernorLimit governorLimit, Integer usage) {
+		MockDatabase.Limits.simulate();
+		MockDatabase.Limits.setUsage(governorLimit, usage);
 	}
 }

@@ -210,6 +210,17 @@ global class DatabaseLayer {
 	}
 
 	// **** INNER TYPES **** //
+	/** @description The governor limits that DatabaseLayer checks before an operation spends them */
+	global enum GovernorLimit {
+		AGGREGATE_QUERIES,
+		DML_ROWS,
+		DML_STATEMENTS,
+		EMAIL_INVOCATIONS,
+		FETCH_CALLS_ON_APEX_CURSOR,
+		QUERIES,
+		QUERY_ROWS
+	}
+
 	/**
 	 * @description Thrown before a SOQL query, DML statement, or cursor fetch would exceed a governor limit
 	 * Unlike the System.LimitException the platform would throw instead, it can be caught
