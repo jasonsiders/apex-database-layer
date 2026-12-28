@@ -1495,6 +1495,19 @@ global inherited sharing virtual class Dml {
 		return new Dml.Request(operation, records);
 	}
 
+	// **** PRIVATE **** //
+	/**
+	 * @description Builds DML options from an all-or-none setting, for overloads that take a Boolean
+	 * @param allOrNone Whether all operations must succeed or all fail
+	 * @return The DML options
+	 */
+	private static Database.DmlOptions initDmlOptions(Boolean allOrNone) {
+		Database.DmlOptions options = new Database.DmlOptions();
+		options.OptAllOrNone = allOrNone;
+		return options;
+	}
+
+	// **** INNER TYPES **** //
 	/** @description Selects which Database method a Request calls */
 	global enum Operation {
 		DO_CONVERT,
@@ -1823,18 +1836,6 @@ global inherited sharing virtual class Dml {
 				this.records = (List<SObject>) records;
 			}
 		}
-	}
-
-	// **** PRIVATE **** //
-	/**
-	 * @description Builds DML options from an all-or-none setting, for overloads that take a Boolean
-	 * @param allOrNone Whether all operations must succeed or all fail
-	 * @return The DML options
-	 */
-	private static Database.DmlOptions initDmlOptions(Boolean allOrNone) {
-		Database.DmlOptions options = new Database.DmlOptions();
-		options.OptAllOrNone = allOrNone;
-		return options;
 	}
 
 	/** @description Default callback for async delete operations when no callback is specified */

@@ -148,6 +148,94 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, Em
 		return level != System.LoggingLevel.NONE;
 	}
 
+	// **** PRIVATE **** //
+	/**
+	 * @description Reads the log levels from the LoggerPreAndPostLevel and LoggerErrorLevel parameters
+	 * Private, so only the inner loggers can extend this class
+	 */
+	private DatabaseLayerLogger() {
+		this.preAndPostLevel = this.readLevel('LoggerPreAndPostLevel', System.LoggingLevel.FINEST);
+		this.errorLevel = this.readLevel('LoggerErrorLevel', System.LoggingLevel.ERROR);
+	}
+
+	/**
+	 * @description Starts an entry for a DML operation, ex: "DML: Processed UPDATE", with its request and records
+	 * @param level The entry's level
+	 * @param action What is happening to the operation, ex: Processed
+	 * @param request The DML request
+	 * @return The entry
+	 */
+	private DatabaseLayerLogger.LogEntry buildDmlEntry(System.LoggingLevel level, String action, Dml.Request request) {
+		String operationName = request?.operation?.name()?.removeStart('DO_');
+		String serializedRequest = JSON.serialize(request);
+		String header = 'DML: ' + action + ' ' + operationName;
+		List<String> lines = new List<String>{ header, 'Request:\n' + serializedRequest };
+		DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(level, lines);
+		entry.records = request?.records;
+		return entry;
+	}
+
+	/**
+	 * @description Starts an entry for an email operation, ex: "Emails: Processed SEND_EMAIL", with its request
+	 * @param level The entry's level
+	 * @param action What is happening to the operation, ex: Processed
+	 * @param request The email request
+	 * @return The entry
+	 */
+	private DatabaseLayerLogger.LogEntry buildEmailEntry(
+		System.LoggingLevel level,
+		String action,
+		Emails.Request request
+	) {
+		String serializedRequest = JSON.serialize(request);
+		String header = 'Emails: ' + action + ' ' + request?.operation;
+		List<String> lines = new List<String>{ header, 'Request:\n' + serializedRequest };
+		return new DatabaseLayerLogger.LogEntry(level, lines);
+	}
+
+	/**
+	 * @description Swaps a rendered email for its summary, so the log leaves out its bodies and attachments
+	 * @param results The operation's results
+	 * @return The summary, if the results are an email; otherwise the results
+	 */
+	private Object summarizeEmail(Object results) {
+		return (results instanceof Messaging.Email) ? new Emails.Message((Messaging.Email) results) : results;
+	}
+
+	/**
+	 * @description Starts an entry for a SOQL operation, ex: "SOQL: Processed QUERY", with its query
+	 * @param level The entry's level
+	 * @param action What is happening to the operation, ex: Processed
+	 * @param request The SOQL request
+	 * @return The entry
+	 */
+	private DatabaseLayerLogger.LogEntry buildSoqlEntry(
+		System.LoggingLevel level,
+		String action,
+		Soql.Request request
+	) {
+		String header = 'SOQL: ' + action + ' ' + request?.operation;
+		List<String> lines = new List<String>{ header, request?.queryString };
+		return new DatabaseLayerLogger.LogEntry(level, lines);
+	}
+
+	/**
+	 * @description Reads a log level parameter
+	 * @param parameterName The parameter's DeveloperName
+	 * @param defaultLevel The level to use when there's no parameter, or its value isn't a System.LoggingLevel
+	 * @return The level
+	 */
+	private System.LoggingLevel readLevel(String parameterName, System.LoggingLevel defaultLevel) {
+		String levelName = DatabaseLayer.Utils?.getParameter(parameterName);
+		System.LoggingLevel configuredLevel = defaultLevel;
+		for (System.LoggingLevel level : System.LoggingLevel.values()) {
+			// Apex compares Strings without case, so "debug" matches DEBUG
+			configuredLevel = (level.name() == levelName) ? level : configuredLevel;
+		}
+		return configuredLevel;
+	}
+
+	// **** INNER TYPES **** //
 	/** @description Logs each DML, email, and SOQL operation with System.debug */
 	public class DebugOnly extends DatabaseLayerLogger {
 		/**
@@ -324,93 +412,6 @@ public abstract class DatabaseLayerLogger implements Dml.PreAndPostProcessor, Em
 				arguments?.put(key, value);
 			}
 		}
-	}
-
-	// **** PRIVATE **** //
-	/**
-	 * @description Reads the log levels from the LoggerPreAndPostLevel and LoggerErrorLevel parameters
-	 * Private, so only the inner loggers can extend this class
-	 */
-	private DatabaseLayerLogger() {
-		this.preAndPostLevel = this.readLevel('LoggerPreAndPostLevel', System.LoggingLevel.FINEST);
-		this.errorLevel = this.readLevel('LoggerErrorLevel', System.LoggingLevel.ERROR);
-	}
-
-	/**
-	 * @description Starts an entry for a DML operation, ex: "DML: Processed UPDATE", with its request and records
-	 * @param level The entry's level
-	 * @param action What is happening to the operation, ex: Processed
-	 * @param request The DML request
-	 * @return The entry
-	 */
-	private DatabaseLayerLogger.LogEntry buildDmlEntry(System.LoggingLevel level, String action, Dml.Request request) {
-		String operationName = request?.operation?.name()?.removeStart('DO_');
-		String serializedRequest = JSON.serialize(request);
-		String header = 'DML: ' + action + ' ' + operationName;
-		List<String> lines = new List<String>{ header, 'Request:\n' + serializedRequest };
-		DatabaseLayerLogger.LogEntry entry = new DatabaseLayerLogger.LogEntry(level, lines);
-		entry.records = request?.records;
-		return entry;
-	}
-
-	/**
-	 * @description Starts an entry for an email operation, ex: "Emails: Processed SEND_EMAIL", with its request
-	 * @param level The entry's level
-	 * @param action What is happening to the operation, ex: Processed
-	 * @param request The email request
-	 * @return The entry
-	 */
-	private DatabaseLayerLogger.LogEntry buildEmailEntry(
-		System.LoggingLevel level,
-		String action,
-		Emails.Request request
-	) {
-		String serializedRequest = JSON.serialize(request);
-		String header = 'Emails: ' + action + ' ' + request?.operation;
-		List<String> lines = new List<String>{ header, 'Request:\n' + serializedRequest };
-		return new DatabaseLayerLogger.LogEntry(level, lines);
-	}
-
-	/**
-	 * @description Swaps a rendered email for its summary, so the log leaves out its bodies and attachments
-	 * @param results The operation's results
-	 * @return The summary, if the results are an email; otherwise the results
-	 */
-	private Object summarizeEmail(Object results) {
-		return (results instanceof Messaging.Email) ? new Emails.Message((Messaging.Email) results) : results;
-	}
-
-	/**
-	 * @description Starts an entry for a SOQL operation, ex: "SOQL: Processed QUERY", with its query
-	 * @param level The entry's level
-	 * @param action What is happening to the operation, ex: Processed
-	 * @param request The SOQL request
-	 * @return The entry
-	 */
-	private DatabaseLayerLogger.LogEntry buildSoqlEntry(
-		System.LoggingLevel level,
-		String action,
-		Soql.Request request
-	) {
-		String header = 'SOQL: ' + action + ' ' + request?.operation;
-		List<String> lines = new List<String>{ header, request?.queryString };
-		return new DatabaseLayerLogger.LogEntry(level, lines);
-	}
-
-	/**
-	 * @description Reads a log level parameter
-	 * @param parameterName The parameter's DeveloperName
-	 * @param defaultLevel The level to use when there's no parameter, or its value isn't a System.LoggingLevel
-	 * @return The level
-	 */
-	private System.LoggingLevel readLevel(String parameterName, System.LoggingLevel defaultLevel) {
-		String levelName = DatabaseLayer.Utils?.getParameter(parameterName);
-		System.LoggingLevel configuredLevel = defaultLevel;
-		for (System.LoggingLevel level : System.LoggingLevel.values()) {
-			// Apex compares Strings without case, so "debug" matches DEBUG
-			configuredLevel = (level.name() == levelName) ? level : configuredLevel;
-		}
-		return configuredLevel;
 	}
 
 	/** @description One entry from a built-in logger: its level, its message's parts, and what a logger may attach */

@@ -71,6 +71,43 @@ public without sharing class DatabaseLayerUtils {
 		this.parameters = null;
 	}
 
+	// **** PRIVATE **** //
+	/** @description DatabaseLayerParameter__mdt values by DeveloperName, loaded on first read */
+	private Map<String, String> parameters {
+		get {
+			this.parameters = this.parameters ?? this.loadParameters();
+			return this.parameters;
+		}
+		private set;
+	}
+
+	/**
+	 * @description Reads every DatabaseLayerParameter__mdt through DatabaseLayer.Cmdt, so tests can mock them
+	 * @return Each parameter's value, by DeveloperName
+	 */
+	private Map<String, String> loadParameters() {
+		Map<String, SObject> parametersByName = DatabaseLayer.Cmdt
+			?.ofType(DatabaseLayerParameter__mdt.SObjectType)
+			?.getAll();
+		List<SObject> records = parametersByName?.values() ?? new List<SObject>{};
+		return this.mapParameterValues(records);
+	}
+
+	/**
+	 * @description Maps parameter records to their values
+	 * @param records The DatabaseLayerParameter__mdt records
+	 * @return Each parameter's value, by DeveloperName
+	 */
+	private Map<String, String> mapParameterValues(List<SObject> records) {
+		Map<String, String> valuesByName = new Map<String, String>{};
+		for (SObject record : records) {
+			DatabaseLayerParameter__mdt parameter = (DatabaseLayerParameter__mdt) record;
+			valuesByName?.put(parameter.DeveloperName, parameter.Value__c);
+		}
+		return valuesByName;
+	}
+
+	// **** INNER TYPES **** //
 	/**
 	 * @description Converts System.AccessLevel to and from its name, since it has no name() and doesn't serialize
 	 * Flow inputs and JSON output use the name
@@ -563,42 +600,6 @@ public without sharing class DatabaseLayerUtils {
 			List<Id> recordIds = new List<Id>{ recordId };
 			return this.newSObjects(recordIds)?.get(0);
 		}
-	}
-
-	// **** PRIVATE **** //
-	/** @description DatabaseLayerParameter__mdt values by DeveloperName, loaded on first read */
-	private Map<String, String> parameters {
-		get {
-			this.parameters = this.parameters ?? this.loadParameters();
-			return this.parameters;
-		}
-		private set;
-	}
-
-	/**
-	 * @description Reads every DatabaseLayerParameter__mdt through DatabaseLayer.Cmdt, so tests can mock them
-	 * @return Each parameter's value, by DeveloperName
-	 */
-	private Map<String, String> loadParameters() {
-		Map<String, SObject> parametersByName = DatabaseLayer.Cmdt
-			?.ofType(DatabaseLayerParameter__mdt.SObjectType)
-			?.getAll();
-		List<SObject> records = parametersByName?.values() ?? new List<SObject>{};
-		return this.mapParameterValues(records);
-	}
-
-	/**
-	 * @description Maps parameter records to their values
-	 * @param records The DatabaseLayerParameter__mdt records
-	 * @return Each parameter's value, by DeveloperName
-	 */
-	private Map<String, String> mapParameterValues(List<SObject> records) {
-		Map<String, String> valuesByName = new Map<String, String>{};
-		for (SObject record : records) {
-			DatabaseLayerParameter__mdt parameter = (DatabaseLayerParameter__mdt) record;
-			valuesByName?.put(parameter.DeveloperName, parameter.Value__c);
-		}
-		return valuesByName;
 	}
 
 	/**

@@ -80,57 +80,6 @@ global class DatabaseLayer {
 		return INSTANCE?.currentSoql?.newQuery(queryString);
 	}
 
-	/**
-	 * @description Thrown before a SOQL query, DML statement, or cursor fetch would exceed a governor limit
-	 * Unlike the System.LimitException the platform would throw instead, it can be caught
-	 */
-	global class LimitException extends Exception {
-	}
-
-	/** @description Builds Soql queries, or MockSoql queries after DatabaseLayer.useMocks() */
-	global virtual class SoqlProvider {
-		/** @description Whether newQuery builds MockSoql queries */
-		protected Boolean useMocks { get; protected set; }
-
-		/**
-		 * @description Starts with real queries
-		 * @param factory The parent DatabaseLayer factory instance
-		 */
-		protected SoqlProvider(DatabaseLayer factory) {
-			this.useMocks = false;
-		}
-
-		/**
-		 * @description Creates a new SOQL query builder for the specified SObject type
-		 * @param objectType The SObject type to query
-		 * @return A configured SOQL builder instance (real or mock based on current configuration)
-		 */
-		global Soql newQuery(SObjectType objectType) {
-			Soql query = (this.useMocks == true) ? new MockSoql(INSTANCE) : new Soql(INSTANCE);
-			return query?.setFrom(objectType)?.toSoql();
-		}
-
-		/**
-		 * @description Creates a new SOQL query builder by parsing a raw SOQL string
-		 * @param queryString The raw SOQL query string to parse
-		 * @return A configured SOQL builder instance (real or mock based on current configuration)
-		 */
-		global Soql newQuery(String queryString) {
-			Soql query = (this.useMocks == true) ? new MockSoql(INSTANCE, queryString) : new Soql(queryString);
-			return query?.toSoql();
-		}
-
-		/**
-		 * @description Switches between real and mock queries
-		 * @param value True for MockSoql queries
-		 * @return This provider
-		 */
-		private DatabaseLayer.SoqlProvider useMocks(Boolean value) {
-			this.useMocks = value;
-			return this;
-		}
-	}
-
 	// **** PRIVATE **** //
 	/** @description Private, so INSTANCE is the only instance */
 	private DatabaseLayer() {
@@ -258,5 +207,57 @@ global class DatabaseLayer {
 		DatabaseLayer.useRealEmails();
 		DatabaseLayer.useRealPermissions();
 		DatabaseLayer.useRealSoql();
+	}
+
+	// **** INNER TYPES **** //
+	/**
+	 * @description Thrown before a SOQL query, DML statement, or cursor fetch would exceed a governor limit
+	 * Unlike the System.LimitException the platform would throw instead, it can be caught
+	 */
+	global class LimitException extends Exception {
+	}
+
+	/** @description Builds Soql queries, or MockSoql queries after DatabaseLayer.useMocks() */
+	global virtual class SoqlProvider {
+		/** @description Whether newQuery builds MockSoql queries */
+		protected Boolean useMocks { get; protected set; }
+
+		/**
+		 * @description Starts with real queries
+		 * @param factory The parent DatabaseLayer factory instance
+		 */
+		protected SoqlProvider(DatabaseLayer factory) {
+			this.useMocks = false;
+		}
+
+		/**
+		 * @description Creates a new SOQL query builder for the specified SObject type
+		 * @param objectType The SObject type to query
+		 * @return A configured SOQL builder instance (real or mock based on current configuration)
+		 */
+		global Soql newQuery(SObjectType objectType) {
+			Soql query = (this.useMocks == true) ? new MockSoql(INSTANCE) : new Soql(INSTANCE);
+			return query?.setFrom(objectType)?.toSoql();
+		}
+
+		/**
+		 * @description Creates a new SOQL query builder by parsing a raw SOQL string
+		 * @param queryString The raw SOQL query string to parse
+		 * @return A configured SOQL builder instance (real or mock based on current configuration)
+		 */
+		global Soql newQuery(String queryString) {
+			Soql query = (this.useMocks == true) ? new MockSoql(INSTANCE, queryString) : new Soql(queryString);
+			return query?.toSoql();
+		}
+
+		/**
+		 * @description Switches between real and mock queries
+		 * @param value True for MockSoql queries
+		 * @return This provider
+		 */
+		private DatabaseLayer.SoqlProvider useMocks(Boolean value) {
+			this.useMocks = value;
+			return this;
+		}
 	}
 }

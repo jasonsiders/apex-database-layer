@@ -123,6 +123,28 @@ global class DatabaseLayerTestUtils {
 		return fake;
 	}
 
+	// **** PRIVATE **** //
+	/**
+	 * @description Mocks the `SoqlQuoteAllStrings` parameter with a value
+	 * @param value The parameter's value, ex: `true`
+	 */
+	private static void mockQuoteAllStrings(String value) {
+		DatabaseLayerTestUtils.mockParameter('SoqlQuoteAllStrings', value);
+		DatabaseLayer.Plugins.init();
+	}
+
+	/**
+	 * @description Usernames are unique across every org, so the org Id and a random number keep parallel runs apart
+	 * @return A username no other test user has
+	 */
+	private static String buildUsername() {
+		DatabaseLayerTestUtils.userCount++;
+		String orgId = UserInfo.getOrganizationId();
+		Integer salt = Crypto.getRandomInteger();
+		return 'user' + DatabaseLayerTestUtils.userCount + '.' + orgId + '.' + salt + '@example.com.invalid';
+	}
+
+	// **** INNER TYPES **** //
 	/** @description Reports the governor limits a test sets as spent, in place of the transaction's real usage */
 	public class FakeLimits extends DatabaseLayerUtils.Limits {
 		/** @description The relationship subqueries to report as spent */
@@ -325,26 +347,5 @@ global class DatabaseLayerTestUtils {
 		public void processSoqlError(Soql.Request request, Exception error) {
 			DatabaseLayerTestUtils.SoqlPluginSpy.numErrorCalls += 1;
 		}
-	}
-
-	// **** PRIVATE **** //
-	/**
-	 * @description Mocks the `SoqlQuoteAllStrings` parameter with a value
-	 * @param value The parameter's value, ex: `true`
-	 */
-	private static void mockQuoteAllStrings(String value) {
-		DatabaseLayerTestUtils.mockParameter('SoqlQuoteAllStrings', value);
-		DatabaseLayer.Plugins.init();
-	}
-
-	/**
-	 * @description Usernames are unique across every org, so the org Id and a random number keep parallel runs apart
-	 * @return A username no other test user has
-	 */
-	private static String buildUsername() {
-		DatabaseLayerTestUtils.userCount++;
-		String orgId = UserInfo.getOrganizationId();
-		Integer salt = Crypto.getRandomInteger();
-		return 'user' + DatabaseLayerTestUtils.userCount + '.' + orgId + '.' + salt + '@example.com.invalid';
 	}
 }
