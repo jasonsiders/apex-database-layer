@@ -1,5 +1,5 @@
 /**
- * @description Records email operations instead of running them, and fails them on demand
+ * @description Keeps a history of email operations instead of running them, and fails them on demand
  * Tests check what was sent without depending on the org's email deliverability, daily limits, or Draft Emails
  */
 @IsTest
@@ -32,7 +32,7 @@ global class MockEmails extends Emails {
 		super(factory);
 	}
 
-	/** @description Clears every recorded email and draft */
+	/** @description Clears every email and draft from the history */
 	global static void eraseHistory() {
 		MockEmails.SENT?.erase();
 	}
@@ -232,7 +232,7 @@ global class MockEmails extends Emails {
 			return this.getSentTo(targetObjectId)?.isEmpty() == false;
 		}
 
-		/** @description Clears every recorded email and draft */
+		/** @description Clears every email and draft from the history */
 		private void erase() {
 			this.sentEmails?.clear();
 			this.emailsByAddress?.clear();
@@ -290,43 +290,54 @@ global class MockEmails extends Emails {
 		}
 
 		/**
-		 * @description Records each email that sent, and each draft's result
+		 * @description Adds each email that sent, and each draft's result
 		 * @param attempts Each attempt, in order
 		 * @param results Each attempt's result, in the same order
 		 */
-		private void record(List<MockEmails.Attempt> attempts, List<Emails.SendEmailResult> results) {
+		private void add(List<MockEmails.Attempt> attempts, List<Emails.SendEmailResult> results) {
 			for (Integer index = 0; index < attempts?.size(); index++) {
 				MockEmails.Attempt attempt = attempts?.get(index);
 				Emails.SendEmailResult result = results?.get(index);
-				this.record(attempt, result);
+				this.add(attempt, result);
 			}
 		}
 
 		/**
-		 * @description Records an email if it sent, or a draft's result either way
+		 * @description Adds an email if it sent, or a draft's result either way
 		 * A draft that already sent keeps its result, since a failed retry doesn't unsend it
 		 * @param attempt The attempt
 		 * @param result The attempt's result
 		 */
-		private void record(MockEmails.Attempt attempt, Emails.SendEmailResult result) {
+		private void add(MockEmails.Attempt attempt, Emails.SendEmailResult result) {
 			if (attempt?.request?.operation == Emails.Operation.SEND_DRAFT_EMAIL) {
-				this.recordDraft(attempt?.draftId, result);
+				this.addDraft(attempt?.draftId, result);
 			} else if (result?.isSuccess() == true) {
-				this.recordEmail(attempt?.email);
+				this.addEmail(attempt?.email);
 			}
 		}
 
 		/**
-		 * @description Records an email under the recipients it has now, since a test may change it after the send
+		 * @description Adds an email under the recipients it has now, since a test may change it after the send
 		 * @param email The email that sent
 		 */
-		private void recordEmail(Messaging.Email email) {
+		private void addEmail(Messaging.Email email) {
 			Emails.Message message = new Emails.Message(email);
 			Set<String> addresses = this.getAddresses(message);
 			Set<Id> targetObjectIds = this.getTargetObjectIds(message);
 			this.sentEmails?.add(email);
 			this.indexByAddress(email, addresses);
 			this.indexByTargetObjectId(email, targetObjectIds);
+		}
+
+		/**
+		 * @description Adds a draft's result, unless the draft already sent
+		 * @param draftId The draft's EmailMessage Id
+		 * @param result The send's result
+		 */
+		private void addDraft(Id draftId, Emails.SendEmailResult result) {
+			if (this.wasDraftSent(draftId) == false) {
+				this.resultsByDraftId?.put(draftId, result);
+			}
 		}
 
 		/**
@@ -353,17 +364,6 @@ global class MockEmails extends Emails {
 					new List<Messaging.Email>{};
 				matches?.add(email);
 				this.emailsByTargetObjectId?.put(targetObjectId, matches);
-			}
-		}
-
-		/**
-		 * @description Records a draft's result, unless the draft already sent
-		 * @param draftId The draft's EmailMessage Id
-		 * @param result The send's result
-		 */
-		private void recordDraft(Id draftId, Emails.SendEmailResult result) {
-			if (this.wasDraftSent(draftId) == false) {
-				this.resultsByDraftId?.put(draftId, result);
 			}
 		}
 	}
@@ -479,7 +479,7 @@ global class MockEmails extends Emails {
 		}
 
 		/**
-		 * @description Sends each email that no failure fails, and records it in MockEmails.SENT
+		 * @description Sends each email that no failure fails, and adds it to MockEmails.SENT
 		 * @return One result per email, in the same order as the emails
 		 * @throws System.IllegalArgumentException If the list is null
 		 * @throws System.EmailException If allOrNothing is true and any email fails
@@ -496,7 +496,7 @@ global class MockEmails extends Emails {
 		}
 
 		/**
-		 * @description Sends each draft that no failure fails, and records each result in MockEmails.SENT
+		 * @description Sends each draft that no failure fails, and adds each result to MockEmails.SENT
 		 * @return One result per draft, in the same order as the Ids
 		 * @throws System.IllegalArgumentException If the list is null
 		 * @throws System.EmailException If allOrNothing is true and any draft fails
@@ -633,11 +633,11 @@ global class MockEmails extends Emails {
 		}
 
 		/**
-		 * @description Builds each attempt's result, then records them, unless an all or nothing send fails
+		 * @description Builds each attempt's result, then adds them to the history, unless an all or nothing send fails
 		 * @param attempts Each email's or draft's attempt
 		 * @param methodName SendEmail or SendEmailMessage, for the exception's message
 		 * @return One result per attempt, in the same order
-		 * @throws System.EmailException If allOrNothing is true and any attempt fails, in which case none record
+		 * @throws System.EmailException If allOrNothing is true and any attempt fails, in which case none are added to the history
 		 */
 		private List<Emails.SendEmailResult> send(List<MockEmails.Attempt> attempts, String methodName) {
 			List<Emails.SendEmailResult> results = new List<Emails.SendEmailResult>{};
@@ -648,7 +648,7 @@ global class MockEmails extends Emails {
 				Emails.SendEmailResult result = new MockEmails.SendEmailResult(error);
 				results?.add(result);
 			}
-			MockEmails.SENT?.record(attempts, results);
+			MockEmails.SENT?.add(attempts, results);
 			return results;
 		}
 	}
