@@ -1894,9 +1894,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 */
 		global virtual List<SObject> fetch(Integer position, Integer count) {
 			try {
-				DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.QUERIES, 1);
-				DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR, 1);
-				DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.QUERY_ROWS, count ?? 0);
+				this.checkFetchLimits(count);
 				return this.cursor?.fetch(position, count);
 			} catch (System.InvalidParameterValueException error) {
 				// Apex can't construct this exception, so real and mock cursors both throw a wrapper instead
@@ -1904,6 +1902,17 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 				Soql.InvalidParameterValueException wrapper = new Soql.InvalidParameterValueException(message);
 				throw wrapper;
 			}
+		}
+
+		/**
+		 * @description Checks that a fetch, the query it spends, and its rows fit the budget; mock cursors call it too
+		 * @param count The number of rows the fetch spends
+		 * @throws DatabaseLayer.LimitException When the fetch would exceed the transaction's fetch call, query, or row limit
+		 */
+		protected void checkFetchLimits(Integer count) {
+			DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.QUERIES, 1);
+			DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR, 1);
+			DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.QUERY_ROWS, count ?? 0);
 		}
 
 		/**

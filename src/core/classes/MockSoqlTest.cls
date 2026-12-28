@@ -60,6 +60,49 @@ private class MockSoqlTest {
 	}
 
 	@IsTest
+	private static void shouldBlockAMockFetchPastTheFetchLimit() {
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
+		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
+		soql?.setMock()?.withResults(accounts);
+		Soql.Cursor cursor = soql?.getCursor();
+		Integer usage = Limits.getLimitFetchCallsOnApexCursor();
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR, usage);
+
+		Test.startTest();
+		DatabaseLayer.LimitException caught;
+		try {
+			cursor?.fetch(0, 1);
+		} catch (DatabaseLayer.LimitException error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		String expected = 'Too many fetch calls on Apex cursors: ' + (usage + 1);
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong error');
+	}
+
+	@IsTest
+	private static void shouldAddEachMockFetchToTheSimulatedUsage() {
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
+		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
+		soql?.setMock()?.withResults(accounts);
+		Soql.Cursor cursor = soql?.getCursor();
+		MockDatabase.Limits.simulate();
+
+		Test.startTest();
+		cursor?.fetch(0, 2);
+		Test.stopTest();
+
+		Assert.areEqual(1, MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.QUERIES), 'Wrong queries');
+		Assert.areEqual(
+			1,
+			MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR),
+			'Wrong fetch calls'
+		);
+		Assert.areEqual(2, MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.QUERY_ROWS), 'Wrong rows');
+	}
+
+	@IsTest
 	private static void shouldMockCursor() {
 		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType)?.addSelect(Account.Name);
 		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
