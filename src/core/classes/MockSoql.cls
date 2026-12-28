@@ -156,6 +156,7 @@ global class MockSoql extends Soql {
 		global override List<SObject> fetch(Integer position, Integer count) {
 			this.checkFetchLimits(count);
 			this.validateFetch(position, count);
+			this.spendFetchLimits(count);
 			return (List<SObject>) this.slice(this.records, position, count);
 		}
 

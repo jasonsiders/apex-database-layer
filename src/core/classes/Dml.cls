@@ -1459,6 +1459,7 @@ global inherited sharing virtual class Dml {
 	 */
 	global virtual void releaseSavepoint(System.Savepoint savepoint) {
 		DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.DML_STATEMENTS, 1);
+		DatabaseLayer.Utils.Limits.spend(DatabaseLayer.GovernorLimit.DML_STATEMENTS, 1);
 		Database.releaseSavepoint(savepoint);
 	}
 
@@ -1481,6 +1482,7 @@ global inherited sharing virtual class Dml {
 	 */
 	global virtual System.Savepoint setSavepoint() {
 		DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.DML_STATEMENTS, 1);
+		DatabaseLayer.Utils.Limits.spend(DatabaseLayer.GovernorLimit.DML_STATEMENTS, 1);
 		return Database.setSavepoint();
 	}
 
@@ -1785,6 +1787,8 @@ global inherited sharing virtual class Dml {
 			if (this.spendsDmlLimits() == true) {
 				DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.DML_STATEMENTS, 1);
 				DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.DML_ROWS, this.numRecords);
+				DatabaseLayer.Utils.Limits.spend(DatabaseLayer.GovernorLimit.DML_STATEMENTS, 1);
+				DatabaseLayer.Utils.Limits.spend(DatabaseLayer.GovernorLimit.DML_ROWS, this.numRecords);
 			}
 		}
 

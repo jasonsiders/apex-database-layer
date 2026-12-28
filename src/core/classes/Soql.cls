@@ -1895,7 +1895,9 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		global virtual List<SObject> fetch(Integer position, Integer count) {
 			try {
 				this.checkFetchLimits(count);
-				return this.cursor?.fetch(position, count);
+				List<SObject> records = this.cursor?.fetch(position, count);
+				this.spendFetchLimits(count);
+				return records;
 			} catch (System.InvalidParameterValueException error) {
 				// Apex can't construct this exception, so real and mock cursors both throw a wrapper instead
 				String message = error?.getMessage();
@@ -1913,6 +1915,16 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.QUERIES, 1);
 			DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR, 1);
 			DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.QUERY_ROWS, count ?? 0);
+		}
+
+		/**
+		 * @description Records a fetch's spend, once it fetched; mock cursors call it too
+		 * @param count The number of rows the fetch spent
+		 */
+		protected void spendFetchLimits(Integer count) {
+			DatabaseLayer.Utils.Limits.spend(DatabaseLayer.GovernorLimit.QUERIES, 1);
+			DatabaseLayer.Utils.Limits.spend(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR, 1);
+			DatabaseLayer.Utils.Limits.spend(DatabaseLayer.GovernorLimit.QUERY_ROWS, count ?? 0);
 		}
 
 		/**
@@ -2476,6 +2488,8 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 				Integer numSubqueries = this.countSubqueries();
 				DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.QUERIES, 1);
 				DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES, numSubqueries);
+				DatabaseLayer.Utils.Limits.spend(DatabaseLayer.GovernorLimit.QUERIES, 1);
+				DatabaseLayer.Utils.Limits.spend(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES, numSubqueries);
 			}
 		}
 

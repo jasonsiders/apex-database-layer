@@ -234,21 +234,32 @@ public without sharing class DatabaseLayerUtils {
 
 	/**
 	 * @description Throws a catchable {@link DatabaseLayer.LimitException} before an operation exceeds a governor limit
-	 * MockDatabase.Limits.simulate() extends it to read and add to simulated usage instead
+	 * MockDatabase.Limits.simulate() extends it to check and record simulated usage instead
 	 */
 	public virtual class Limits {
 		/**
 		 * @description Checks that an operation's spend of a governor limit fits the budget
+		 * Callers check each limit an operation spends, then spend each once the operation passes every check
 		 * @param governorLimit The limit the operation spends
 		 * @param amount How much of the limit the operation spends
 		 * @throws DatabaseLayer.LimitException When the operation would exceed the limit
 		 */
-		public virtual void check(DatabaseLayer.GovernorLimit governorLimit, Integer amount) {
+		public void check(DatabaseLayer.GovernorLimit governorLimit, Integer amount) {
 			Integer usage = this.getUsage(governorLimit) + amount;
 			Integer maximum = this.getMaximum(governorLimit);
 			if (usage > maximum) {
 				this.throwLimitException(governorLimit, usage);
 			}
+		}
+
+		/**
+		 * @description Records an operation's spend of a governor limit, once it passes every check
+		 * Simulated limits record it; the platform records real usage itself
+		 * @param governorLimit The limit the operation spends
+		 * @param amount How much of the limit the operation spends
+		 */
+		public virtual void spend(DatabaseLayer.GovernorLimit governorLimit, Integer amount) {
+			// The platform records real usage itself
 		}
 
 		/**

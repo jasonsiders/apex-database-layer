@@ -142,6 +142,27 @@ private class MockDatabaseTest {
 	}
 
 	@IsTest
+	private static void shouldKeepDmlWhenARollbackFails() {
+		Account account = new Account(Name = 'Test');
+
+		Test.startTest();
+		System.Savepoint firstSavepoint = DatabaseLayer.Dml.setSavepoint();
+		DatabaseLayer.Dml.doInsert(account);
+		System.Savepoint secondSavepoint = DatabaseLayer.Dml.setSavepoint();
+		DatabaseLayer.Dml.rollback(firstSavepoint);
+		try {
+			// Rolling back the first savepoint invalidated the second
+			DatabaseLayer.Dml.rollback(secondSavepoint);
+			Assert.fail('Did not throw a System.TypeException');
+		} catch (System.TypeException expected) {
+			// As expected...
+		}
+		Test.stopTest();
+
+		Assert.isTrue(MockDatabase.Dml.INSERTED?.getAll()?.isEmpty(), 'Restored the insert from a failed rollback');
+	}
+
+	@IsTest
 	private static void shouldResetDml() {
 		DatabaseLayer.Dml.setSavepoint();
 		DatabaseLayer.Dml.doInsert(new Account(Name = 'Test'));
@@ -450,6 +471,46 @@ private class MockDatabaseTest {
 		String expected = 'Too many SOQL queries: ' + (maxQueries + 1);
 		Boolean hasExpectedMessage = caught?.getMessage()?.startsWith(expected);
 		Assert.isTrue(hasExpectedMessage, 'Wrong message: ' + caught?.getMessage());
+	}
+
+	@IsTest
+	private static void shouldNotSpendTheLimitsOfABlockedOperation() {
+		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.DML_ROWS, Limits.getLimitDmlRows());
+		Account account = new Account(Name = 'Test');
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Dml.doInsert(account);
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException expected) {
+			// As expected...
+		}
+		Test.stopTest();
+
+		Integer statements = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS);
+		Assert.areEqual(0, statements, 'Spent a statement on a blocked insert');
+	}
+
+	@IsTest
+	private static void shouldNotSpendAnEmailInvocationOnTooManyDrafts() {
+		List<Id> draftIds = new List<Id>{};
+		for (Integer index = 0; index < 11; index++) {
+			Id draftId = MockRecord.initRecordId(EmailMessage.SObjectType);
+			draftIds?.add(draftId);
+		}
+		MockDatabase.Limits.simulate();
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Emails.sendDraftEmail(draftIds);
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException expected) {
+			// As expected...
+		}
+		Test.stopTest();
+
+		Integer invocations = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.EMAIL_INVOCATIONS);
+		Assert.areEqual(0, invocations, 'Spent an invocation on a blocked send');
 	}
 
 	@IsTest

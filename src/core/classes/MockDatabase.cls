@@ -124,13 +124,11 @@ global class MockDatabase {
 	/** @description Checks MockDatabase.Limits, and adds each operation's spend to it */
 	private class SimulatedLimits extends DatabaseLayerUtils.Limits {
 		/**
-		 * @description Checks the limit against its simulated usage, then adds the operation's spend
+		 * @description Adds an operation's spend to the limit's simulated usage
 		 * @param governorLimit The limit the operation spends
 		 * @param amount How much of the limit the operation spends
-		 * @throws DatabaseLayer.LimitException When the operation would exceed the limit
 		 */
-		public override void check(DatabaseLayer.GovernorLimit governorLimit, Integer amount) {
-			super.check(governorLimit, amount);
+		public override void spend(DatabaseLayer.GovernorLimit governorLimit, Integer amount) {
 			Integer usage = this.getUsage(governorLimit) + amount;
 			MockDatabase.Limits?.usage?.put(governorLimit, usage);
 		}

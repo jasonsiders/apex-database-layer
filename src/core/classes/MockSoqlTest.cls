@@ -103,6 +103,29 @@ private class MockSoqlTest {
 	}
 
 	@IsTest
+	private static void shouldNotSpendTheLimitsOfAnInvalidMockFetch() {
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
+		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
+		soql?.setMock()?.withResults(accounts);
+		Soql.Cursor cursor = soql?.getCursor();
+		MockDatabase.Limits.simulate();
+
+		Test.startTest();
+		try {
+			cursor?.fetch(0, -1);
+			Assert.fail('Did not throw a Soql.InvalidParameterValueException');
+		} catch (Soql.InvalidParameterValueException expected) {
+			// As expected...
+		}
+		Test.stopTest();
+
+		Integer rows = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.QUERY_ROWS);
+		Integer fetchCalls = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR);
+		Assert.areEqual(0, rows, 'Spent rows on an invalid fetch');
+		Assert.areEqual(0, fetchCalls, 'Spent a fetch call on an invalid fetch');
+	}
+
+	@IsTest
 	private static void shouldMockCursor() {
 		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType)?.addSelect(Account.Name);
 		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);

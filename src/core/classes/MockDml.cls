@@ -196,12 +196,13 @@ global class MockDml extends Dml {
 	}
 
 	/**
-	 * @description Restores the mock database to the savepoint, then rolls back the real one
+	 * @description Rolls back the real savepoint, then restores the mock state to it
 	 * @param savepoint The savepoint to roll back to
 	 */
 	public override void rollback(System.Savepoint savepoint) {
-		MockDml.state?.SAVEPOINTS?.get(savepoint)?.rollback();
+		// The real rollback goes first, so an invalidated savepoint's TypeException leaves the mock state as it was
 		super.rollback(savepoint);
+		MockDml.state?.SAVEPOINTS?.get(savepoint)?.rollback();
 	}
 
 	/**
