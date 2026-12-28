@@ -32,10 +32,8 @@ private class EmailsTest {
 		}
 		Test.stopTest();
 
-		Assert.isTrue(
-			caught?.getMessage()?.startsWith('SendEmail failed. First exception on row 0'),
-			'Wrong message: ' + caught
-		);
+		Boolean isSendError = caught?.getMessage()?.startsWith('SendEmail failed. First exception on row 0');
+		Assert.isTrue(isSendError, 'Wrong message: ' + caught);
 	}
 
 	@IsTest
@@ -66,10 +64,8 @@ private class EmailsTest {
 		}
 		Test.stopTest();
 
-		Assert.isTrue(
-			caught?.getMessage()?.startsWith('SendEmail failed. First exception on row 0'),
-			'Wrong message: ' + caught
-		);
+		Boolean isSendError = caught?.getMessage()?.startsWith('SendEmail failed. First exception on row 0');
+		Assert.isTrue(isSendError, 'Wrong message: ' + caught);
 	}
 
 	@IsTest
@@ -148,10 +144,8 @@ private class EmailsTest {
 			}
 			Test.stopTest();
 
-			Assert.isTrue(
-				caught?.getMessage()?.startsWith('SendEmailMessage failed. First exception on row '),
-				'Wrong message: ' + caught
-			);
+			Boolean isSendError = caught?.getMessage()?.startsWith('SendEmailMessage failed. First exception on row ');
+			Assert.isTrue(isSendError, 'Wrong message: ' + caught);
 		}
 	}
 

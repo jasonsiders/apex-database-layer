@@ -41,11 +41,16 @@ private class MockEmailsTest {
 		Test.stopTest();
 
 		List<Messaging.Email> expected = new List<Messaging.Email>{ email };
-		Assert.areEqual(expected, MockEmails.SENT.getSentTo('JDOE@example.com.invalid'), 'Wrong To match');
-		Assert.areEqual(expected, MockEmails.SENT.getSentTo('jjones@example.com.invalid'), 'Wrong Cc match');
-		Assert.areEqual(expected, MockEmails.SENT.getSentTo('jsmith@example.com.invalid'), 'Wrong Bcc match');
-		Assert.isTrue(MockEmails.SENT.wasSentTo('jdoe@example.com.invalid'), 'Did not find the address');
-		Assert.isFalse(MockEmails.SENT.wasSentTo('nobody@example.com.invalid'), 'Found an unused address');
+		List<Messaging.Email> toMatches = MockEmails.SENT.getSentTo('JDOE@example.com.invalid');
+		Assert.areEqual(expected, toMatches, 'Wrong To match');
+		List<Messaging.Email> ccMatches = MockEmails.SENT.getSentTo('jjones@example.com.invalid');
+		Assert.areEqual(expected, ccMatches, 'Wrong Cc match');
+		List<Messaging.Email> bccMatches = MockEmails.SENT.getSentTo('jsmith@example.com.invalid');
+		Assert.areEqual(expected, bccMatches, 'Wrong Bcc match');
+		Boolean sentToAddress = MockEmails.SENT.wasSentTo('jdoe@example.com.invalid');
+		Assert.isTrue(sentToAddress, 'Did not find the address');
+		Boolean sentToUnusedAddress = MockEmails.SENT.wasSentTo('nobody@example.com.invalid');
+		Assert.isFalse(sentToUnusedAddress, 'Found an unused address');
 	}
 
 	@IsTest
@@ -62,12 +67,16 @@ private class MockEmailsTest {
 		DatabaseLayer.Emails.sendEmail(emails);
 		Test.stopTest();
 
-		Assert.areEqual(emails, MockEmails.SENT.getSentTo(contactId), 'Wrong contact matches');
+		List<Messaging.Email> contactMatches = MockEmails.SENT.getSentTo(contactId);
+		Assert.areEqual(emails, contactMatches, 'Wrong contact matches');
 		List<Messaging.Email> expected = new List<Messaging.Email>{ massEmail };
-		Assert.areEqual(expected, MockEmails.SENT.getSentTo(leadId), 'Wrong lead matches');
-		Assert.isTrue(MockEmails.SENT.wasSentTo(leadId), 'Did not find the lead');
+		List<Messaging.Email> leadMatches = MockEmails.SENT.getSentTo(leadId);
+		Assert.areEqual(expected, leadMatches, 'Wrong lead matches');
+		Boolean sentToLead = MockEmails.SENT.wasSentTo(leadId);
+		Assert.isTrue(sentToLead, 'Did not find the lead');
 		Id userId = UserInfo.getUserId();
-		Assert.isFalse(MockEmails.SENT.wasSentTo(userId), 'Found an unused target');
+		Boolean sentToUser = MockEmails.SENT.wasSentTo(userId);
+		Assert.isFalse(sentToUser, 'Found an unused target');
 	}
 
 	@IsTest
@@ -239,7 +248,8 @@ private class MockEmailsTest {
 		Test.stopTest();
 
 		Assert.isTrue(MockEmails.SENT.getAll()?.isEmpty(), 'Did not erase emails');
-		Assert.isNull(MockEmails.SENT.getDraftResult(draftId), 'Did not erase drafts');
+		Emails.SendEmailResult draftResult = MockEmails.SENT.getDraftResult(draftId);
+		Assert.isNull(draftResult, 'Did not erase drafts');
 	}
 
 	@IsTest
@@ -253,8 +263,10 @@ private class MockEmailsTest {
 
 		Assert.areEqual(1, results?.size(), 'Wrong # of results');
 		Assert.isTrue(results?.get(0)?.isSuccess(), 'Did not succeed');
-		Assert.areEqual(results?.get(0), MockEmails.SENT.getDraftResult(draftId), 'Wrong result');
-		Assert.isTrue(MockEmails.SENT.wasDraftSent(draftId), 'Did not send the draft');
+		Emails.SendEmailResult draftResult = MockEmails.SENT.getDraftResult(draftId);
+		Assert.areEqual(results?.get(0), draftResult, 'Wrong result');
+		Boolean draftSent = MockEmails.SENT.wasDraftSent(draftId);
+		Assert.isTrue(draftSent, 'Did not send the draft');
 		Assert.isTrue(MockEmails.SENT.getAll()?.isEmpty(), 'Recorded a draft as a Messaging.Email');
 	}
 
@@ -267,7 +279,8 @@ private class MockEmailsTest {
 		Test.stopTest();
 
 		Assert.isTrue(result?.isSuccess(), 'Did not succeed');
-		Assert.isTrue(MockEmails.SENT.wasDraftSent(draftId), 'Did not send the draft');
+		Boolean draftSent = MockEmails.SENT.wasDraftSent(draftId);
+		Assert.isTrue(draftSent, 'Did not send the draft');
 	}
 
 	@IsTest
@@ -280,7 +293,8 @@ private class MockEmailsTest {
 		Test.stopTest();
 
 		Assert.isFalse(result?.isSuccess(), 'Did not fail');
-		Assert.isFalse(MockEmails.SENT.wasDraftSent(draftId), 'Sent the failing draft');
+		Boolean draftSent = MockEmails.SENT.wasDraftSent(draftId);
+		Assert.isFalse(draftSent, 'Sent the failing draft');
 	}
 
 	@IsTest
@@ -327,8 +341,10 @@ private class MockEmailsTest {
 		DatabaseLayer.Emails.sendDraftEmail(draftIds, false);
 		Test.stopTest();
 
-		Assert.isTrue(MockEmails.SENT.wasDraftSent(passingId), 'Did not send the passing draft');
-		Assert.isFalse(MockEmails.SENT.wasDraftSent(failingId), 'Sent the failing draft');
+		Boolean passingSent = MockEmails.SENT.wasDraftSent(passingId);
+		Assert.isTrue(passingSent, 'Did not send the passing draft');
+		Boolean failingSent = MockEmails.SENT.wasDraftSent(failingId);
+		Assert.isFalse(failingSent, 'Sent the failing draft');
 		Emails.SendEmailResult failedResult = MockEmails.SENT.getDraftResult(failingId);
 		Assert.isFalse(failedResult?.isSuccess(), 'Did not record the failed result');
 	}
@@ -356,7 +372,8 @@ private class MockEmailsTest {
 		Test.stopTest();
 
 		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
-		Assert.isNull(MockEmails.SENT.getDraftResult(passingId), 'Recorded a draft from a failed send');
+		Emails.SendEmailResult passingResult = MockEmails.SENT.getDraftResult(passingId);
+		Assert.isNull(passingResult, 'Recorded a draft from a failed send');
 	}
 
 	@IsTest
@@ -568,7 +585,8 @@ private class MockEmailsTest {
 		}
 		Test.stopTest();
 
-		Assert.isTrue(caught?.getMessage()?.startsWith('UNKNOWN_EXCEPTION: '), 'Wrong message: ' + caught);
+		Boolean isFailureMessage = caught?.getMessage()?.startsWith('UNKNOWN_EXCEPTION: ');
+		Assert.isTrue(isFailureMessage, 'Wrong message: ' + caught);
 	}
 
 	@IsTest
