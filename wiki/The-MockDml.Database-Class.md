@@ -80,6 +80,7 @@ Assert.isTrue(MockDatabase.Dml.INSERTED?.wasProcessed(acc), 'Account was not ins
         This property determines how the database will behave when a rollback occurs.<br><br>
         By default (<code>true</code>), savepoints will store a "snapshot" of the mock database at the time that they were initialized. Rolling back the savepoint will then cause the current <code>MockDatabase</code> to be replaced with that snapshot.<br><br>
         If set to <code>false</code>, the database will "ignore" rollbacks. You'll still be able to reference any records that were processed in the corresponding history object, even if they were rolled back. This may be desirable if you want to see what happened before the rollback occurred, or to improve performance in cases where this isn't needed.<br><br>
+        Every <code>MockDml.Database</code>, including a copy from <code>snapshot()</code>, reads and sets <code>MockDatabase.Dml.resetOnRollback</code>, so setting it on a copy changes the live setting.<br><br>
         Deprecated: use <code>MockDatabase.Dml.resetOnRollback</code>. Removed in <code>v5.0.0</code>.
       </td>
     </tr>
@@ -96,7 +97,7 @@ Assert.isTrue(MockDatabase.Dml.INSERTED?.wasProcessed(acc), 'Account was not ins
 
 - `MockDml.Database snapshot()`
 
-This method returns a copy of the current `MockDatabase`, using JSON-serialization. Changes to this snapshot object will not mutate the database object that generated it, and vice-versa.
+This method returns a copy of the current `MockDatabase`, using JSON-serialization. Changes to this snapshot object will not mutate the database object that generated it, and vice-versa. The exception is `resetOnRollback`, which every copy shares with `MockDatabase.Dml`.
 
 Example:
 
