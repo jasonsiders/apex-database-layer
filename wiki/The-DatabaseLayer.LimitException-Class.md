@@ -31,17 +31,17 @@ try {
 
 ## What's Checked
 
-| Operation                                                                                              | Limits checked                                                      |
-| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| `query`, `aggregateQuery`, `countQuery`, `getQueryLocator`                                             | SOQL queries, and an aggregate query for each relationship subquery |
-| [`Soql.Cursor.fetch`](./The-Soql.Cursor-Class)                                                         | SOQL queries, fetch calls on Apex cursors, and query rows           |
-| `doConvert`, `doDelete`, `doInsert`, `doUndelete`, `doUpdate`, `doUpsert`, `emptyRecycleBin`           | DML statements, and DML rows                                        |
-| `setSavepoint`, `releaseSavepoint`                                                                     | DML statements                                                      |
-| [`sendEmail`](./The-Emails-Class#sendemail), [`sendEmailMessage`](./The-Emails-Class#sendemailmessage) | Email invocations                                                   |
-| [`renderEmailTemplate`](./The-Emails-Class#renderemailtemplate)                                        | SOQL queries: one per body                                          |
-| [`renderStoredEmailTemplate`](./The-Emails-Class#renderstoredemailtemplate)                            | SOQL queries: one                                                   |
+| Operation                                                                                          | Limits checked                                                      |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `query`, `aggregateQuery`, `countQuery`, `getQueryLocator`                                         | SOQL queries, and an aggregate query for each relationship subquery |
+| [`Soql.Cursor.fetch`](./The-Soql.Cursor-Class)                                                     | SOQL queries, fetch calls on Apex cursors, and query rows           |
+| `doConvert`, `doDelete`, `doInsert`, `doUndelete`, `doUpdate`, `doUpsert`, `emptyRecycleBin`       | DML statements, and DML rows                                        |
+| `setSavepoint`, `releaseSavepoint`                                                                 | DML statements                                                      |
+| [`sendEmail`](./The-Emails-Class#sendemail), [`sendDraftEmail`](./The-Emails-Class#senddraftemail) | Email invocations                                                   |
+| [`renderEmailTemplate`](./The-Emails-Class#renderemailtemplate)                                    | SOQL queries: one per body                                          |
+| [`renderStoredEmailTemplate`](./The-Emails-Class#renderstoredemailtemplate)                        | SOQL queries: one                                                   |
 
-`sendEmail` and `sendEmailMessage` are checked even with an empty list, since an empty call to either still spends an email invocation. `sendEmailMessage` also throws `Too many emails for request.` for more than 10 drafts in one call, which the platform rejects with an uncatchable `System.LimitException`.
+`sendEmail` and `sendDraftEmail` are checked even with an empty list, since an empty call to either still spends an email invocation. `sendDraftEmail` also throws `Too many emails for request.` for more than 10 drafts in one call, which the platform rejects with an uncatchable `System.LimitException`.
 
 These aren't checked:
 

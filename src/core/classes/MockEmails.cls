@@ -105,8 +105,8 @@ global class MockEmails extends Emails {
 		global Emails.Request request { get; private set; }
 		/** @description The email being sent; SEND_EMAIL only */
 		global Messaging.Email email { get; private set; }
-		/** @description The draft being sent; SEND_EMAIL_MESSAGE only */
-		global Id emailMessageId { get; private set; }
+		/** @description The draft being sent; SEND_DRAFT_EMAIL only */
+		global Id draftId { get; private set; }
 
 		/**
 		 * @description An attempt of a reserve or render, which has one attempt per call
@@ -129,11 +129,11 @@ global class MockEmails extends Emails {
 		/**
 		 * @description An attempt to send one draft
 		 * @param request The operation's request
-		 * @param emailMessageId The draft being sent
+		 * @param draftId The draft being sent
 		 */
-		private Attempt(Emails.Request request, Id emailMessageId) {
+		private Attempt(Emails.Request request, Id draftId) {
 			this(request);
-			this.emailMessageId = emailMessageId;
+			this.draftId = draftId;
 		}
 	}
 
@@ -156,18 +156,18 @@ global class MockEmails extends Emails {
 		/** @description The emails that sent to each target object, by the recipients at send time */
 		private final Map<Id, List<Messaging.Email>> emailsByTargetObjectId;
 		/** @description Each draft's result, including failures, keyed by its EmailMessage Id */
-		private final Map<Id, Emails.SendEmailResult> resultsByEmailMessageId;
+		private final Map<Id, Emails.SendEmailResult> resultsByDraftId;
 
 		/** @description Private, since callers read the only one from MockEmails.SENT */
 		private EmailHistory() {
 			this.sentEmails = new List<Messaging.Email>{};
 			this.emailsByAddress = new Map<String, List<Messaging.Email>>{};
 			this.emailsByTargetObjectId = new Map<Id, List<Messaging.Email>>{};
-			this.resultsByEmailMessageId = new Map<Id, Emails.SendEmailResult>{};
+			this.resultsByDraftId = new Map<Id, Emails.SendEmailResult>{};
 		}
 
 		/**
-		 * @description Gets every Messaging.Email that sent; drafts are in getEmailMessageResult instead
+		 * @description Gets every Messaging.Email that sent; drafts are in getDraftResult instead
 		 * @return The emails, in the order they sent
 		 */
 		global List<Messaging.Email> getAll() {
@@ -176,11 +176,11 @@ global class MockEmails extends Emails {
 
 		/**
 		 * @description Gets the result of a draft's send, including a failed one
-		 * @param emailMessageId The draft's EmailMessage Id
+		 * @param draftId The draft's EmailMessage Id
 		 * @return The result, or null if the draft was never sent
 		 */
-		global Emails.SendEmailResult getEmailMessageResult(Id emailMessageId) {
-			return this.resultsByEmailMessageId?.get(emailMessageId);
+		global Emails.SendEmailResult getDraftResult(Id draftId) {
+			return this.resultsByDraftId?.get(draftId);
 		}
 
 		/**
@@ -207,11 +207,11 @@ global class MockEmails extends Emails {
 
 		/**
 		 * @description Checks whether a draft sent
-		 * @param emailMessageId The draft's EmailMessage Id
+		 * @param draftId The draft's EmailMessage Id
 		 * @return True if the draft sent; false if it failed or was never sent
 		 */
-		global Boolean wasEmailMessageSent(Id emailMessageId) {
-			return this.getEmailMessageResult(emailMessageId)?.isSuccess() == true;
+		global Boolean wasDraftSent(Id draftId) {
+			return this.getDraftResult(draftId)?.isSuccess() == true;
 		}
 
 		/**
@@ -237,7 +237,7 @@ global class MockEmails extends Emails {
 			this.sentEmails?.clear();
 			this.emailsByAddress?.clear();
 			this.emailsByTargetObjectId?.clear();
-			this.resultsByEmailMessageId?.clear();
+			this.resultsByDraftId?.clear();
 		}
 
 		/**
@@ -309,8 +309,8 @@ global class MockEmails extends Emails {
 		 * @param result The attempt's result
 		 */
 		private void record(MockEmails.Attempt attempt, Emails.SendEmailResult result) {
-			if (attempt?.request?.operation == Emails.Operation.SEND_EMAIL_MESSAGE) {
-				this.recordDraft(attempt?.emailMessageId, result);
+			if (attempt?.request?.operation == Emails.Operation.SEND_DRAFT_EMAIL) {
+				this.recordDraft(attempt?.draftId, result);
 			} else if (result?.isSuccess() == true) {
 				this.recordEmail(attempt?.email);
 			}
@@ -358,12 +358,12 @@ global class MockEmails extends Emails {
 
 		/**
 		 * @description Records a draft's result, unless the draft already sent
-		 * @param emailMessageId The draft's EmailMessage Id
+		 * @param draftId The draft's EmailMessage Id
 		 * @param result The send's result
 		 */
-		private void recordDraft(Id emailMessageId, Emails.SendEmailResult result) {
-			if (this.wasEmailMessageSent(emailMessageId) == false) {
-				this.resultsByEmailMessageId?.put(emailMessageId, result);
+		private void recordDraft(Id draftId, Emails.SendEmailResult result) {
+			if (this.wasDraftSent(draftId) == false) {
+				this.resultsByDraftId?.put(draftId, result);
 			}
 		}
 	}
@@ -501,11 +501,11 @@ global class MockEmails extends Emails {
 		 * @throws System.IllegalArgumentException If the list is null
 		 * @throws System.EmailException If allOrNothing is true and any draft fails
 		 */
-		protected override List<Emails.SendEmailResult> sendEmailMessage() {
-			this.checkList(this.emailMessageIds);
+		protected override List<Emails.SendEmailResult> sendDraftEmail() {
+			this.checkList(this.draftIds);
 			List<MockEmails.Attempt> attempts = new List<MockEmails.Attempt>{};
-			for (Id emailMessageId : this.emailMessageIds) {
-				MockEmails.Attempt attempt = new MockEmails.Attempt(this, emailMessageId);
+			for (Id draftId : this.draftIds) {
+				MockEmails.Attempt attempt = new MockEmails.Attempt(this, draftId);
 				attempts?.add(attempt);
 			}
 			return this.send(attempts, 'SendEmailMessage');

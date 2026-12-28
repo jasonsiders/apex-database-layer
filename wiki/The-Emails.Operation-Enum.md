@@ -24,6 +24,6 @@ public class FailMassEmails implements MockEmails.ConditionalFailure {
 | `RESERVE_MASS_EMAIL_CAPACITY`   | [`reserveMassEmailCapacity`](./The-Emails-Class#reservemassemailcapacity)     |
 | `RESERVE_SINGLE_EMAIL_CAPACITY` | [`reserveSingleEmailCapacity`](./The-Emails-Class#reservesingleemailcapacity) |
 | `SEND_EMAIL`                    | [`sendEmail`](./The-Emails-Class#sendemail)                                   |
-| `SEND_EMAIL_MESSAGE`            | [`sendEmailMessage`](./The-Emails-Class#sendemailmessage)                     |
+| `SEND_DRAFT_EMAIL`              | [`sendDraftEmail`](./The-Emails-Class#senddraftemail)                         |
 
 [`extractInboundEmail`](./The-Emails-Class#extractinboundemail) isn't an operation, since it parses in memory and spends no limits.

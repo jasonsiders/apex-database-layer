@@ -49,4 +49,4 @@ The framework calls these methods for every [`Emails.Operation`](./The-Emails.Op
 
 **Note:** If the email operation results in a thrown exception (ie., if a send fails and `allOrNothing=true`), then the `processPostEmail` method will _**not**_ be called.
 
-**Note:** Without the _Draft Emails_ feature, `sendEmailMessage` throws a `System.UnexpectedException` that Apex can't catch, so `processEmailError` isn't called. See [`sendEmailMessage`](./The-Emails-Class#sendemailmessage).
+**Note:** Without the _Draft Emails_ feature, `sendDraftEmail` throws a `System.UnexpectedException` that Apex can't catch, so `processEmailError` isn't called. See [`sendDraftEmail`](./The-Emails-Class#senddraftemail).

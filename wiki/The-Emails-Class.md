@@ -111,14 +111,14 @@ for (Emails.SendEmailResult result : results) {
 }
 ```
 
-### `sendEmailMessage`
+### `sendDraftEmail`
 
 Sends draft `EmailMessage` records. Returns one result per draft, in the same order as the Ids. The single-draft overloads return that draft's result.
 
-- `List<Emails.SendEmailResult> sendEmailMessage(List<Id> emailMessageIds)`
-- `List<Emails.SendEmailResult> sendEmailMessage(List<Id> emailMessageIds, Boolean allOrNothing)`
-- `Emails.SendEmailResult sendEmailMessage(Id emailMessageId)`
-- `Emails.SendEmailResult sendEmailMessage(Id emailMessageId, Boolean allOrNothing)`
+- `List<Emails.SendEmailResult> sendDraftEmail(List<Id> draftIds)`
+- `List<Emails.SendEmailResult> sendDraftEmail(List<Id> draftIds, Boolean allOrNothing)`
+- `Emails.SendEmailResult sendDraftEmail(Id draftId)`
+- `Emails.SendEmailResult sendDraftEmail(Id draftId, Boolean allOrNothing)`
 
 `allOrNothing` defaults to `true`. The Salesforce docs say that `Messaging.sendEmailMessage` ignores `allOrNothing`, but the platform honors it. When `true`, one failed draft throws a `System.EmailException`, ex: `SendEmailMessage failed. First exception on row N; first error: CODE, message: []`, and none of the drafts send. When `false`, each failure comes back in its result.
 
@@ -128,7 +128,7 @@ This method needs the _Draft Emails_ feature. To turn it on, enable Email-to-Cas
 Map<String, SObjectField> fields = Schema.SObjectType.EmailMessage.fields.getMap();
 Boolean isDraftEmailEnabled = fields?.containsKey('isprivatedraft');
 if (isDraftEmailEnabled) {
-    DatabaseLayer.Emails.sendEmailMessage(draftIds);
+    DatabaseLayer.Emails.sendDraftEmail(draftIds);
 }
 ```
 
@@ -150,9 +150,9 @@ try {
 
 ### Limits
 
-- Only `sendEmail` and `sendEmailMessage` spend email invocations, which are limited to 10 per transaction. A call to either with an empty list still spends one.
+- Only `sendEmail` and `sendDraftEmail` spend email invocations, which are limited to 10 per transaction. A call to either with an empty list still spends one.
 - `renderEmailTemplate` spends one SOQL query per body, and `renderStoredEmailTemplate` spends one.
-- `sendEmailMessage` takes at most 10 drafts per call. With 11 or more, `Messaging.sendEmailMessage` throws an uncatchable `System.LimitException: Too many emails for request.`, so the framework throws a `DatabaseLayer.LimitException` with the same message first.
+- `sendDraftEmail` takes at most 10 drafts per call. With 11 or more, `Messaging.sendEmailMessage` throws an uncatchable `System.LimitException: Too many emails for request.`, so the framework throws a `DatabaseLayer.LimitException` with the same message first.
 - Before each of these calls, the framework checks the limit, and throws a [`DatabaseLayer.LimitException`](./The-DatabaseLayer.LimitException-Class) if the call would exceed it.
 
 ### Failed Sends

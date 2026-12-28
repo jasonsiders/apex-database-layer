@@ -2,7 +2,7 @@ This class records the emails and drafts that [`MockEmails`](./The-MockEmails-Cl
 
 This type cannot be manually constructed. Read it from the `MockEmails.SENT` static property, and clear it with [`MockEmails.eraseHistory()`](./The-MockEmails-Class#erasehistory).
 
-Emails that `sendEmail` sent are recorded in order. Emails that failed, and emails from an `allOrNothing` send that threw, are not recorded. Drafts that `sendEmailMessage` processed are recorded by their `EmailMessage` Id, with their result, including failed ones.
+Emails that `sendEmail` sent are recorded in order. Emails that failed, and emails from an `allOrNothing` send that threw, are not recorded. Drafts that `sendDraftEmail` processed are recorded by their `EmailMessage` Id, with their result, including failed ones.
 
 Like Salesforce, the history records each email's recipients when it sends. If a test changes an email and sends it again, `getSentTo` and `wasSentTo` find each send by the recipients it had. The history returns your `Messaging.Email` objects, though, not copies, since Apex can't clone them: an email changed after a send reads its new values.
 
@@ -12,7 +12,7 @@ Like Salesforce, the history records each email's recipients when it sends. If a
 
 #### `getAll`
 
-Returns every `Messaging.Email` that sent, in the order they sent. Drafts aren't included; use `getEmailMessageResult` or `wasEmailMessageSent` instead.
+Returns every `Messaging.Email` that sent, in the order they sent. Drafts aren't included; use `getDraftResult` or `wasDraftSent` instead.
 
 - `List<Messaging.Email> getAll()`
 
@@ -22,14 +22,14 @@ DatabaseLayer.Emails.sendEmail(emailsToSend);
 Assert.areEqual(emailsToSend, MockEmails.SENT.getAll(), 'Did not send the emails');
 ```
 
-#### `getEmailMessageResult`
+#### `getDraftResult`
 
 Returns the result of a draft's send, including a failed one. Returns `null` if the draft was never sent. Once a draft sends, a later failed send of it doesn't replace its result.
 
-- `Emails.SendEmailResult getEmailMessageResult(Id emailMessageId)`
+- `Emails.SendEmailResult getDraftResult(Id draftId)`
 
 ```apex
-Emails.SendEmailResult result = MockEmails.SENT.getEmailMessageResult(draftId);
+Emails.SendEmailResult result = MockEmails.SENT.getDraftResult(draftId);
 Assert.isFalse(result?.isSuccess(), 'Draft did not fail');
 ```
 
@@ -45,14 +45,14 @@ List<Messaging.Email> sentToJane = MockEmails.SENT.getSentTo('jdoe@example.com')
 Assert.areEqual(1, sentToJane.size(), 'Wrong # of emails');
 ```
 
-#### `wasEmailMessageSent`
+#### `wasDraftSent`
 
 Determines if a draft sent. Returns `false` if the draft failed, or was never sent.
 
-- `Boolean wasEmailMessageSent(Id emailMessageId)`
+- `Boolean wasDraftSent(Id draftId)`
 
 ```apex
-Assert.isTrue(MockEmails.SENT.wasEmailMessageSent(draftId), 'Did not send the draft');
+Assert.isTrue(MockEmails.SENT.wasDraftSent(draftId), 'Did not send the draft');
 ```
 
 #### `wasSentTo`

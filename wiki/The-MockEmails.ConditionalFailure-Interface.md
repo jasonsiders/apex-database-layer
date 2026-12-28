@@ -18,7 +18,7 @@ Failures in `MockEmails.FAILURES` are checked in order, and the first error retu
 
 | Operation                                                      | Effect of an error                                                                                                                                                          |
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SEND_EMAIL`, `SEND_EMAIL_MESSAGE`                             | If `allOrNothing == true`, throws a `System.EmailException` with the error's code and message, and nothing sends. Else, the email's or draft's result fails with the error. |
+| `SEND_EMAIL`, `SEND_DRAFT_EMAIL`                               | If `allOrNothing == true`, throws a `System.EmailException` with the error's code and message, and nothing sends. Else, the email's or draft's result fails with the error. |
 | `RENDER_EMAIL_TEMPLATE`                                        | Every body's result fails, with an error that copies the error's code and message.                                                                                          |
 | `RENDER_STORED_EMAIL_TEMPLATE`                                 | Throws a `System.EmailTemplateRenderException` with the error's code and message, ex: `UNKNOWN_EXCEPTION: Failed by MockEmails.shouldFail()`.                               |
 | `RESERVE_MASS_EMAIL_CAPACITY`, `RESERVE_SINGLE_EMAIL_CAPACITY` | Throws `System.HandledException: The daily limit for the org would be exceeded by this request`, whatever the error.                                                        |

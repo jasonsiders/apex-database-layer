@@ -5,18 +5,18 @@ This type cannot be manually constructed, and all of its properties are read-onl
 | Operation                                                      | Attempts                     |
 | -------------------------------------------------------------- | ---------------------------- |
 | `SEND_EMAIL`                                                   | One per email                |
-| `SEND_EMAIL_MESSAGE`                                           | One per draft                |
+| `SEND_DRAFT_EMAIL`                                             | One per draft                |
 | `RENDER_EMAIL_TEMPLATE`                                        | One per call, for all bodies |
 | `RENDER_STORED_EMAIL_TEMPLATE`                                 | One per call                 |
 | `RESERVE_MASS_EMAIL_CAPACITY`, `RESERVE_SINGLE_EMAIL_CAPACITY` | One per call                 |
 
 ## Properties
 
-| Property Name  | Data Type                                    | Details                                                                                                                                                           |
-| -------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| email          | Messaging.Email                              | The email being sent. Only present in a `SEND_EMAIL` operation. Cast it to `Messaging.SingleEmailMessage` or `Messaging.MassEmailMessage` to read its recipients. |
-| emailMessageId | Id                                           | The draft being sent. Only present in a `SEND_EMAIL_MESSAGE` operation.                                                                                           |
-| request        | [Emails.Request](./The-Emails.Request-Class) | The operation's request, ex: to check its `operation`, or its parameters. This is always present.                                                                 |
+| Property Name | Data Type                                    | Details                                                                                                                                                           |
+| ------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| email         | Messaging.Email                              | The email being sent. Only present in a `SEND_EMAIL` operation. Cast it to `Messaging.SingleEmailMessage` or `Messaging.MassEmailMessage` to read its recipients. |
+| draftId       | Id                                           | The draft being sent. Only present in a `SEND_DRAFT_EMAIL` operation.                                                                                             |
+| request       | [Emails.Request](./The-Emails.Request-Class) | The operation's request, ex: to check its `operation`, or its parameters. This is always present.                                                                 |
 
 ## Example
 

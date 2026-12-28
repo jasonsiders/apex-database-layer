@@ -83,7 +83,7 @@ private class EmailsTest {
 
 		Test.startTest();
 		try {
-			DatabaseLayer.Emails.sendEmailMessage(draftIds, false);
+			DatabaseLayer.Emails.sendDraftEmail(draftIds, false);
 			Assert.fail('Did not throw a DatabaseLayer.LimitException');
 		} catch (DatabaseLayer.LimitException error) {
 			caught = error;
@@ -115,13 +115,13 @@ private class EmailsTest {
 	}
 
 	@IsTest
-	private static void shouldWrapEachSendEmailMessageResult() {
+	private static void shouldWrapEachSendDraftEmailResult() {
 		// Without Draft Emails, Messaging.sendEmailMessage throws an uncatchable System.UnexpectedException
 		if (EmailsTest.isDraftEmailEnabled()) {
 			List<Id> draftIds = EmailsTest.insertDrafts();
 
 			Test.startTest();
-			List<Emails.SendEmailResult> results = DatabaseLayer.Emails.sendEmailMessage(draftIds, false);
+			List<Emails.SendEmailResult> results = DatabaseLayer.Emails.sendDraftEmail(draftIds, false);
 			Test.stopTest();
 
 			Assert.areEqual(2, results?.size(), 'Wrong # of results');
@@ -140,8 +140,8 @@ private class EmailsTest {
 
 			Test.startTest();
 			try {
-				// The docs say sendEmailMessage ignores allOrNothing, but it doesn't
-				DatabaseLayer.Emails.sendEmailMessage(draftIds);
+				// The docs say Messaging.sendEmailMessage ignores allOrNothing, but it doesn't
+				DatabaseLayer.Emails.sendDraftEmail(draftIds);
 				Assert.fail('Did not throw a System.EmailException');
 			} catch (System.EmailException error) {
 				caught = error;
@@ -163,7 +163,7 @@ private class EmailsTest {
 
 		Test.startTest();
 		try {
-			DatabaseLayer.Emails.sendEmailMessage(draftIds, false);
+			DatabaseLayer.Emails.sendDraftEmail(draftIds, false);
 			Assert.fail('Did not throw a DatabaseLayer.LimitException');
 		} catch (DatabaseLayer.LimitException expected) {
 			// As expected...

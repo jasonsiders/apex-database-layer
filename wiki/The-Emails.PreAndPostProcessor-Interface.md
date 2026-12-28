@@ -38,7 +38,7 @@ Once this method runs, the framework will re-throw the Exception. If this is not
 
 Note: This method does not handle sends with `allOrNothing` set to `false`, since failures there do not yield an Exception. To handle these, use the `processPostEmail` method and the `isSuccess()` method on the [`Emails.SendEmailResult`](./The-Emails.SendEmailResult-Class) objects.
 
-Note: Without the _Draft Emails_ feature, `sendEmailMessage` throws a `System.UnexpectedException` that Apex can't catch, so this method isn't called. See [`sendEmailMessage`](./The-Emails-Class#sendemailmessage).
+Note: Without the _Draft Emails_ feature, `sendDraftEmail` throws a `System.UnexpectedException` that Apex can't catch, so this method isn't called. See [`sendDraftEmail`](./The-Emails-Class#senddraftemail).
 
 - `void processEmailError(Emails.Request request, Exception error)`
 
@@ -63,4 +63,4 @@ Note: This method is not called if the email operation yields a thrown exception
 | `RENDER_EMAIL_TEMPLATE`                                        | List&lt;[Emails.RenderEmailTemplateBodyResult](./The-Emails.RenderEmailTemplateBodyResult-Class)&gt; |
 | `RENDER_STORED_EMAIL_TEMPLATE`                                 | `Messaging.SingleEmailMessage`                                                                       |
 | `RESERVE_MASS_EMAIL_CAPACITY`, `RESERVE_SINGLE_EMAIL_CAPACITY` | `null`                                                                                               |
-| `SEND_EMAIL`, `SEND_EMAIL_MESSAGE`                             | List&lt;[Emails.SendEmailResult](./The-Emails.SendEmailResult-Class)&gt;                             |
+| `SEND_EMAIL`, `SEND_DRAFT_EMAIL`                               | List&lt;[Emails.SendEmailResult](./The-Emails.SendEmailResult-Class)&gt;                             |

@@ -1,6 +1,6 @@
 Represents the result of sending one email, or one draft.
 
-This class wraps `Messaging.SendEmailResult`, whose errors tests can't set. [`sendEmail`](./The-Emails-Class#sendemail) and [`sendEmailMessage`](./The-Emails-Class#sendemailmessage) return one result per email or draft, in the same order as their input.
+This class wraps `Messaging.SendEmailResult`, whose errors tests can't set. [`sendEmail`](./The-Emails-Class#sendemail) and [`sendDraftEmail`](./The-Emails-Class#senddraftemail) return one result per email or draft, in the same order as their input.
 
 ## Properties
 

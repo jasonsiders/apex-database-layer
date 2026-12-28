@@ -232,14 +232,14 @@ private class MockEmailsTest {
 		Id draftId = MockRecord.initRecordId(EmailMessage.SObjectType);
 		List<Id> draftIds = new List<Id>{ draftId };
 		DatabaseLayer.Emails.sendEmail(emails);
-		DatabaseLayer.Emails.sendEmailMessage(draftIds);
+		DatabaseLayer.Emails.sendDraftEmail(draftIds);
 
 		Test.startTest();
 		MockEmails.eraseHistory();
 		Test.stopTest();
 
 		Assert.isTrue(MockEmails.SENT.getAll()?.isEmpty(), 'Did not erase emails');
-		Assert.isNull(MockEmails.SENT.getEmailMessageResult(draftId), 'Did not erase drafts');
+		Assert.isNull(MockEmails.SENT.getDraftResult(draftId), 'Did not erase drafts');
 	}
 
 	@IsTest
@@ -248,13 +248,13 @@ private class MockEmailsTest {
 		List<Id> draftIds = new List<Id>{ draftId };
 
 		Test.startTest();
-		List<Emails.SendEmailResult> results = DatabaseLayer.Emails.sendEmailMessage(draftIds);
+		List<Emails.SendEmailResult> results = DatabaseLayer.Emails.sendDraftEmail(draftIds);
 		Test.stopTest();
 
 		Assert.areEqual(1, results?.size(), 'Wrong # of results');
 		Assert.isTrue(results?.get(0)?.isSuccess(), 'Did not succeed');
-		Assert.areEqual(results?.get(0), MockEmails.SENT.getEmailMessageResult(draftId), 'Wrong result');
-		Assert.isTrue(MockEmails.SENT.wasEmailMessageSent(draftId), 'Did not send the draft');
+		Assert.areEqual(results?.get(0), MockEmails.SENT.getDraftResult(draftId), 'Wrong result');
+		Assert.isTrue(MockEmails.SENT.wasDraftSent(draftId), 'Did not send the draft');
 		Assert.isTrue(MockEmails.SENT.getAll()?.isEmpty(), 'Recorded a draft as a Messaging.Email');
 	}
 
@@ -263,11 +263,11 @@ private class MockEmailsTest {
 		Id draftId = MockRecord.initRecordId(EmailMessage.SObjectType);
 
 		Test.startTest();
-		Emails.SendEmailResult result = DatabaseLayer.Emails.sendEmailMessage(draftId);
+		Emails.SendEmailResult result = DatabaseLayer.Emails.sendDraftEmail(draftId);
 		Test.stopTest();
 
 		Assert.isTrue(result?.isSuccess(), 'Did not succeed');
-		Assert.isTrue(MockEmails.SENT.wasEmailMessageSent(draftId), 'Did not send the draft');
+		Assert.isTrue(MockEmails.SENT.wasDraftSent(draftId), 'Did not send the draft');
 	}
 
 	@IsTest
@@ -276,11 +276,11 @@ private class MockEmailsTest {
 		MockEmails.shouldFail();
 
 		Test.startTest();
-		Emails.SendEmailResult result = DatabaseLayer.Emails.sendEmailMessage(draftId, false);
+		Emails.SendEmailResult result = DatabaseLayer.Emails.sendDraftEmail(draftId, false);
 		Test.stopTest();
 
 		Assert.isFalse(result?.isSuccess(), 'Did not fail');
-		Assert.isFalse(MockEmails.SENT.wasEmailMessageSent(draftId), 'Sent the failing draft');
+		Assert.isFalse(MockEmails.SENT.wasDraftSent(draftId), 'Sent the failing draft');
 	}
 
 	@IsTest
@@ -292,7 +292,7 @@ private class MockEmailsTest {
 		}
 
 		Test.startTest();
-		List<Emails.SendEmailResult> results = DatabaseLayer.Emails.sendEmailMessage(draftIds);
+		List<Emails.SendEmailResult> results = DatabaseLayer.Emails.sendDraftEmail(draftIds);
 		Test.stopTest();
 
 		Assert.areEqual(10, results?.size(), 'Wrong # of results');
@@ -302,16 +302,16 @@ private class MockEmailsTest {
 	private static void shouldKeepADraftsSuccessAfterAFailedRetry() {
 		Id draftId = MockRecord.initRecordId(EmailMessage.SObjectType);
 		List<Id> draftIds = new List<Id>{ draftId };
-		DatabaseLayer.Emails.sendEmailMessage(draftIds);
+		DatabaseLayer.Emails.sendDraftEmail(draftIds);
 		MockEmails.shouldFail();
 
 		Test.startTest();
-		DatabaseLayer.Emails.sendEmailMessage(draftIds, false);
+		DatabaseLayer.Emails.sendDraftEmail(draftIds, false);
 		Test.stopTest();
 
-		Boolean draftSent = MockEmails.SENT.wasEmailMessageSent(draftId);
+		Boolean draftSent = MockEmails.SENT.wasDraftSent(draftId);
 		Assert.isTrue(draftSent, 'Forgot that the draft sent');
-		Emails.SendEmailResult result = MockEmails.SENT.getEmailMessageResult(draftId);
+		Emails.SendEmailResult result = MockEmails.SENT.getDraftResult(draftId);
 		Assert.isTrue(result?.isSuccess(), 'Replaced the successful result');
 	}
 
@@ -324,12 +324,12 @@ private class MockEmailsTest {
 		List<Id> draftIds = new List<Id>{ passingId, failingId };
 
 		Test.startTest();
-		DatabaseLayer.Emails.sendEmailMessage(draftIds, false);
+		DatabaseLayer.Emails.sendDraftEmail(draftIds, false);
 		Test.stopTest();
 
-		Assert.isTrue(MockEmails.SENT.wasEmailMessageSent(passingId), 'Did not send the passing draft');
-		Assert.isFalse(MockEmails.SENT.wasEmailMessageSent(failingId), 'Sent the failing draft');
-		Emails.SendEmailResult failedResult = MockEmails.SENT.getEmailMessageResult(failingId);
+		Assert.isTrue(MockEmails.SENT.wasDraftSent(passingId), 'Did not send the passing draft');
+		Assert.isFalse(MockEmails.SENT.wasDraftSent(failingId), 'Sent the failing draft');
+		Emails.SendEmailResult failedResult = MockEmails.SENT.getDraftResult(failingId);
 		Assert.isFalse(failedResult?.isSuccess(), 'Did not record the failed result');
 	}
 
@@ -348,7 +348,7 @@ private class MockEmailsTest {
 
 		Test.startTest();
 		try {
-			DatabaseLayer.Emails.sendEmailMessage(draftIds);
+			DatabaseLayer.Emails.sendDraftEmail(draftIds);
 			Assert.fail('Did not throw a System.EmailException');
 		} catch (System.EmailException error) {
 			caught = error;
@@ -356,7 +356,7 @@ private class MockEmailsTest {
 		Test.stopTest();
 
 		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
-		Assert.isNull(MockEmails.SENT.getEmailMessageResult(passingId), 'Recorded a draft from a failed send');
+		Assert.isNull(MockEmails.SENT.getDraftResult(passingId), 'Recorded a draft from a failed send');
 	}
 
 	@IsTest
@@ -365,7 +365,7 @@ private class MockEmailsTest {
 
 		Test.startTest();
 		try {
-			DatabaseLayer.Emails.sendEmailMessage((List<Id>) null);
+			DatabaseLayer.Emails.sendDraftEmail((List<Id>) null);
 			Assert.fail('Did not throw a System.IllegalArgumentException');
 		} catch (System.IllegalArgumentException error) {
 			caught = error;
@@ -582,7 +582,7 @@ private class MockEmailsTest {
 
 		Test.startTest();
 		DatabaseLayer.Emails.sendEmail(emailsToSend);
-		DatabaseLayer.Emails.sendEmailMessage(draftIds);
+		DatabaseLayer.Emails.sendDraftEmail(draftIds);
 		DatabaseLayer.Emails.reserveSingleEmailCapacity(1);
 		Test.stopTest();
 
@@ -592,9 +592,9 @@ private class MockEmailsTest {
 		Assert.areEqual(email, sendAttempt?.email, 'Wrong email');
 		Emails.Message message = sendAttempt?.request?.emails?.get(0);
 		Assert.areEqual(email, message?.toMessagingType(), 'Did not wrap the email in the request');
-		Assert.isNull(sendAttempt?.emailMessageId, 'Set a draft on an email');
+		Assert.isNull(sendAttempt?.draftId, 'Set a draft on an email');
 		MockEmails.Attempt draftAttempt = recorder.attempts?.get(1);
-		Assert.areEqual(draftId, draftAttempt?.emailMessageId, 'Wrong draft');
+		Assert.areEqual(draftId, draftAttempt?.draftId, 'Wrong draft');
 		Assert.isNull(draftAttempt?.email, 'Set an email on a draft');
 		MockEmails.Attempt reserveAttempt = recorder.attempts?.get(2);
 		Assert.areEqual(1, reserveAttempt?.request?.amountReserved, 'Wrong amount reserved');
@@ -665,14 +665,14 @@ private class MockEmailsTest {
 	/** @description Fails one draft */
 	private class DraftFailure implements MockEmails.ConditionalFailure {
 		/** @description The draft to fail */
-		private Id emailMessageId;
+		private Id draftId;
 
 		/**
 		 * @description Fails one draft
-		 * @param emailMessageId The draft to fail
+		 * @param draftId The draft to fail
 		 */
-		private DraftFailure(Id emailMessageId) {
-			this.emailMessageId = emailMessageId;
+		private DraftFailure(Id draftId) {
+			this.draftId = draftId;
 		}
 
 		/**
@@ -681,7 +681,7 @@ private class MockEmailsTest {
 		 * @return The error, or null
 		 */
 		public Messaging.SendEmailError checkFailure(MockEmails.Attempt attempt) {
-			Boolean isMatch = attempt?.emailMessageId == this.emailMessageId;
+			Boolean isMatch = attempt?.draftId == this.draftId;
 			return isMatch ? MockEmailsTest.initFailure() : null;
 		}
 	}

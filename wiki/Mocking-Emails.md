@@ -8,7 +8,7 @@ Tests that send real email depend on the org they run in:
 - When the org's email deliverability is off, sends fail with `NO_SINGLE_MAIL_PERMISSION`, and `reserveSingleEmailCapacity` and `reserveMassEmailCapacity` throw a `System.NoAccessException`.
 - With Enhanced Email, each send inserts `EmailMessage` records. A later insert of a setup object, ex: a `User`, in the same test fails with `MIXED_DML_OPERATION`, unless it's wrapped in `System.runAs`.
 - When Compliance BCC is on, sends with Bcc addresses fail with `BCC_NOT_ALLOWED_IF_BCC_COMPLIANCE_ENABLED`.
-- `sendEmailMessage` needs the _Draft Emails_ feature. Without it, it throws a `System.UnexpectedException` that no test can catch.
+- `sendDraftEmail` needs the _Draft Emails_ feature. Without it, it throws a `System.UnexpectedException` that no test can catch.
 - Without Enhanced Email, a test has no records to query for what it sent. `Limits.getEmailInvocations()` only counts the calls.
 
 `MockEmails` records what was sent, without sending it, and can simulate each of these failures on demand.
@@ -59,12 +59,12 @@ List<Messaging.Email> sentToJane = MockEmails.SENT.getSentTo('jdoe@example.com')
 Boolean wasContactEmailed = MockEmails.SENT.wasSentTo(contact?.Id);
 ```
 
-Drafts sent with `sendEmailMessage` are recorded by their `EmailMessage` Id, with their result. Drafts don't need to exist, since the mock doesn't read them:
+Drafts sent with `sendDraftEmail` are recorded by their `EmailMessage` Id, with their result. Drafts don't need to exist, since the mock doesn't read them:
 
 ```apex
 Id draftId = MockRecord.initRecordId(EmailMessage.SObjectType);
-DatabaseLayer.Emails.sendEmailMessage(new List<Id>{ draftId });
-Assert.isTrue(MockEmails.SENT.wasEmailMessageSent(draftId), 'Did not send the draft');
+DatabaseLayer.Emails.sendDraftEmail(new List<Id>{ draftId });
+Assert.isTrue(MockEmails.SENT.wasDraftSent(draftId), 'Did not send the draft');
 ```
 
 ## Simulating Failures

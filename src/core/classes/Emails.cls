@@ -204,58 +204,58 @@ global inherited sharing virtual class Emails {
 	}
 
 	/**
-	 * @description Mirrors Messaging.sendEmailMessage(emailMessageIds), which is all or nothing
+	 * @description Mirrors Messaging.sendEmailMessage(draftIds), which is all or nothing
 	 * Without Draft Emails, Messaging.sendEmailMessage throws an uncatchable System.UnexpectedException
-	 * @param emailMessageIds The draft EmailMessage records to send
+	 * @param draftIds The draft EmailMessage records to send
 	 * @return One result per draft, in the same order as the Ids
 	 * @throws System.EmailException When any draft fails, in which case none send
 	 * @throws DatabaseLayer.LimitException When the send would exceed the email invocation limit
 	 */
-	global List<Emails.SendEmailResult> sendEmailMessage(List<Id> emailMessageIds) {
-		return this.sendEmailMessage(emailMessageIds, true);
+	global List<Emails.SendEmailResult> sendDraftEmail(List<Id> draftIds) {
+		return this.sendDraftEmail(draftIds, true);
 	}
 
 	/**
-	 * @description Mirrors Messaging.sendEmailMessage(emailMessageIds, allOrNothing)
+	 * @description Mirrors Messaging.sendEmailMessage(draftIds, allOrNothing)
 	 * The docs say allOrNothing is ignored, but the platform honors it
 	 * Without Draft Emails, Messaging.sendEmailMessage throws an uncatchable System.UnexpectedException
-	 * @param emailMessageIds The draft EmailMessage records to send
+	 * @param draftIds The draft EmailMessage records to send
 	 * @param allOrNothing Whether one failure fails, and sends, none of the drafts
 	 * @return One result per draft, in the same order as the Ids
 	 * @throws System.EmailException When allOrNothing is true and any draft fails
 	 * @throws DatabaseLayer.LimitException When the send would exceed the email invocation limit
 	 */
-	global List<Emails.SendEmailResult> sendEmailMessage(List<Id> emailMessageIds, Boolean allOrNothing) {
-		Emails.Request request = this.initRequest(Emails.Operation.SEND_EMAIL_MESSAGE);
+	global List<Emails.SendEmailResult> sendDraftEmail(List<Id> draftIds, Boolean allOrNothing) {
+		Emails.Request request = this.initRequest(Emails.Operation.SEND_DRAFT_EMAIL);
 		request.allOrNothing = allOrNothing;
-		request.emailMessageIds = emailMessageIds;
+		request.draftIds = draftIds;
 		return (List<Emails.SendEmailResult>) request?.process();
 	}
 
 	/**
-	 * @description Sends one draft, like sendEmailMessage(emailMessageIds), which is all or nothing
+	 * @description Sends one draft, like sendDraftEmail(draftIds), which is all or nothing
 	 * Without Draft Emails, Messaging.sendEmailMessage throws an uncatchable System.UnexpectedException
-	 * @param emailMessageId The draft EmailMessage record to send
+	 * @param draftId The draft EmailMessage record to send
 	 * @return The result for the draft
 	 * @throws System.EmailException When the draft fails
 	 * @throws DatabaseLayer.LimitException When the send would exceed the email invocation limit
 	 */
-	global Emails.SendEmailResult sendEmailMessage(Id emailMessageId) {
-		return this.sendEmailMessage(emailMessageId, true);
+	global Emails.SendEmailResult sendDraftEmail(Id draftId) {
+		return this.sendDraftEmail(draftId, true);
 	}
 
 	/**
-	 * @description Sends one draft, like sendEmailMessage(emailMessageIds, allOrNothing)
+	 * @description Sends one draft, like sendDraftEmail(draftIds, allOrNothing)
 	 * Without Draft Emails, Messaging.sendEmailMessage throws an uncatchable System.UnexpectedException
-	 * @param emailMessageId The draft EmailMessage record to send
+	 * @param draftId The draft EmailMessage record to send
 	 * @param allOrNothing Whether a failure throws, instead of returning in the result
 	 * @return The result for the draft
 	 * @throws System.EmailException When allOrNothing is true and the draft fails
 	 * @throws DatabaseLayer.LimitException When the send would exceed the email invocation limit
 	 */
-	global Emails.SendEmailResult sendEmailMessage(Id emailMessageId, Boolean allOrNothing) {
-		List<Id> emailMessageIds = new List<Id>{ emailMessageId };
-		return this.sendEmailMessage(emailMessageIds, allOrNothing)?.get(0);
+	global Emails.SendEmailResult sendDraftEmail(Id draftId, Boolean allOrNothing) {
+		List<Id> draftIds = new List<Id>{ draftId };
+		return this.sendDraftEmail(draftIds, allOrNothing)?.get(0);
 	}
 
 	/**
@@ -405,7 +405,7 @@ global inherited sharing virtual class Emails {
 		RESERVE_MASS_EMAIL_CAPACITY,
 		RESERVE_SINGLE_EMAIL_CAPACITY,
 		SEND_EMAIL,
-		SEND_EMAIL_MESSAGE
+		SEND_DRAFT_EMAIL
 	}
 
 	/** @description Plugin hooks that run before, after, and on failure of each email operation */
@@ -596,8 +596,8 @@ global inherited sharing virtual class Emails {
 		global Messaging.AttachmentRetrievalOption attachmentRetrievalOption { get; protected set; }
 		/** @description The texts to merge; renderEmailTemplate only */
 		global List<String> bodies { get; protected set; }
-		/** @description The draft EmailMessage records to send; sendEmailMessage only */
-		global List<Id> emailMessageIds { get; protected set; }
+		/** @description The draft EmailMessage records to send; sendDraftEmail only */
+		global List<Id> draftIds { get; protected set; }
 		/** @description The single and mass emails to send, each wrapped so logs leave out its bodies; sendEmail only */
 		global List<Emails.Message> emails { get; protected set; }
 		/** @description The email template to render; renderStoredEmailTemplate only */
@@ -704,9 +704,9 @@ global inherited sharing virtual class Emails {
 		 * @description Calls Messaging.sendEmailMessage; virtual so MockEmails can simulate it
 		 * @return One result per draft
 		 */
-		protected virtual List<Emails.SendEmailResult> sendEmailMessage() {
+		protected virtual List<Emails.SendEmailResult> sendDraftEmail() {
 			List<Messaging.SendEmailResult> nativeResults = Messaging.sendEmailMessage(
-				this.emailMessageIds,
+				this.draftIds,
 				this.allOrNothing
 			);
 			return this.wrap(nativeResults);
@@ -719,7 +719,7 @@ global inherited sharing virtual class Emails {
 		 */
 		private void checkLimits() {
 			switch on this.operation {
-				when SEND_EMAIL, SEND_EMAIL_MESSAGE {
+				when SEND_EMAIL, SEND_DRAFT_EMAIL {
 					DatabaseLayer.Utils.Limits.checkEmailInvocations();
 					this.checkDraftCount();
 				}
@@ -738,7 +738,7 @@ global inherited sharing virtual class Emails {
 		 * @throws DatabaseLayer.LimitException When there are more than 10 drafts
 		 */
 		private void checkDraftCount() {
-			Integer numDrafts = this.emailMessageIds?.size() ?? 0;
+			Integer numDrafts = this.draftIds?.size() ?? 0;
 			// Unqualified, since Apex ignores case, so the emails property hides the Emails class
 			if (numDrafts > MAX_DRAFTS_PER_SEND) {
 				DatabaseLayer.LimitException error = new DatabaseLayer.LimitException('Too many emails for request.');
@@ -768,8 +768,8 @@ global inherited sharing virtual class Emails {
 				when SEND_EMAIL {
 					results = this.sendEmail();
 				}
-				when SEND_EMAIL_MESSAGE {
-					results = this.sendEmailMessage();
+				when SEND_DRAFT_EMAIL {
+					results = this.sendDraftEmail();
 				}
 			}
 			return results;
