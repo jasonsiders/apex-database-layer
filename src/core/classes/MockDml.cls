@@ -2,64 +2,119 @@
 @IsTest
 global class MockDml extends Dml {
 	// **** CONSTANTS **** //
-	/** @description Checked against every record in order; the first one that returns an error fails the record */
-	global static final List<MockDml.ConditionalFailure> FAILURES;
-	/** @description Every savepoint set in this transaction, so tests can check which were released or rolled back */
-	global static final MockDml.SavepointHistory SAVEPOINTS;
 	/** @description The platform gives each published event a unique value in this field, in place of an Id */
 	private static final String EVENT_UUID_FIELD;
 	/** @description The error for each operation that needs a record Id, keyed by operation */
 	private static final Map<Dml.Operation, String> MISSING_ID_ERRORS;
 
 	// **** MEMBERS **** //
-	/** @description Every simulated DML operation; eraseAllHistories and rollbacks replace it */
-	global static MockDml.Database MockDatabase { get; private set; }
-	/** @description Lead conversions in the current MockDatabase */
+	/**
+	 * @description Deprecated: use the histories in `MockDatabase.Dml` instead; it will be removed in v5.0.0
+	 * Every simulated DML operation; eraseAllHistories and rollbacks replace it
+	 */
+	global static MockDml.Database MockDatabase {
+		get {
+			return MockDml.state?.histories;
+		}
+	}
+	/**
+	 * @description Deprecated: use `MockDatabase.Dml.FAILURES` instead, which this returns; it will be removed in v5.0.0
+	 * Checked against every record in order; the first one that returns an error fails the record
+	 */
+	global static final List<MockDml.ConditionalFailure> FAILURES {
+		get {
+			return MockDml.state?.FAILURES;
+		}
+	}
+	/**
+	 * @description Deprecated: use `MockDatabase.Dml.SAVEPOINTS` instead, which this returns; it will be removed in v5.0.0
+	 * Every savepoint set in this transaction, so tests can check which were released or rolled back
+	 */
+	global static final MockDml.SavepointHistory SAVEPOINTS {
+		get {
+			return MockDml.state?.SAVEPOINTS;
+		}
+	}
+	/**
+	 * @description Deprecated: use `MockDatabase.Dml.CONVERTED` instead, which this returns; it will be removed in v5.0.0
+	 * Lead conversions in the current MockDatabase
+	 */
 	global static final MockDml.RecordHistory CONVERTED {
 		get {
 			return MockDml.MockDatabase?.converted;
 		}
 	}
-	/** @description Deletes in the current MockDatabase */
+	/**
+	 * @description Deprecated: use `MockDatabase.Dml.DELETED` instead, which this returns; it will be removed in v5.0.0
+	 * Deletes in the current MockDatabase
+	 */
 	global static final MockDml.RecordHistory DELETED {
 		get {
 			return MockDml.MockDatabase?.deleted;
 		}
 	}
-	/** @description Inserts in the current MockDatabase */
+	/**
+	 * @description Deprecated: use `MockDatabase.Dml.INSERTED` instead, which this returns; it will be removed in v5.0.0
+	 * Inserts in the current MockDatabase
+	 */
 	global static final MockDml.RecordHistory INSERTED {
 		get {
 			return MockDml.MockDatabase?.inserted;
 		}
 	}
-	/** @description Platform event publishes in the current MockDatabase */
+	/**
+	 * @description Deprecated: use `MockDatabase.Dml.PUBLISHED` instead, which this returns; it will be removed in v5.0.0
+	 * Platform event publishes in the current MockDatabase
+	 */
 	global static MockDml.PlatformEventHistory PUBLISHED {
 		get {
 			return MockDml.MockDatabase?.published;
 		}
 	}
-	/** @description Recycle bin purges in the current MockDatabase */
+	/**
+	 * @description Deprecated: use `MockDatabase.Dml.PURGED` instead, which this returns; it will be removed in v5.0.0
+	 * Recycle bin purges in the current MockDatabase
+	 */
 	global static final MockDml.RecordHistory PURGED {
 		get {
 			return MockDml.MockDatabase?.purged;
 		}
 	}
-	/** @description Undeletes in the current MockDatabase */
+	/**
+	 * @description Deprecated: use `MockDatabase.Dml.UNDELETED` instead, which this returns; it will be removed in v5.0.0
+	 * Undeletes in the current MockDatabase
+	 */
 	global static final MockDml.RecordHistory UNDELETED {
 		get {
 			return MockDml.MockDatabase?.undeleted;
 		}
 	}
-	/** @description Updates in the current MockDatabase */
+	/**
+	 * @description Deprecated: use `MockDatabase.Dml.UPDATED` instead, which this returns; it will be removed in v5.0.0
+	 * Updates in the current MockDatabase
+	 */
 	global static final MockDml.RecordHistory UPDATED {
 		get {
 			return MockDml.MockDatabase?.updated;
 		}
 	}
-	/** @description Upserts in the current MockDatabase */
+	/**
+	 * @description Deprecated: use `MockDatabase.Dml.UPSERTED` instead, which this returns; it will be removed in v5.0.0
+	 * Upserts in the current MockDatabase
+	 */
 	global static final MockDml.RecordHistory UPSERTED {
 		get {
 			return MockDml.MockDatabase?.upserted;
+		}
+	}
+	/**
+	 * @description The DML state in MockDatabase, reached through an instance
+	 * Inside MockDml, the deprecated MockDatabase property hides the MockDatabase class's statics until v5.0.0
+	 */
+	private static MockDml.State state {
+		get {
+			MockDatabase registry = new MockDatabase();
+			return registry.getDmlState();
 		}
 	}
 
@@ -72,9 +127,6 @@ global class MockDml extends Dml {
 			Dml.Operation.DO_UNDELETE => 'Id not specified in an undelete call',
 			Dml.Operation.DO_UPDATE => 'Id not specified in an update call'
 		};
-		FAILURES = new List<MockDml.ConditionalFailure>{};
-		SAVEPOINTS = new MockDml.SavepointHistory();
-		MockDatabase = new MockDml.Database();
 	}
 
 	// **** PUBLIC **** //
@@ -86,29 +138,37 @@ global class MockDml extends Dml {
 		super(factory);
 	}
 
-	/** @description Resets all DML operation histories to their original state */
+	/**
+	 * @description Deprecated: use `MockDatabase.Dml.eraseAllHistories()` instead, which this calls; it will be removed in v5.0.0
+	 * Resets all DML operation histories to their original state
+	 */
 	global static void eraseAllHistories() {
-		MockDml.MockDatabase = new MockDml.Database();
-	}
-
-	/** @description Replaces any other failures, so every DML operation fails */
-	global static void shouldFail() {
-		MockDml.shouldSucceed();
-		MockDml.ConditionalFailure failure = new MockDml.BaseFailure();
-		MockDml.shouldFailIf(failure);
+		MockDml.state?.eraseAllHistories();
 	}
 
 	/**
-	 * @description Adds a conditional failure rule to the mock DML operations
+	 * @description Deprecated: use `MockDatabase.Dml.shouldFail()` instead, which this calls; it will be removed in v5.0.0
+	 * Replaces any other failures, so every DML operation fails
+	 */
+	global static void shouldFail() {
+		MockDml.state?.shouldFail();
+	}
+
+	/**
+	 * @description Deprecated: use `MockDatabase.Dml.shouldFailIf()` instead, which this calls; it will be removed in v5.0.0
+	 * Adds a conditional failure rule to the mock DML operations
 	 * @param failure The conditional failure implementation that determines when operations should fail
 	 */
 	global static void shouldFailIf(MockDml.ConditionalFailure failure) {
-		MockDml.FAILURES?.add(failure);
+		MockDml.state?.shouldFailIf(failure);
 	}
 
-	/** @description Clears all failure conditions, allowing all DML operations to succeed */
+	/**
+	 * @description Deprecated: use `MockDatabase.Dml.shouldSucceed()` instead, which this calls; it will be removed in v5.0.0
+	 * Clears all failure conditions, allowing all DML operations to succeed
+	 */
 	global static void shouldSucceed() {
-		MockDml.FAILURES?.clear();
+		MockDml.state?.shouldSucceed();
 	}
 
 	/**
@@ -162,7 +222,10 @@ global class MockDml extends Dml {
 		Exception checkFailure(Dml.Operation operation, SObject record);
 	}
 
-	/** @description Each DML operation's history, which savepoints snapshot and rollbacks restore */
+	/**
+	 * @description Deprecated: use the histories in `MockDatabase.Dml` instead; it will be removed in v5.0.0
+	 * Each DML operation's history, which savepoints snapshot and rollbacks restore
+	 */
 	global class Database {
 		/**
 		 * @description True by default, so a rollback restores the mock database like a real one
@@ -186,7 +249,7 @@ global class MockDml extends Dml {
 		/** @description History of upsert operations */
 		global MockDml.RecordHistory upserted { get; private set; }
 
-		/** @description Private, since callers read the current one from MockDml.MockDatabase */
+		/** @description Private, since only MockDml.State builds one */
 		private Database() {
 			this.converted = new MockDml.RecordHistory(Dml.Operation.DO_CONVERT);
 			this.deleted = new MockDml.RecordHistory(Dml.Operation.DO_DELETE);
@@ -1047,7 +1110,7 @@ global class MockDml extends Dml {
 		/** @description Each savepoint, keyed by its index in the transaction */
 		private Map<Integer, MockDml.Savepoint> savepointsByIndex;
 
-		/** @description Private, since callers read the one in MockDml.SAVEPOINTS */
+		/** @description Private, since callers read the one in MockDatabase.Dml.SAVEPOINTS */
 		private SavepointHistory() {
 			this.savepointsByIndex = new Map<Integer, MockDml.Savepoint>{};
 		}
@@ -1110,8 +1173,8 @@ global class MockDml extends Dml {
 		global Boolean wasReleased { get; private set; }
 		/** @description Whether this savepoint was rolled back */
 		global Boolean wasRolledBack { get; private set; }
-		/** @description The mock database when the savepoint was set, or null if resetOnRollback is false */
-		private transient MockDml.Database savepointState { get; private set; }
+		/** @description What a rollback to this savepoint restores; null once released */
+		private transient MockDatabase.Snapshot snapshot { get; private set; }
 
 		/**
 		 * @description Private, since MockDml.SavepointHistory builds one for each savepoint set
@@ -1126,29 +1189,125 @@ global class MockDml extends Dml {
 			this.captureCurrentState();
 		}
 
-		/** @description Drops the copy, so a later rollback to this savepoint leaves the mock database as it is */
+		/** @description Drops the snapshot, so a later rollback to this savepoint leaves the mock state as it is */
 		private void release() {
 			this.wasReleased = true;
-			this.savepointState = null;
+			this.snapshot = null;
 		}
 
-		/**
-		 * @description Reverts the mock database to what it was when the Savepoint was generated
-		 * Restores a copy, so DML after this rollback doesn't change what a later rollback to it restores
-		 */
+		/** @description Reverts the mock state to what it was when the Savepoint was generated */
 		private void rollback() {
-			MockDml.MockDatabase = this.savepointState?.snapshot() ?? MockDml.MockDatabase;
+			this.snapshot?.restore();
 			this.wasRolledBack = true;
 		}
 
-		/**
-		 * @description Copies the mock database, unless resetOnRollback is false
-		 * Without a copy, a rollback to this savepoint leaves the mock database as it is
-		 */
+		/** @description Copies the mock state that a rollback to this savepoint restores */
 		private void captureCurrentState() {
-			if (MockDml.MockDatabase?.resetOnRollback == true) {
-				this.savepointState = MockDml.MockDatabase?.snapshot();
+			this.snapshot = new MockDatabase.Snapshot();
+		}
+	}
+
+	/** @description The DML share of MockDatabase: each operation's history, the failures, and the savepoints */
+	global class State {
+		/** @description Checked against every record in order; the first one that returns an error fails the record */
+		global List<MockDml.ConditionalFailure> FAILURES { get; private set; }
+		/** @description Every savepoint set since the last reset, so tests can check which were released or rolled back */
+		global MockDml.SavepointHistory SAVEPOINTS { get; private set; }
+		/** @description Lead conversions */
+		global MockDml.RecordHistory CONVERTED {
+			get {
+				return this.histories?.converted;
 			}
+		}
+		/** @description Deletes */
+		global MockDml.RecordHistory DELETED {
+			get {
+				return this.histories?.deleted;
+			}
+		}
+		/** @description Inserts */
+		global MockDml.RecordHistory INSERTED {
+			get {
+				return this.histories?.inserted;
+			}
+		}
+		/** @description Platform event publishes */
+		global MockDml.PlatformEventHistory PUBLISHED {
+			get {
+				return this.histories?.published;
+			}
+		}
+		/** @description Recycle bin purges */
+		global MockDml.RecordHistory PURGED {
+			get {
+				return this.histories?.purged;
+			}
+		}
+		/** @description Undeletes */
+		global MockDml.RecordHistory UNDELETED {
+			get {
+				return this.histories?.undeleted;
+			}
+		}
+		/** @description Updates */
+		global MockDml.RecordHistory UPDATED {
+			get {
+				return this.histories?.updated;
+			}
+		}
+		/** @description Upserts */
+		global MockDml.RecordHistory UPSERTED {
+			get {
+				return this.histories?.upserted;
+			}
+		}
+		/**
+		 * @description True by default, so a rollback restores the histories like a real database
+		 * Set it to false to skip the copy each savepoint takes; eraseAllHistories turns it back on
+		 */
+		global Boolean resetOnRollback {
+			get {
+				return this.histories?.resetOnRollback;
+			}
+			set {
+				this.histories.resetOnRollback = value;
+			}
+		}
+		/** @description Each operation's history; eraseAllHistories and rollbacks replace it */
+		@TestVisible
+		private MockDml.Database histories { get; set; }
+
+		/** @description Private, since callers read the current one from MockDatabase.Dml */
+		@TestVisible
+		private State() {
+			this.FAILURES = new List<MockDml.ConditionalFailure>{};
+			this.SAVEPOINTS = new MockDml.SavepointHistory();
+			this.histories = new MockDml.Database();
+		}
+
+		/** @description Resets every operation's history to empty */
+		global void eraseAllHistories() {
+			this.histories = new MockDml.Database();
+		}
+
+		/** @description Replaces any other failures, so every DML operation fails */
+		global void shouldFail() {
+			this.shouldSucceed();
+			MockDml.ConditionalFailure failure = new MockDml.BaseFailure();
+			this.shouldFailIf(failure);
+		}
+
+		/**
+		 * @description Adds a conditional failure rule to the mock DML operations
+		 * @param failure The conditional failure implementation that determines when operations should fail
+		 */
+		global void shouldFailIf(MockDml.ConditionalFailure failure) {
+			this.FAILURES?.add(failure);
+		}
+
+		/** @description Clears all failure conditions, allowing all DML operations to succeed */
+		global void shouldSucceed() {
+			this.FAILURES?.clear();
 		}
 	}
 
