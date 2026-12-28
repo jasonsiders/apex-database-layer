@@ -141,6 +141,131 @@ private class MockDatabaseTest {
 		Assert.isTrue(MockDatabase.Dml.resetOnRollback, 'Did not turn resetOnRollback back on');
 	}
 
+	@IsTest
+	private static void shouldRecordSentEmails() {
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+
+		Test.startTest();
+		DatabaseLayer.Emails.sendEmail(email);
+		Test.stopTest();
+
+		Assert.isTrue(MockDatabase.Emails.SENT?.wasSentTo('jdoe@example.com.invalid'), 'Did not record the email');
+		Assert.isTrue(MockEmails.SENT === MockDatabase.Emails.SENT, 'MockEmails.SENT is not shared');
+		Assert.isTrue(MockEmails.FAILURES === MockDatabase.Emails.FAILURES, 'MockEmails.FAILURES is not shared');
+	}
+
+	@IsTest
+	private static void shouldEraseEmailHistory() {
+		DatabaseLayer.Emails.sendEmail(DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid'));
+
+		Test.startTest();
+		MockDatabase.Emails.eraseHistory();
+		Test.stopTest();
+
+		Assert.isTrue(MockDatabase.Emails.SENT?.getAll()?.isEmpty(), 'Did not erase the email');
+	}
+
+	@IsTest
+	private static void shouldFailEveryEmail() {
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+
+		Test.startTest();
+		MockDatabase.Emails.shouldFail();
+		Emails.SendEmailResult result = DatabaseLayer.Emails.sendEmail(email, false);
+		Test.stopTest();
+
+		Assert.isFalse(result?.isSuccess(), 'Did not fail');
+	}
+
+	@IsTest
+	private static void shouldFailEmailsConditionally() {
+		MockEmails.ConditionalFailure failure = new MockDatabaseTest.EmailFailure();
+
+		Test.startTest();
+		MockDatabase.Emails.shouldFailIf(failure);
+		Test.stopTest();
+
+		Assert.areEqual(1, MockDatabase.Emails.FAILURES?.size(), 'Wrong # of failures');
+		Assert.isTrue(MockDatabase.Emails.FAILURES?.get(0) === failure, 'Did not add the failure');
+	}
+
+	@IsTest
+	private static void shouldSucceedAfterFailingEmails() {
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+		MockDatabase.Emails.shouldFail();
+
+		Test.startTest();
+		MockDatabase.Emails.shouldSucceed();
+		Emails.SendEmailResult result = DatabaseLayer.Emails.sendEmail(email, false);
+		Test.stopTest();
+
+		Assert.isTrue(result?.isSuccess(), 'Did not succeed');
+	}
+
+	@IsTest
+	private static void shouldKeepEmailsOnRollbackByDefault() {
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+
+		Test.startTest();
+		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
+		DatabaseLayer.Emails.sendEmail(email);
+		DatabaseLayer.Dml.rollback(savepoint);
+		Test.stopTest();
+
+		Assert.isFalse(MockDatabase.Emails.resetOnRollback, 'resetOnRollback should be off by default');
+		Assert.isTrue(MockDatabase.Emails.SENT?.wasSentTo('jdoe@example.com.invalid'), 'Rolled back the email');
+	}
+
+	@IsTest
+	private static void shouldRestoreEmailsOnRollbackWhenResetOnRollbackIsOn() {
+		MockDatabase.Emails.resetOnRollback = true;
+		DatabaseLayer.Emails.sendEmail(DatabaseLayerTestUtils.initEmail('before@example.com.invalid'));
+		Id draftId = MockRecord.initRecordId(EmailMessage.SObjectType);
+
+		Test.startTest();
+		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
+		DatabaseLayer.Emails.sendEmail(DatabaseLayerTestUtils.initEmail('after@example.com.invalid'));
+		DatabaseLayer.Emails.sendDraftEmail(draftId);
+		DatabaseLayer.Dml.rollback(savepoint);
+		Test.stopTest();
+
+		MockEmails.EmailHistory sent = MockDatabase.Emails.SENT;
+		Assert.areEqual(1, sent?.getAll()?.size(), 'Wrong # of emails');
+		Assert.isTrue(sent?.wasSentTo('before@example.com.invalid'), 'Rolled back the email before the savepoint');
+		Assert.isFalse(sent?.wasSentTo('after@example.com.invalid'), 'Kept the email after the savepoint');
+		Assert.isNull(sent?.getDraftResult(draftId), 'Kept the draft after the savepoint');
+	}
+
+	@IsTest
+	private static void shouldRestoreEmailsOnEachRollbackToTheSameSavepoint() {
+		MockDatabase.Emails.resetOnRollback = true;
+
+		Test.startTest();
+		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
+		DatabaseLayer.Emails.sendEmail(DatabaseLayerTestUtils.initEmail('first@example.com.invalid'));
+		DatabaseLayer.Dml.rollback(savepoint);
+		DatabaseLayer.Emails.sendEmail(DatabaseLayerTestUtils.initEmail('second@example.com.invalid'));
+		DatabaseLayer.Dml.rollback(savepoint);
+		Test.stopTest();
+
+		Assert.isTrue(MockDatabase.Emails.SENT?.getAll()?.isEmpty(), 'Kept an email from between the rollbacks');
+	}
+
+	@IsTest
+	private static void shouldResetEmails() {
+		DatabaseLayer.Emails.sendEmail(DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid'));
+		MockDatabase.Emails.shouldFail();
+		MockDatabase.Emails.resetOnRollback = true;
+
+		Test.startTest();
+		MockDatabase.reset();
+		Test.stopTest();
+
+		Assert.isTrue(MockDatabase.Emails.SENT?.getAll()?.isEmpty(), 'Did not erase the email');
+		Assert.isTrue(MockDatabase.Emails.FAILURES?.isEmpty(), 'Did not clear the failures');
+		Assert.isFalse(MockDatabase.Emails.resetOnRollback, 'Did not turn resetOnRollback back off');
+	}
+
 	// **** INNER TYPES **** //
 	/** @description Fails every insert */
 	private class InsertFailure implements MockDml.ConditionalFailure {
@@ -152,6 +277,18 @@ private class MockDatabaseTest {
 		 */
 		public Exception checkFailure(Dml.Operation operation, SObject record) {
 			return (operation == Dml.Operation.DO_INSERT) ? new System.DmlException() : null;
+		}
+	}
+
+	/** @description Fails every attempt */
+	private class EmailFailure implements MockEmails.ConditionalFailure {
+		/**
+		 * @description Fails the attempt
+		 * @param attempt The attempt (unused)
+		 * @return An error
+		 */
+		public Messaging.SendEmailError checkFailure(MockEmails.Attempt attempt) {
+			return MockEmails.initError(System.StatusCode.UNKNOWN_EXCEPTION, 'Failed');
 		}
 	}
 }

@@ -7,6 +7,8 @@ global class MockDatabase {
 	// **** MEMBERS **** //
 	/** @description Each simulated DML operation's history, the DML failures, and the savepoints */
 	global static MockDml.State Dml { get; private set; }
+	/** @description Each simulated email that sent, and the email failures */
+	global static MockEmails.State Emails { get; private set; }
 
 	static {
 		MockDatabase.initialize();
@@ -22,6 +24,7 @@ global class MockDatabase {
 	/** @description Gives each module a new state */
 	private static void initialize() {
 		MockDatabase.Dml = new MockDml.State();
+		MockDatabase.Emails = new MockEmails.State();
 	}
 
 	/**
@@ -35,21 +38,26 @@ global class MockDatabase {
 	}
 
 	// **** INNER TYPES **** //
-	/** @description What a rollback to a savepoint restores: the DML histories, unless Dml.resetOnRollback is off */
+	/** @description What a rollback to a savepoint restores: the DML histories and sent emails, per resetOnRollback */
 	public class Snapshot {
-		/** @description A copy of the DML histories when the savepoint was set, or null if resetOnRollback was off */
+		/** @description A copy of the DML histories when the savepoint was set, or null if Dml.resetOnRollback was off */
 		private MockDml.Database dmlHistories;
+		/** @description A copy of the sent emails when the savepoint was set, or null if Emails.resetOnRollback was off */
+		private MockEmails.EmailHistory sentEmails;
 
-		/** @description Copies the state each module restores on rollback */
+		/** @description Copies the state that each module's resetOnRollback restores */
 		@TestVisible
 		private Snapshot() {
 			Boolean resetsDml = MockDatabase.Dml?.resetOnRollback == true;
+			Boolean resetsEmails = MockDatabase.Emails?.resetOnRollback == true;
 			this.dmlHistories = resetsDml ? MockDatabase.Dml?.histories?.snapshot() : null;
+			this.sentEmails = resetsEmails ? MockDatabase.Emails?.SENT?.copy() : null;
 		}
 
-		/** @description Restores a copy, so DML after this rollback doesn't change what a later rollback restores */
+		/** @description Restores copies, so operations after this rollback don't change what a later rollback restores */
 		public void restore() {
 			MockDatabase.Dml.histories = this.dmlHistories?.snapshot() ?? MockDatabase.Dml?.histories;
+			this.sentEmails?.copyTo(MockDatabase.Emails?.SENT);
 		}
 	}
 }
