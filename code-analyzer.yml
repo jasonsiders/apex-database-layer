@@ -76,15 +76,12 @@ suppressions:
       max_suppressed_violations: 1
       reason: "Private constructor, so only DatabaseLayerUtils creates SObjects"
     - rule_selector: "pmd:PropertyNamingConventions"
-      max_suppressed_violations: 5
+      max_suppressed_violations: 4
       reason: "Properties are named after the utilities they hold, so callers write DatabaseLayer.Utils.Schema like a namespace"
   "src/core/classes/DatabaseLayerUtilsTest.cls":
     - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
       max_suppressed_violations: null
       reason: "The results don't depend on the running user's permissions, so the tests don't need System.runAs()"
-    - rule_selector: "pmd:CyclomaticComplexity"
-      max_suppressed_violations: null
-      reason: "One test per behavior adds up; the most complex test scores 2"
   "src/core/classes/Dml.cls":
     - rule_selector: "pmd:AvoidBooleanMethodParameters"
       max_suppressed_violations: 36

@@ -26,15 +26,25 @@ global class DatabaseLayerLimits {
 	private static DatabaseLayerLimits.Meter meter;
 
 	static {
-		AGGREGATE_QUERIES = new DatabaseLayerLimits.GovernorLimit(new DatabaseLayerLimits.AggregateQueries());
-		DML_ROWS = new DatabaseLayerLimits.GovernorLimit(new DatabaseLayerLimits.DmlRows());
-		DML_STATEMENTS = new DatabaseLayerLimits.GovernorLimit(new DatabaseLayerLimits.DmlStatements());
-		EMAIL_INVOCATIONS = new DatabaseLayerLimits.GovernorLimit(new DatabaseLayerLimits.EmailInvocations());
+		AGGREGATE_QUERIES = new DatabaseLayerLimits.GovernorLimit(
+			'aggregate queries',
+			new DatabaseLayerLimits.AggregateQueries()
+		);
+		DML_ROWS = new DatabaseLayerLimits.GovernorLimit('DML rows', new DatabaseLayerLimits.DmlRows());
+		DML_STATEMENTS = new DatabaseLayerLimits.GovernorLimit(
+			'DML statements',
+			new DatabaseLayerLimits.DmlStatements()
+		);
+		EMAIL_INVOCATIONS = new DatabaseLayerLimits.GovernorLimit(
+			'Email Invocations',
+			new DatabaseLayerLimits.EmailInvocations()
+		);
 		FETCH_CALLS_ON_APEX_CURSOR = new DatabaseLayerLimits.GovernorLimit(
+			'fetch calls on Apex cursors',
 			new DatabaseLayerLimits.FetchCallsOnApexCursor()
 		);
-		QUERIES = new DatabaseLayerLimits.GovernorLimit(new DatabaseLayerLimits.Queries());
-		QUERY_ROWS = new DatabaseLayerLimits.GovernorLimit(new DatabaseLayerLimits.QueryRows());
+		QUERIES = new DatabaseLayerLimits.GovernorLimit('SOQL queries', new DatabaseLayerLimits.Queries());
+		QUERY_ROWS = new DatabaseLayerLimits.GovernorLimit('query rows', new DatabaseLayerLimits.QueryRows());
 		meter = new DatabaseLayerLimits.Meter();
 	}
 
@@ -44,14 +54,18 @@ global class DatabaseLayerLimits {
 	 * Ex: DatabaseLayerLimits.QUERIES.check(1)
 	 */
 	global class GovernorLimit {
+		/** @description The limit's name, as the platform's System.LimitException message words it */
+		private final String name;
 		/** @description Reads the platform's maximum and usage of this limit */
 		private final DatabaseLayerLimits.PlatformLimit platformLimit;
 
 		/**
 		 * @description Private, so the only limits are DatabaseLayerLimits' constants
+		 * @param name The limit's name, ex: SOQL queries
 		 * @param platformLimit Reads the platform's maximum and usage of this limit
 		 */
-		private GovernorLimit(DatabaseLayerLimits.PlatformLimit platformLimit) {
+		private GovernorLimit(String name, DatabaseLayerLimits.PlatformLimit platformLimit) {
+			this.name = name;
 			this.platformLimit = platformLimit;
 		}
 
@@ -84,7 +98,7 @@ global class DatabaseLayerLimits {
 		 * @throws DatabaseLayer.LimitException Always
 		 */
 		private void throwLimitException(Integer usage) {
-			String message = 'Too many ' + this.platformLimit?.name + ': ' + usage;
+			String message = 'Too many ' + this.name + ': ' + usage;
 			DatabaseLayer.LimitException error = new DatabaseLayer.LimitException(message);
 			throw error;
 		}
@@ -119,17 +133,6 @@ global class DatabaseLayerLimits {
 	 * Apex requires a global abstract class's abstract methods to be global, so GovernorLimit wraps this instead
 	 */
 	private abstract class PlatformLimit {
-		/** @description The limit's name, as the platform's System.LimitException message words it */
-		private final String name;
-
-		/**
-		 * @description Names the limit
-		 * @param name The limit's name, ex: SOQL queries
-		 */
-		protected PlatformLimit(String name) {
-			this.name = name;
-		}
-
 		/**
 		 * @description The most of this limit the transaction can spend
 		 * @return The platform's limit, ex: System.Limits.getLimitQueries()
@@ -145,11 +148,6 @@ global class DatabaseLayerLimits {
 
 	/** @description The aggregate queries limit */
 	private class AggregateQueries extends DatabaseLayerLimits.PlatformLimit {
-		/** @description Names the limit as the platform does */
-		private AggregateQueries() {
-			super('aggregate queries');
-		}
-
 		/**
 		 * @description The most aggregate queries the transaction can spend
 		 * @return System.Limits.getLimitAggregateQueries()
@@ -169,11 +167,6 @@ global class DatabaseLayerLimits {
 
 	/** @description The DML rows limit */
 	private class DmlRows extends DatabaseLayerLimits.PlatformLimit {
-		/** @description Names the limit as the platform does */
-		private DmlRows() {
-			super('DML rows');
-		}
-
 		/**
 		 * @description The most DML rows the transaction can spend
 		 * @return System.Limits.getLimitDmlRows()
@@ -193,11 +186,6 @@ global class DatabaseLayerLimits {
 
 	/** @description The DML statements limit */
 	private class DmlStatements extends DatabaseLayerLimits.PlatformLimit {
-		/** @description Names the limit as the platform does */
-		private DmlStatements() {
-			super('DML statements');
-		}
-
 		/**
 		 * @description The most DML statements the transaction can spend
 		 * @return System.Limits.getLimitDmlStatements()
@@ -217,11 +205,6 @@ global class DatabaseLayerLimits {
 
 	/** @description The email invocations limit */
 	private class EmailInvocations extends DatabaseLayerLimits.PlatformLimit {
-		/** @description Names the limit as the platform does */
-		private EmailInvocations() {
-			super('Email Invocations');
-		}
-
 		/**
 		 * @description The most email invocations the transaction can spend
 		 * @return System.Limits.getLimitEmailInvocations()
@@ -241,11 +224,6 @@ global class DatabaseLayerLimits {
 
 	/** @description The fetch calls on Apex cursors limit */
 	private class FetchCallsOnApexCursor extends DatabaseLayerLimits.PlatformLimit {
-		/** @description Names the limit as the platform does */
-		private FetchCallsOnApexCursor() {
-			super('fetch calls on Apex cursors');
-		}
-
 		/**
 		 * @description The most cursor fetch calls the transaction can spend
 		 * @return System.Limits.getLimitFetchCallsOnApexCursor()
@@ -265,11 +243,6 @@ global class DatabaseLayerLimits {
 
 	/** @description The SOQL queries limit */
 	private class Queries extends DatabaseLayerLimits.PlatformLimit {
-		/** @description Names the limit as the platform does */
-		private Queries() {
-			super('SOQL queries');
-		}
-
 		/**
 		 * @description The most SOQL queries the transaction can spend
 		 * @return System.Limits.getLimitQueries()
@@ -289,11 +262,6 @@ global class DatabaseLayerLimits {
 
 	/** @description The query rows limit */
 	private class QueryRows extends DatabaseLayerLimits.PlatformLimit {
-		/** @description Names the limit as the platform does */
-		private QueryRows() {
-			super('query rows');
-		}
-
 		/**
 		 * @description The most query rows the transaction can spend
 		 * @return System.Limits.getLimitQueryRows()
