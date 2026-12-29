@@ -3,7 +3,7 @@
  * Each check throws a catchable DatabaseLayer.LimitException, before the platform would throw a System.LimitException
  */
 global class DatabaseLayerLimits {
-	// **** MEMBERS **** //
+	// **** CONSTANTS **** //
 	/** @description Aggregate queries, which each subquery spends */
 	global static final DatabaseLayerLimits.GovernorLimit AGGREGATE_QUERIES;
 	/** @description DML rows, which each DML statement spends per record */
@@ -18,6 +18,8 @@ global class DatabaseLayerLimits {
 	global static final DatabaseLayerLimits.GovernorLimit QUERIES;
 	/** @description Query rows, which each cursor fetch spends per row */
 	global static final DatabaseLayerLimits.GovernorLimit QUERY_ROWS;
+
+	// **** MEMBERS **** //
 	/**
 	 * @description Reads each limit's usage, and records each spend
 	 * MockDatabase.Limits replaces it to simulate usage
@@ -26,26 +28,21 @@ global class DatabaseLayerLimits {
 	private static DatabaseLayerLimits.Meter meter;
 
 	static {
-		AGGREGATE_QUERIES = new DatabaseLayerLimits.GovernorLimit(
-			'aggregate queries',
-			new DatabaseLayerLimits.AggregateQueries()
-		);
-		DML_ROWS = new DatabaseLayerLimits.GovernorLimit('DML rows', new DatabaseLayerLimits.DmlRows());
-		DML_STATEMENTS = new DatabaseLayerLimits.GovernorLimit(
-			'DML statements',
-			new DatabaseLayerLimits.DmlStatements()
-		);
-		EMAIL_INVOCATIONS = new DatabaseLayerLimits.GovernorLimit(
-			'Email Invocations',
-			new DatabaseLayerLimits.EmailInvocations()
-		);
-		FETCH_CALLS_ON_APEX_CURSOR = new DatabaseLayerLimits.GovernorLimit(
-			'fetch calls on Apex cursors',
-			new DatabaseLayerLimits.FetchCallsOnApexCursor()
-		);
-		QUERIES = new DatabaseLayerLimits.GovernorLimit('SOQL queries', new DatabaseLayerLimits.Queries());
-		QUERY_ROWS = new DatabaseLayerLimits.GovernorLimit('query rows', new DatabaseLayerLimits.QueryRows());
-		meter = new DatabaseLayerLimits.Meter();
+		DatabaseLayerLimits.PlatformLimit aggregateQueries = new DatabaseLayerLimits.AggregateQueries();
+		AGGREGATE_QUERIES = new DatabaseLayerLimits.GovernorLimit('aggregate queries', aggregateQueries);
+		DatabaseLayerLimits.PlatformLimit dmlRows = new DatabaseLayerLimits.DmlRows();
+		DML_ROWS = new DatabaseLayerLimits.GovernorLimit('DML rows', dmlRows);
+		DatabaseLayerLimits.PlatformLimit dmlStatements = new DatabaseLayerLimits.DmlStatements();
+		DML_STATEMENTS = new DatabaseLayerLimits.GovernorLimit('DML statements', dmlStatements);
+		DatabaseLayerLimits.PlatformLimit emailInvocations = new DatabaseLayerLimits.EmailInvocations();
+		EMAIL_INVOCATIONS = new DatabaseLayerLimits.GovernorLimit('Email Invocations', emailInvocations);
+		DatabaseLayerLimits.PlatformLimit fetchCalls = new DatabaseLayerLimits.FetchCallsOnApexCursor();
+		FETCH_CALLS_ON_APEX_CURSOR = new DatabaseLayerLimits.GovernorLimit('fetch calls on Apex cursors', fetchCalls);
+		DatabaseLayerLimits.PlatformLimit soqlQueries = new DatabaseLayerLimits.Queries();
+		QUERIES = new DatabaseLayerLimits.GovernorLimit('SOQL queries', soqlQueries);
+		DatabaseLayerLimits.PlatformLimit queryRows = new DatabaseLayerLimits.QueryRows();
+		QUERY_ROWS = new DatabaseLayerLimits.GovernorLimit('query rows', queryRows);
+		DatabaseLayerLimits.meter = new DatabaseLayerLimits.Meter();
 	}
 
 	// **** INNER TYPES **** //
