@@ -27,6 +27,17 @@ suppressions:
     - rule_selector: "pmd:PropertyNamingConventions"
       max_suppressed_violations: 6
       reason: "Static accessors are named after the classes they return, so callers write DatabaseLayer.Soql like a namespace"
+  "src/core/classes/DatabaseLayerLimits.cls":
+    - rule_selector: "pmd:AvoidGlobalModifier"
+      max_suppressed_violations: null
+      reason: "Package API: subscriber tests pass its limits to MockDatabase.Limits, so it stays global"
+    - rule_selector: "pmd:EmptyStatementBlock"
+      max_suppressed_violations: 1
+      reason: "Meter.spend records nothing, since the platform records real usage itself"
+  "src/core/classes/DatabaseLayerLimitsTest.cls":
+    - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
+      max_suppressed_violations: null
+      reason: "The limit checks don't depend on the running user's permissions, so the tests don't need System.runAs()"
   "src/core/classes/DatabaseLayerLogger.cls":
     - rule_selector: "pmd:AvoidDebugStatements"
       max_suppressed_violations: 2
@@ -62,8 +73,8 @@ suppressions:
       max_suppressed_violations: null
       reason: "Total across many small methods; the most complex scores 1"
     - rule_selector: "pmd:EmptyStatementBlock"
-      max_suppressed_violations: 2
-      reason: "Private constructor, so only DatabaseLayerUtils creates SObjects; and Limits.spend, which records nothing, since the platform records real usage itself"
+      max_suppressed_violations: 1
+      reason: "Private constructor, so only DatabaseLayerUtils creates SObjects"
     - rule_selector: "pmd:PropertyNamingConventions"
       max_suppressed_violations: 5
       reason: "Properties are named after the utilities they hold, so callers write DatabaseLayer.Utils.Schema like a namespace"
