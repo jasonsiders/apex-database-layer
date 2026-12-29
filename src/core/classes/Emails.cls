@@ -730,18 +730,18 @@ global inherited sharing virtual class Emails {
 		private void checkLimits() {
 			switch on this.operation {
 				when SEND_EMAIL, SEND_DRAFT_EMAIL {
-					DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.EMAIL_INVOCATIONS, 1);
+					DatabaseLayerLimits.EMAIL_INVOCATIONS?.check(1);
 					this.checkDraftCount();
-					DatabaseLayer.Utils.Limits.spend(DatabaseLayer.GovernorLimit.EMAIL_INVOCATIONS, 1);
+					DatabaseLayerLimits.EMAIL_INVOCATIONS?.spend(1);
 				}
 				when RENDER_EMAIL_TEMPLATE {
 					Integer numBodies = this.bodies?.size() ?? 0;
-					DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.QUERIES, numBodies);
-					DatabaseLayer.Utils.Limits.spend(DatabaseLayer.GovernorLimit.QUERIES, numBodies);
+					DatabaseLayerLimits.QUERIES?.check(numBodies);
+					DatabaseLayerLimits.QUERIES?.spend(numBodies);
 				}
 				when RENDER_STORED_EMAIL_TEMPLATE {
-					DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.QUERIES, 1);
-					DatabaseLayer.Utils.Limits.spend(DatabaseLayer.GovernorLimit.QUERIES, 1);
+					DatabaseLayerLimits.QUERIES?.check(1);
+					DatabaseLayerLimits.QUERIES?.spend(1);
 				}
 			}
 		}

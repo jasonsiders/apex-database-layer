@@ -62,11 +62,11 @@ global class MockDatabase {
 	 */
 	global class LimitState {
 		/** @description Each limit's simulated usage */
-		private final Map<DatabaseLayer.GovernorLimit, Integer> usage;
+		private final Map<DatabaseLayerLimits.GovernorLimit, Integer> usage;
 
 		/** @description Private, since callers read the current one from MockDatabase.Limits */
 		private LimitState() {
-			this.usage = new Map<DatabaseLayer.GovernorLimit, Integer>{};
+			this.usage = new Map<DatabaseLayerLimits.GovernorLimit, Integer>{};
 		}
 
 		/**
@@ -74,7 +74,7 @@ global class MockDatabase {
 		 * @param governorLimit The limit
 		 * @return The usage, or 0 if nothing spent it
 		 */
-		global Integer getUsage(DatabaseLayer.GovernorLimit governorLimit) {
+		global Integer getUsage(DatabaseLayerLimits.GovernorLimit governorLimit) {
 			return this.usage?.get(governorLimit) ?? 0;
 		}
 
@@ -84,19 +84,19 @@ global class MockDatabase {
 		 * @param governorLimit The limit
 		 * @param usage The usage
 		 */
-		global void setUsage(DatabaseLayer.GovernorLimit governorLimit, Integer usage) {
+		global void setUsage(DatabaseLayerLimits.GovernorLimit governorLimit, Integer usage) {
 			this.simulate();
 			this.usage?.put(governorLimit, usage);
 		}
 
 		/** @description Makes DatabaseLayer's limit checks use the simulated usage, in place of the platform's */
 		global void simulate() {
-			DatabaseLayer.Utils.Limits = new MockDatabase.SimulatedLimits();
+			DatabaseLayerLimits.meter = new MockDatabase.SimulatedMeter();
 		}
 
 		/** @description Makes DatabaseLayer's limit checks read the platform's usage again */
 		private void stopSimulating() {
-			DatabaseLayer.Utils.Limits = new DatabaseLayerUtils.Limits();
+			DatabaseLayerLimits.meter = new DatabaseLayerLimits.Meter();
 		}
 	}
 
@@ -121,14 +121,14 @@ global class MockDatabase {
 		}
 	}
 
-	/** @description Checks MockDatabase.Limits, and adds each operation's spend to it */
-	private class SimulatedLimits extends DatabaseLayerUtils.Limits {
+	/** @description Reads MockDatabase.Limits, and adds each operation's spend to it */
+	private class SimulatedMeter extends DatabaseLayerLimits.Meter {
 		/**
 		 * @description Adds an operation's spend to the limit's simulated usage
 		 * @param governorLimit The limit the operation spends
 		 * @param amount How much of the limit the operation spends
 		 */
-		public override void spend(DatabaseLayer.GovernorLimit governorLimit, Integer amount) {
+		public override void spend(DatabaseLayerLimits.GovernorLimit governorLimit, Integer amount) {
 			Integer usage = this.getUsage(governorLimit) + amount;
 			MockDatabase.Limits?.usage?.put(governorLimit, usage);
 		}
@@ -138,7 +138,7 @@ global class MockDatabase {
 		 * @param governorLimit The limit
 		 * @return The simulated usage
 		 */
-		protected override Integer getUsage(DatabaseLayer.GovernorLimit governorLimit) {
+		public override Integer getUsage(DatabaseLayerLimits.GovernorLimit governorLimit) {
 			return MockDatabase.Limits?.getUsage(governorLimit);
 		}
 	}

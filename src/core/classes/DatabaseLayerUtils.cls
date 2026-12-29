@@ -10,28 +10,12 @@ public without sharing class DatabaseLayerUtils {
 			'(LAST|NEXT)_90_DAYS|(LAST_N|NEXT_N)_(DAYS|WEEKS|MONTHS|QUARTERS|YEARS|FISCAL_QUARTERS|FISCAL_YEARS):\\d+|' +
 			'N_(DAYS|WEEKS|MONTHS|QUARTERS|YEARS|FISCAL_QUARTERS|FISCAL_YEARS)_AGO:\\d+)$'
 	);
-	/** @description Each limit's name, as the platform's System.LimitException message words it */
-	private static final Map<DatabaseLayer.GovernorLimit, String> LIMIT_NAMES = new Map<DatabaseLayer.GovernorLimit, String>{
-		DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES => 'aggregate queries',
-		DatabaseLayer.GovernorLimit.DML_ROWS => 'DML rows',
-		DatabaseLayer.GovernorLimit.DML_STATEMENTS => 'DML statements',
-		DatabaseLayer.GovernorLimit.EMAIL_INVOCATIONS => 'Email Invocations',
-		DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR => 'fetch calls on Apex cursors',
-		DatabaseLayer.GovernorLimit.QUERIES => 'SOQL queries',
-		DatabaseLayer.GovernorLimit.QUERY_ROWS => 'query rows'
-	};
 
 	// **** PUBLIC **** //
 	/** @description Utility for converting System.AccessLevel to and from its name */
 	public final DatabaseLayerUtils.AccessLevels AccessLevels { get; private set; }
 	/** @description Utility for managing Schema.ChildRelationship objects */
 	public final DatabaseLayerUtils.ChildRelationships ChildRelationships { get; private set; }
-	/**
-	 * @description Checks the transaction's governor limits before an operation spends them
-	 * Tests replace it to fake a spent budget
-	 */
-	@TestVisible
-	public DatabaseLayerUtils.Limits Limits { get; private set; }
 	/** @description Utility for describing objects and fields the way SOQL reads them */
 	public final DatabaseLayerUtils.Schema Schema { get; private set; }
 	/** @description Utility for working with SObject instances */
@@ -44,7 +28,6 @@ public without sharing class DatabaseLayerUtils {
 	public DatabaseLayerUtils(DatabaseLayer factory) {
 		this.AccessLevels = new DatabaseLayerUtils.AccessLevels();
 		this.ChildRelationships = new DatabaseLayerUtils.ChildRelationships();
-		this.Limits = new DatabaseLayerUtils.Limits();
 		this.Schema = new DatabaseLayerUtils.Schema();
 		this.SObjects = new DatabaseLayerUtils.SObjects();
 	}
@@ -229,116 +212,6 @@ public without sharing class DatabaseLayerUtils {
 				new DatabaseLayerUtils.CachedDescribe(objectType);
 			this.describes?.put(objectType, describe);
 			return describe;
-		}
-	}
-
-	/**
-	 * @description Throws a catchable {@link DatabaseLayer.LimitException} before an operation exceeds a governor limit
-	 * MockDatabase.Limits.simulate() extends it to check and record simulated usage instead
-	 */
-	public virtual class Limits {
-		/**
-		 * @description Checks that an operation's spend of a governor limit fits the budget
-		 * Callers check each limit an operation spends, then spend each once the operation passes every check
-		 * @param governorLimit The limit the operation spends
-		 * @param amount How much of the limit the operation spends
-		 * @throws DatabaseLayer.LimitException When the operation would exceed the limit
-		 */
-		public void check(DatabaseLayer.GovernorLimit governorLimit, Integer amount) {
-			Integer usage = this.getUsage(governorLimit) + amount;
-			Integer maximum = this.getMaximum(governorLimit);
-			if (usage > maximum) {
-				this.throwLimitException(governorLimit, usage);
-			}
-		}
-
-		/**
-		 * @description Records an operation's spend of a governor limit, once it passes every check
-		 * Simulated limits record it; the platform records real usage itself
-		 * @param governorLimit The limit the operation spends
-		 * @param amount How much of the limit the operation spends
-		 */
-		public virtual void spend(DatabaseLayer.GovernorLimit governorLimit, Integer amount) {
-			// The platform records real usage itself
-		}
-
-		/**
-		 * @description How much of a governor limit the transaction has spent
-		 * @param governorLimit The limit
-		 * @return The platform's usage, ex: System.Limits.getQueries()
-		 */
-		protected virtual Integer getUsage(DatabaseLayer.GovernorLimit governorLimit) {
-			Integer usage;
-			switch on governorLimit {
-				when AGGREGATE_QUERIES {
-					usage = System.Limits.getAggregateQueries();
-				}
-				when DML_ROWS {
-					usage = System.Limits.getDmlRows();
-				}
-				when DML_STATEMENTS {
-					usage = System.Limits.getDmlStatements();
-				}
-				when EMAIL_INVOCATIONS {
-					usage = System.Limits.getEmailInvocations();
-				}
-				when FETCH_CALLS_ON_APEX_CURSOR {
-					usage = System.Limits.getFetchCallsOnApexCursor();
-				}
-				when QUERIES {
-					usage = System.Limits.getQueries();
-				}
-				when QUERY_ROWS {
-					usage = System.Limits.getQueryRows();
-				}
-			}
-			return usage;
-		}
-
-		/**
-		 * @description The most of a governor limit the transaction can spend
-		 * @param governorLimit The limit
-		 * @return The platform's limit, ex: System.Limits.getLimitQueries()
-		 */
-		private Integer getMaximum(DatabaseLayer.GovernorLimit governorLimit) {
-			Integer maximum;
-			switch on governorLimit {
-				when AGGREGATE_QUERIES {
-					maximum = System.Limits.getLimitAggregateQueries();
-				}
-				when DML_ROWS {
-					maximum = System.Limits.getLimitDmlRows();
-				}
-				when DML_STATEMENTS {
-					maximum = System.Limits.getLimitDmlStatements();
-				}
-				when EMAIL_INVOCATIONS {
-					maximum = System.Limits.getLimitEmailInvocations();
-				}
-				when FETCH_CALLS_ON_APEX_CURSOR {
-					maximum = System.Limits.getLimitFetchCallsOnApexCursor();
-				}
-				when QUERIES {
-					maximum = System.Limits.getLimitQueries();
-				}
-				when QUERY_ROWS {
-					maximum = System.Limits.getLimitQueryRows();
-				}
-			}
-			return maximum;
-		}
-
-		/**
-		 * @description Throws with the platform's wording, ex: "Too many SOQL queries: 101"
-		 * @param governorLimit The limit the operation would exceed
-		 * @param usage The usage the operation would reach
-		 * @throws DatabaseLayer.LimitException Always
-		 */
-		private void throwLimitException(DatabaseLayer.GovernorLimit governorLimit, Integer usage) {
-			String limitName = DatabaseLayerUtils.LIMIT_NAMES?.get(governorLimit);
-			String message = 'Too many ' + limitName + ': ' + usage;
-			DatabaseLayer.LimitException error = new DatabaseLayer.LimitException(message);
-			throw error;
 		}
 	}
 

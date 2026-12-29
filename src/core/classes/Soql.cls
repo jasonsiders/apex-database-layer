@@ -1912,9 +1912,9 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @throws DatabaseLayer.LimitException When the fetch would exceed a fetch call, query, or row limit
 		 */
 		protected void checkFetchLimits(Integer count) {
-			DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.QUERIES, 1);
-			DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR, 1);
-			DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.QUERY_ROWS, count ?? 0);
+			DatabaseLayerLimits.QUERIES?.check(1);
+			DatabaseLayerLimits.FETCH_CALLS_ON_APEX_CURSOR?.check(1);
+			DatabaseLayerLimits.QUERY_ROWS?.check(count ?? 0);
 		}
 
 		/**
@@ -1922,9 +1922,9 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param count The number of rows the fetch spent
 		 */
 		protected void spendFetchLimits(Integer count) {
-			DatabaseLayer.Utils.Limits.spend(DatabaseLayer.GovernorLimit.QUERIES, 1);
-			DatabaseLayer.Utils.Limits.spend(DatabaseLayer.GovernorLimit.FETCH_CALLS_ON_APEX_CURSOR, 1);
-			DatabaseLayer.Utils.Limits.spend(DatabaseLayer.GovernorLimit.QUERY_ROWS, count ?? 0);
+			DatabaseLayerLimits.QUERIES?.spend(1);
+			DatabaseLayerLimits.FETCH_CALLS_ON_APEX_CURSOR?.spend(1);
+			DatabaseLayerLimits.QUERY_ROWS?.spend(count ?? 0);
 		}
 
 		/**
@@ -2486,10 +2486,10 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			Boolean isCustomMetadata = this.query?.entity?.endsWithIgnoreCase('__mdt') == true;
 			if (this.operation != Soql.Operation.GET_CURSOR && isCustomMetadata == false) {
 				Integer numSubqueries = this.countSubqueries();
-				DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.QUERIES, 1);
-				DatabaseLayer.Utils.Limits.check(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES, numSubqueries);
-				DatabaseLayer.Utils.Limits.spend(DatabaseLayer.GovernorLimit.QUERIES, 1);
-				DatabaseLayer.Utils.Limits.spend(DatabaseLayer.GovernorLimit.AGGREGATE_QUERIES, numSubqueries);
+				DatabaseLayerLimits.QUERIES?.check(1);
+				DatabaseLayerLimits.AGGREGATE_QUERIES?.check(numSubqueries);
+				DatabaseLayerLimits.QUERIES?.spend(1);
+				DatabaseLayerLimits.AGGREGATE_QUERIES?.spend(numSubqueries);
 			}
 		}
 

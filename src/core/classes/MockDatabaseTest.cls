@@ -430,7 +430,7 @@ private class MockDatabaseTest {
 		DatabaseLayer.Dml.doInsert(new Account(Name = 'Test'));
 		Test.stopTest();
 
-		Integer statements = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS);
+		Integer statements = MockDatabase.Limits.getUsage(DatabaseLayerLimits.DML_STATEMENTS);
 		Assert.areEqual(0, statements, 'Simulated usage without simulate()');
 	}
 
@@ -445,9 +445,9 @@ private class MockDatabaseTest {
 		DatabaseLayer.Soql.newQuery(Account.SObjectType)?.query();
 		Test.stopTest();
 
-		Integer statements = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS);
-		Integer rows = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_ROWS);
-		Integer queries = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.QUERIES);
+		Integer statements = MockDatabase.Limits.getUsage(DatabaseLayerLimits.DML_STATEMENTS);
+		Integer rows = MockDatabase.Limits.getUsage(DatabaseLayerLimits.DML_ROWS);
+		Integer queries = MockDatabase.Limits.getUsage(DatabaseLayerLimits.QUERIES);
 		Assert.areEqual(1, statements, 'Wrong statements');
 		Assert.areEqual(2, rows, 'Wrong DML rows');
 		Assert.areEqual(1, queries, 'Wrong queries');
@@ -456,7 +456,7 @@ private class MockDatabaseTest {
 	@IsTest
 	private static void shouldThrowAtTheSimulatedLimit() {
 		Integer maxQueries = Limits.getLimitQueries();
-		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, maxQueries);
+		MockDatabase.Limits.setUsage(DatabaseLayerLimits.QUERIES, maxQueries);
 		Exception caught;
 
 		Test.startTest();
@@ -475,7 +475,7 @@ private class MockDatabaseTest {
 
 	@IsTest
 	private static void shouldNotSpendTheLimitsOfABlockedOperation() {
-		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.DML_ROWS, Limits.getLimitDmlRows());
+		MockDatabase.Limits.setUsage(DatabaseLayerLimits.DML_ROWS, Limits.getLimitDmlRows());
 		Account account = new Account(Name = 'Test');
 
 		Test.startTest();
@@ -487,7 +487,7 @@ private class MockDatabaseTest {
 		}
 		Test.stopTest();
 
-		Integer statements = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS);
+		Integer statements = MockDatabase.Limits.getUsage(DatabaseLayerLimits.DML_STATEMENTS);
 		Assert.areEqual(0, statements, 'Spent a statement on a blocked insert');
 	}
 
@@ -509,20 +509,20 @@ private class MockDatabaseTest {
 		}
 		Test.stopTest();
 
-		Integer invocations = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.EMAIL_INVOCATIONS);
+		Integer invocations = MockDatabase.Limits.getUsage(DatabaseLayerLimits.EMAIL_INVOCATIONS);
 		Assert.areEqual(0, invocations, 'Spent an invocation on a blocked send');
 	}
 
 	@IsTest
 	private static void shouldResetLimits() {
-		MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, Limits.getLimitQueries());
+		MockDatabase.Limits.setUsage(DatabaseLayerLimits.QUERIES, Limits.getLimitQueries());
 
 		Test.startTest();
 		MockDatabase.reset();
 		DatabaseLayer.Soql.newQuery(Account.SObjectType)?.query();
 		Test.stopTest();
 
-		Integer queries = MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.QUERIES);
+		Integer queries = MockDatabase.Limits.getUsage(DatabaseLayerLimits.QUERIES);
 		Assert.areEqual(0, queries, 'Kept the simulated usage, or kept simulating');
 	}
 
