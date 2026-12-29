@@ -36,9 +36,9 @@
 ## Reference Guide
 
 - [**DatabaseLayer**](./The-DatabaseLayer-Class)
-    - [DatabaseLayer.GovernorLimit](./The-DatabaseLayer.GovernorLimit-Enum)
     - [DatabaseLayer.LimitException](./The-DatabaseLayer.LimitException-Class)
     - [DatabaseLayer.SoqlProvider](./The-DatabaseLayer.SoqlProvider-Class)
+- [**DatabaseLayerLimits**](./The-DatabaseLayerLimits-Class)
 - [**DatabaseLayerTestUtils**](./The-DatabaseLayerTestUtils-Class)
 - [**Dml**](./The-Dml-Class)
     - [Dml.Operation](./The-Dml.Operation-Enum)

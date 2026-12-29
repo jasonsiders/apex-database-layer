@@ -446,7 +446,7 @@ MockDatabase.Cmdt.mock(MySetting__mdt.SObjectType)?.add(setting);
 
 ## Limits
 
-`MockDatabase.Limits` is a `MockDatabase.LimitState`. It stores simulated usage for each [`DatabaseLayer.GovernorLimit`](./The-DatabaseLayer.GovernorLimit-Enum).
+`MockDatabase.Limits` is a `MockDatabase.LimitState`. It stores simulated usage for each limit in [`DatabaseLayerLimits`](./The-DatabaseLayerLimits-Class).
 
 <table>
   <thead>
@@ -463,12 +463,12 @@ MockDatabase.Cmdt.mock(MySetting__mdt.SObjectType)?.add(setting);
       <td>Makes <code>DatabaseLayer</code>'s limit checks read and add to the simulated usage, instead of the platform's, for real and mock operations alike. Off by default until <code>v5.0.0</code>, since it fails tests that run more mock operations than the platform allows, ex: 151 mock inserts in a loop. <code>reset()</code> turns it off.</td>
     </tr>
     <tr>
-      <td><code>getUsage(DatabaseLayer.GovernorLimit governorLimit)</code></td>
+      <td><code>getUsage(DatabaseLayerLimits.GovernorLimit governorLimit)</code></td>
       <td>Integer</td>
       <td>The limit's simulated usage, or <code>0</code> if nothing spent it.</td>
     </tr>
     <tr>
-      <td><code>setUsage(DatabaseLayer.GovernorLimit governorLimit, Integer usage)</code></td>
+      <td><code>setUsage(DatabaseLayerLimits.GovernorLimit governorLimit, Integer usage)</code></td>
       <td>void</td>
       <td>Turns on simulation, and sets the limit's simulated usage, ex: to the limit, so the next operation that spends it throws a <a href="./The-DatabaseLayer.LimitException-Class">DatabaseLayer.LimitException</a>.</td>
     </tr>
@@ -493,10 +493,10 @@ Operations that aren't [checked](./The-DatabaseLayer.LimitException-Class#whats-
 DatabaseLayer.useMocks();
 MockDatabase.Limits.simulate();
 DatabaseLayer.Dml.doInsert(new List<Account>{ new Account(Name = 'A'), new Account(Name = 'B') });
-Assert.areEqual(1, MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS), 'Wrong statements');
-Assert.areEqual(2, MockDatabase.Limits.getUsage(DatabaseLayer.GovernorLimit.DML_ROWS), 'Wrong rows');
+Assert.areEqual(1, MockDatabase.Limits.getUsage(DatabaseLayerLimits.DML_STATEMENTS), 'Wrong statements');
+Assert.areEqual(2, MockDatabase.Limits.getUsage(DatabaseLayerLimits.DML_ROWS), 'Wrong rows');
 // Spend every query, so the next one throws:
-MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.QUERIES, Limits.getLimitQueries());
+MockDatabase.Limits.setUsage(DatabaseLayerLimits.QUERIES, Limits.getLimitQueries());
 DatabaseLayer.Soql.newQuery(Account.SObjectType)?.query();
 // ! DatabaseLayer.LimitException: Too many SOQL queries: 101
 ```

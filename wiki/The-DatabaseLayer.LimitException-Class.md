@@ -67,12 +67,12 @@ To test how your code handles this error, simulate the transaction's limits with
 
 ```apex
 DatabaseLayer.useMocks();
-MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.EMAIL_INVOCATIONS, Limits.getLimitEmailInvocations());
+MockDatabase.Limits.setUsage(DatabaseLayerLimits.EMAIL_INVOCATIONS, Limits.getLimitEmailInvocations());
 DatabaseLayer.Emails.sendEmail(emailsToSend);
 // ! DatabaseLayer.LimitException: Too many Email Invocations: 11
 ```
 
-Once simulation is on, the limit checks read and add to simulated usage instead of the platform's, for real and mock operations alike. To turn it on without setting any usage, call `simulate()`. Simulation is off by default until `v5.0.0`, since it fails tests that run more mock operations than the platform allows. Rollbacks don't restore simulated usage, and [`MockDatabase.reset()`](./The-MockDatabase-Class#reset) turns simulation off. See [`MockDatabase.Limits`](./The-MockDatabase-Class#limits) for what each operation spends, and [`DatabaseLayer.GovernorLimit`](./The-DatabaseLayer.GovernorLimit-Enum) for each limit.
+Once simulation is on, the limit checks read and add to simulated usage instead of the platform's, for real and mock operations alike. To turn it on without setting any usage, call `simulate()`. Simulation is off by default until `v5.0.0`, since it fails tests that run more mock operations than the platform allows. Rollbacks don't restore simulated usage, and [`MockDatabase.reset()`](./The-MockDatabase-Class#reset) turns simulation off. See [`MockDatabase.Limits`](./The-MockDatabase-Class#limits) for what each operation spends, and [`DatabaseLayerLimits`](./The-DatabaseLayerLimits-Class) for each limit.
 
 Without simulation, have a mock throw the error. For queries, throw it from a [`MockSoql.Simulator`](./The-MockSoql.Simulator-Interface). For DML, return it from a [`MockDml.ConditionalFailure`](./The-MockDml.ConditionalFailure-Interface):
 

@@ -1,17 +1,17 @@
-Enumerates the governor limits that `DatabaseLayer` checks before an operation spends them. When an operation would exceed one, it throws a [`DatabaseLayer.LimitException`](./The-DatabaseLayer.LimitException-Class). In tests, [`MockDatabase.Limits`](./The-MockDatabase-Class#limits) uses it to read and set each limit's simulated usage.
+Contains the governor limits that `DatabaseLayer` checks before an operation spends them, as `DatabaseLayerLimits.GovernorLimit` constants. When an operation would exceed one, it throws a [`DatabaseLayer.LimitException`](./The-DatabaseLayer.LimitException-Class). In tests, pass a constant to [`MockDatabase.Limits`](./The-MockDatabase-Class#limits) to read or set that limit's simulated usage.
 
 Example:
 
 ```apex
 DatabaseLayer.useMocks();
-MockDatabase.Limits.setUsage(DatabaseLayer.GovernorLimit.DML_STATEMENTS, Limits.getLimitDmlStatements());
+MockDatabase.Limits.setUsage(DatabaseLayerLimits.DML_STATEMENTS, Limits.getLimitDmlStatements());
 DatabaseLayer.Dml.doInsert(new Account(Name = 'Acme'));
 // ! DatabaseLayer.LimitException: Too many DML statements: 151
 ```
 
-## Values
+## Constants
 
-| Value                        | Platform limit                            | Exception message                           |
+| Constant                     | Platform limit                            | Exception message                           |
 | ---------------------------- | ----------------------------------------- | ------------------------------------------- |
 | `AGGREGATE_QUERIES`          | `Limits.getLimitAggregateQueries()`       | `Too many aggregate queries: ...`           |
 | `DML_ROWS`                   | `Limits.getLimitDmlRows()`                | `Too many DML rows: ...`                    |
