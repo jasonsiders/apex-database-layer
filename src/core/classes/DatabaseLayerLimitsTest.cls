@@ -22,14 +22,9 @@ private class DatabaseLayerLimitsTest {
 	@IsTest
 	private static void shouldAllowTheLastQuery() {
 		MockDatabase.Limits.QUERIES.setUsage(Limits.getLimitQueries() - 1);
-		Exception caught;
 
 		Test.startTest();
-		try {
-			DatabaseLayerLimits.QUERIES?.check(1);
-		} catch (Exception error) {
-			caught = error;
-		}
+		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayerLimits.QUERIES, 1);
 		Test.stopTest();
 
 		Assert.isNull(caught, 'Blocked the last query');
@@ -38,14 +33,9 @@ private class DatabaseLayerLimitsTest {
 	@IsTest
 	private static void shouldAllowTheLastDmlRows() {
 		MockDatabase.Limits.DML_ROWS.setUsage(Limits.getLimitDmlRows() - 2);
-		Exception caught;
 
 		Test.startTest();
-		try {
-			DatabaseLayerLimits.DML_ROWS?.check(2);
-		} catch (Exception error) {
-			caught = error;
-		}
+		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayerLimits.DML_ROWS, 2);
 		Test.stopTest();
 
 		Assert.isNull(caught, 'Blocked the last DML rows');
@@ -120,14 +110,9 @@ private class DatabaseLayerLimitsTest {
 	private static void shouldAllowTheLastEmailInvocation() {
 		Integer usage = Limits.getLimitEmailInvocations() - 1;
 		MockDatabase.Limits.EMAIL_INVOCATIONS.setUsage(usage);
-		Exception caught;
 
 		Test.startTest();
-		try {
-			DatabaseLayerLimits.EMAIL_INVOCATIONS?.check(1);
-		} catch (Exception error) {
-			caught = error;
-		}
+		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayerLimits.EMAIL_INVOCATIONS, 1);
 		Test.stopTest();
 
 		Assert.isNull(caught, 'Blocked the last email invocation');
@@ -148,16 +133,15 @@ private class DatabaseLayerLimitsTest {
 
 	// **** HELPER **** //
 	/**
-	 * @description Checks a limit, expecting the check to throw
+	 * @description Checks a limit
 	 * @param governorLimit The limit to check
 	 * @param amount How much of the limit to spend
-	 * @return The DatabaseLayer.LimitException the check threw
+	 * @return The DatabaseLayer.LimitException the check threw, or null if it passed
 	 */
 	private static Exception check(DatabaseLayerLimits.GovernorLimit governorLimit, Integer amount) {
 		Exception caught;
 		try {
 			governorLimit?.check(amount);
-			Assert.fail('Did not throw a DatabaseLayer.LimitException');
 		} catch (DatabaseLayer.LimitException error) {
 			caught = error;
 		}

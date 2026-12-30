@@ -24,7 +24,7 @@ global class MockCmdt {
 	/** @description Holds Custom Metadata Type records in memory, so tests control what Cmdt returns */
 	global virtual class Repository extends Cmdt.Repository {
 		/**
-		 * @description Protected, since tests get a repository through MockCmdt.mock
+		 * @description Protected, since tests get a repository through MockDatabase.Cmdt.mock
 		 * @param objectType The SObjectType of the Custom Metadata Type to mock
 		 */
 		protected Repository(SObjectType objectType) {
@@ -122,7 +122,6 @@ global class MockCmdt {
 			MockCmdt.Repository repository = (existingRepository instanceof MockCmdt.Repository)
 				? (MockCmdt.Repository) existingRepository
 				: new MockCmdt.Repository(objectType);
-			Cmdt.repos?.put(objectApiName, repository);
 			return repository;
 		}
 

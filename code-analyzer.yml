@@ -27,10 +27,6 @@ suppressions:
     - rule_selector: "pmd:PropertyNamingConventions"
       max_suppressed_violations: 6
       reason: "Static accessors are named after the classes they return, so callers write DatabaseLayer.Soql like a namespace"
-  "src/core/classes/DatabaseLayerLimits.cls":
-    - rule_selector: "pmd:EmptyStatementBlock"
-      max_suppressed_violations: 1
-      reason: "Meter.spend records nothing, since the platform records real usage itself"
   "src/core/classes/DatabaseLayerLimitsTest.cls":
     - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
       max_suppressed_violations: null

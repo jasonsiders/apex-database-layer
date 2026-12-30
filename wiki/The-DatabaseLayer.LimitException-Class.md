@@ -31,15 +31,15 @@ try {
 
 ## What's Checked
 
-| Operation                                                                                          | Limits checked                                                      |
-| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `query`, `aggregateQuery`, `countQuery`, `getQueryLocator`                                         | SOQL queries, and an aggregate query for each relationship subquery |
-| [`Soql.Cursor.fetch`](./The-Soql.Cursor-Class)                                                     | SOQL queries, fetch calls on Apex cursors, and query rows           |
-| `doConvert`, `doDelete`, `doInsert`, `doUndelete`, `doUpdate`, `doUpsert`, `emptyRecycleBin`       | DML statements, and DML rows                                        |
-| `setSavepoint`, `releaseSavepoint`                                                                 | DML statements                                                      |
-| [`sendEmail`](./The-Emails-Class#sendemail), [`sendDraftEmail`](./The-Emails-Class#senddraftemail) | Email invocations                                                   |
-| [`renderEmailTemplate`](./The-Emails-Class#renderemailtemplate)                                    | SOQL queries: one per body                                          |
-| [`renderStoredEmailTemplate`](./The-Emails-Class#renderstoredemailtemplate)                        | SOQL queries: one                                                   |
+| Operation                                                                                          | Limits checked, and spent once simulated                                    |
+| -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `query`, `aggregateQuery`, `countQuery`, `getQueryLocator`                                         | 1 SOQL query, and 1 aggregate query per relationship subquery               |
+| [`Soql.Cursor.fetch`](./The-Soql.Cursor-Class)                                                     | 1 SOQL query, 1 fetch call on Apex cursors, and 1 query row per fetched row |
+| `doConvert`, `doDelete`, `doInsert`, `doUndelete`, `doUpdate`, `doUpsert`, `emptyRecycleBin`       | 1 DML statement, and 1 DML row per record                                   |
+| `setSavepoint`, `releaseSavepoint`                                                                 | 1 DML statement                                                             |
+| [`sendEmail`](./The-Emails-Class#sendemail), [`sendDraftEmail`](./The-Emails-Class#senddraftemail) | 1 email invocation                                                          |
+| [`renderEmailTemplate`](./The-Emails-Class#renderemailtemplate)                                    | 1 SOQL query per body                                                       |
+| [`renderStoredEmailTemplate`](./The-Emails-Class#renderstoredemailtemplate)                        | 1 SOQL query                                                                |
 
 `sendEmail` and `sendDraftEmail` are checked even with an empty list, since an empty call to either still spends an email invocation. `sendDraftEmail` also throws `Too many emails for request.` for more than 10 drafts in one call, which the platform rejects with an uncatchable `System.LimitException`.
 
@@ -72,7 +72,7 @@ DatabaseLayer.Emails.sendEmail(emailsToSend);
 // ! DatabaseLayer.LimitException: Too many Email Invocations: 11
 ```
 
-Once simulation is on, the limit checks read and add to simulated usage instead of the platform's, for real and mock operations alike. To turn it on without setting any usage, call `simulate()`. Simulation is off by default until `v5.0.0`, since it fails tests that run more mock operations than the platform allows. Rollbacks don't restore simulated usage, and [`MockDatabase.reset()`](./The-MockDatabase-Class#reset) turns simulation off. See [`MockDatabase.Limits`](./The-MockDatabase-Class#limits) for each limit, and what each operation spends.
+To turn simulation on without setting any usage, call `simulate()`. Each operation spends what [What's Checked](#whats-checked) lists for it. See [`MockDatabase.Limits`](./The-MockDatabase-Class#limits) for each limit, and when simulation is on.
 
 Without simulation, have a mock throw the error. For queries, throw it from a [`MockSoql.Simulator`](./The-MockSoql.Simulator-Interface). For DML, return it from a [`MockDml.ConditionalFailure`](./The-MockDml.ConditionalFailure-Interface):
 

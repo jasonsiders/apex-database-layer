@@ -98,7 +98,7 @@ global class MockDatabase {
 
 		/** @description Makes DatabaseLayer's limit checks read the platform's usage again */
 		private void stopSimulating() {
-			DatabaseLayerLimits.meter = new DatabaseLayerLimits.Meter();
+			DatabaseLayerLimits.meter = null;
 		}
 
 		/**
@@ -175,13 +175,13 @@ global class MockDatabase {
 	}
 
 	/** @description Reads MockDatabase.Limits, and adds each operation's spend to it */
-	private class SimulatedMeter extends DatabaseLayerLimits.Meter {
+	private class SimulatedMeter implements DatabaseLayerLimits.Meter {
 		/**
 		 * @description Adds an operation's spend to the limit's simulated usage
 		 * @param governorLimit The limit the operation spends
 		 * @param amount How much of the limit the operation spends
 		 */
-		public override void spend(DatabaseLayerLimits.GovernorLimit governorLimit, Integer amount) {
+		public void spend(DatabaseLayerLimits.GovernorLimit governorLimit, Integer amount) {
 			MockDatabase.Limits?.simulatedLimits?.get(governorLimit)?.spend(amount);
 		}
 
@@ -190,7 +190,7 @@ global class MockDatabase {
 		 * @param governorLimit The limit
 		 * @return The simulated usage, or 0 if the limit isn't simulated
 		 */
-		public override Integer getUsage(DatabaseLayerLimits.GovernorLimit governorLimit) {
+		public Integer getUsage(DatabaseLayerLimits.GovernorLimit governorLimit) {
 			return MockDatabase.Limits?.simulatedLimits?.get(governorLimit)?.getUsage() ?? 0;
 		}
 	}

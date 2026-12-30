@@ -500,19 +500,7 @@ MockDatabase.Cmdt.mock(MySetting__mdt.SObjectType)?.add(setting);
   </tbody>
 </table>
 
-Once simulation is on, each operation spends what its limit check checks:
-
-| Operation                                                                                    | Spends                                                                             |
-| -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `query`, `aggregateQuery`, `countQuery`, `getQueryLocator`                                   | 1 `QUERIES`, and 1 `AGGREGATE_QUERIES` per relationship subquery                   |
-| [`Soql.Cursor.fetch`](./The-Soql.Cursor-Class)                                               | 1 `QUERIES`, 1 `FETCH_CALLS_ON_APEX_CURSOR`, and the fetched count in `QUERY_ROWS` |
-| `doConvert`, `doDelete`, `doInsert`, `doUndelete`, `doUpdate`, `doUpsert`, `emptyRecycleBin` | 1 `DML_STATEMENTS`, and 1 `DML_ROWS` per record                                    |
-| `setSavepoint`, `releaseSavepoint`                                                           | 1 `DML_STATEMENTS`                                                                 |
-| `sendEmail`, `sendDraftEmail`                                                                | 1 `EMAIL_INVOCATIONS`                                                              |
-| `renderEmailTemplate`                                                                        | 1 `QUERIES` per body                                                               |
-| `renderStoredEmailTemplate`                                                                  | 1 `QUERIES`                                                                        |
-
-Operations that aren't [checked](./The-DatabaseLayer.LimitException-Class#whats-checked) spend nothing. Rollbacks don't restore usage, like the platform's.
+Once simulation is on, each operation spends what [What's Checked](./The-DatabaseLayer.LimitException-Class#whats-checked) lists for it, and every other operation spends nothing. Rollbacks don't restore usage, like the platform's.
 
 ```apex
 DatabaseLayer.useMocks();

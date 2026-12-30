@@ -48,7 +48,7 @@ global class DatabaseLayerTestUtils {
 			DeveloperName = developerName,
 			Value__c = value
 		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
+		MockDatabase.Cmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
 		DatabaseLayer.Utils?.resetParameters();
 	}
 
