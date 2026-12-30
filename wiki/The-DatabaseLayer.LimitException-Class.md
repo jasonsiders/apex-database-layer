@@ -63,16 +63,16 @@ By default, mock queries, mock cursor fetches, and mock DML spend no real limits
 
 ### Simulating Governor Limits
 
-To test how your code handles this error, simulate the transaction's limits with [`MockDatabase.Limits`](./The-MockDatabase-Class#limits). Its `setUsage` method turns simulation on, and sets a limit's usage. Set it to the limit, and the next operation that spends it throws:
+To test how your code handles this error, simulate the transaction's limits with [`MockDatabase.Limits`](./The-MockDatabase-Class#limits). Each limit's `setUsage` method turns simulation on, and sets that limit's usage. Set it to the limit, and the next operation that spends it throws:
 
 ```apex
 DatabaseLayer.useMocks();
-MockDatabase.Limits.setUsage(DatabaseLayerLimits.EMAIL_INVOCATIONS, Limits.getLimitEmailInvocations());
+MockDatabase.Limits.EMAIL_INVOCATIONS.setUsage(Limits.getLimitEmailInvocations());
 DatabaseLayer.Emails.sendEmail(emailsToSend);
 // ! DatabaseLayer.LimitException: Too many Email Invocations: 11
 ```
 
-Once simulation is on, the limit checks read and add to simulated usage instead of the platform's, for real and mock operations alike. To turn it on without setting any usage, call `simulate()`. Simulation is off by default until `v5.0.0`, since it fails tests that run more mock operations than the platform allows. Rollbacks don't restore simulated usage, and [`MockDatabase.reset()`](./The-MockDatabase-Class#reset) turns simulation off. See [`MockDatabase.Limits`](./The-MockDatabase-Class#limits) for what each operation spends, and [`DatabaseLayerLimits`](./The-DatabaseLayerLimits-Class) for each limit.
+Once simulation is on, the limit checks read and add to simulated usage instead of the platform's, for real and mock operations alike. To turn it on without setting any usage, call `simulate()`. Simulation is off by default until `v5.0.0`, since it fails tests that run more mock operations than the platform allows. Rollbacks don't restore simulated usage, and [`MockDatabase.reset()`](./The-MockDatabase-Class#reset) turns simulation off. See [`MockDatabase.Limits`](./The-MockDatabase-Class#limits) for each limit, and what each operation spends.
 
 Without simulation, have a mock throw the error. For queries, throw it from a [`MockSoql.Simulator`](./The-MockSoql.Simulator-Interface). For DML, return it from a [`MockDml.ConditionalFailure`](./The-MockDml.ConditionalFailure-Interface):
 
