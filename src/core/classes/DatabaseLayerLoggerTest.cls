@@ -169,7 +169,7 @@ private class DatabaseLayerLoggerTest {
 	@IsTest
 	private static void shouldLogFailedEmailOperationsToNebula() {
 		FakeCallableLogger nebula = DatabaseLayerLoggerTest.useFakeNebula(true);
-		MockDatabase.Limits.setUsage(DatabaseLayerLimits.QUERIES, Limits.getLimitQueries());
+		MockDatabase.Limits.QUERIES.setUsage(Limits.getLimitQueries());
 		Id templateId = MockRecord.initRecordId(EmailTemplate.SObjectType);
 
 		Test.startTest();

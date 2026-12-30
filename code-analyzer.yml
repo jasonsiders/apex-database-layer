@@ -28,9 +28,6 @@ suppressions:
       max_suppressed_violations: 6
       reason: "Static accessors are named after the classes they return, so callers write DatabaseLayer.Soql like a namespace"
   "src/core/classes/DatabaseLayerLimits.cls":
-    - rule_selector: "pmd:AvoidGlobalModifier"
-      max_suppressed_violations: null
-      reason: "Package API: subscriber tests pass its limits to MockDatabase.Limits, so it stays global"
     - rule_selector: "pmd:EmptyStatementBlock"
       max_suppressed_violations: 1
       reason: "Meter.spend records nothing, since the platform records real usage itself"
@@ -242,8 +239,8 @@ suppressions:
       max_suppressed_violations: null
       reason: "Mocking API that subscriber tests call, so it stays global"
     - rule_selector: "pmd:PropertyNamingConventions"
-      max_suppressed_violations: 7
-      reason: "Each module's state is named after the module, so callers write MockDatabase.Dml.INSERTED like a namespace"
+      max_suppressed_violations: 14
+      reason: "Each module's state is named after the module, and each simulated limit after its constant, so callers write MockDatabase.Dml.INSERTED and MockDatabase.Limits.QUERIES like a namespace"
   "src/core/classes/MockDatabaseTest.cls":
     - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
       max_suppressed_violations: null

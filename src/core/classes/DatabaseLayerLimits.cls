@@ -2,22 +2,22 @@
  * @description The governor limits that DatabaseLayer checks before an operation spends them, ex: DatabaseLayerLimits.QUERIES
  * Each check throws a catchable DatabaseLayer.LimitException, before the platform would throw a System.LimitException
  */
-global class DatabaseLayerLimits {
+public class DatabaseLayerLimits {
 	// **** CONSTANTS **** //
 	/** @description Aggregate queries, which each subquery spends */
-	global static final DatabaseLayerLimits.GovernorLimit AGGREGATE_QUERIES;
+	public static final DatabaseLayerLimits.GovernorLimit AGGREGATE_QUERIES;
 	/** @description DML rows, which each DML statement spends per record */
-	global static final DatabaseLayerLimits.GovernorLimit DML_ROWS;
+	public static final DatabaseLayerLimits.GovernorLimit DML_ROWS;
 	/** @description DML statements, which each DML operation, savepoint, and savepoint release spends */
-	global static final DatabaseLayerLimits.GovernorLimit DML_STATEMENTS;
+	public static final DatabaseLayerLimits.GovernorLimit DML_STATEMENTS;
 	/** @description Email invocations, which each send spends */
-	global static final DatabaseLayerLimits.GovernorLimit EMAIL_INVOCATIONS;
+	public static final DatabaseLayerLimits.GovernorLimit EMAIL_INVOCATIONS;
 	/** @description Fetch calls on Apex cursors, which each cursor fetch spends */
-	global static final DatabaseLayerLimits.GovernorLimit FETCH_CALLS_ON_APEX_CURSOR;
+	public static final DatabaseLayerLimits.GovernorLimit FETCH_CALLS_ON_APEX_CURSOR;
 	/** @description SOQL queries, which each query, cursor fetch, and email template render spends */
-	global static final DatabaseLayerLimits.GovernorLimit QUERIES;
+	public static final DatabaseLayerLimits.GovernorLimit QUERIES;
 	/** @description Query rows, which each cursor fetch spends per row */
-	global static final DatabaseLayerLimits.GovernorLimit QUERY_ROWS;
+	public static final DatabaseLayerLimits.GovernorLimit QUERY_ROWS;
 
 	// **** MEMBERS **** //
 	/**
@@ -50,7 +50,7 @@ global class DatabaseLayerLimits {
 	 * @description One governor limit, which callers check before an operation spends it, then spend once it passes
 	 * Ex: DatabaseLayerLimits.QUERIES.check(1)
 	 */
-	global class GovernorLimit {
+	public class GovernorLimit {
 		/** @description The limit's name, as the platform's System.LimitException message words it */
 		private final String name;
 		/** @description Reads the platform's maximum and usage of this limit */
@@ -127,7 +127,7 @@ global class DatabaseLayerLimits {
 
 	/**
 	 * @description Reads the platform's maximum and usage of one governor limit
-	 * Apex requires a global abstract class's abstract methods to be global, so GovernorLimit wraps this instead
+	 * GovernorLimit wraps this, so its private constructor keeps DatabaseLayerLimits' constants the only limits
 	 */
 	private abstract class PlatformLimit {
 		/**
