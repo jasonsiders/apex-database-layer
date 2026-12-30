@@ -8,7 +8,7 @@ public class DatabaseLayerLimits {
 	public static final DatabaseLayerLimits.GovernorLimit AGGREGATE_QUERIES;
 	/** @description DML rows, which each DML statement spends per record */
 	public static final DatabaseLayerLimits.GovernorLimit DML_ROWS;
-	/** @description DML statements, which each DML operation, savepoint, and savepoint release spends */
+	/** @description DML statements, which each DML operation, savepoint, savepoint release, and rollback spends */
 	public static final DatabaseLayerLimits.GovernorLimit DML_STATEMENTS;
 	/** @description Email invocations, which each send spends */
 	public static final DatabaseLayerLimits.GovernorLimit EMAIL_INVOCATIONS;

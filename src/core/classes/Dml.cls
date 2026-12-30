@@ -1471,6 +1471,7 @@ global inherited sharing virtual class Dml {
 	global virtual void rollback(System.Savepoint savepoint) {
 		// Unchecked: at the limit, the platform's uncatchable error aborts the transaction and undoes its work, where a
 		// caught DatabaseLayer.LimitException would let the work commit
+		DatabaseLayerLimits.DML_STATEMENTS?.spend(1);
 		Database.rollback(savepoint);
 	}
 

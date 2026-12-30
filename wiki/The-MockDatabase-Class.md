@@ -500,7 +500,7 @@ MockDatabase.Cmdt.mock(MySetting__mdt.SObjectType)?.add(setting);
   </tbody>
 </table>
 
-Once simulation is on, each operation spends what [What's Checked](./The-DatabaseLayer.LimitException-Class#whats-checked) lists for it, and every other operation spends nothing. Rollbacks don't restore usage, like the platform's.
+Once simulation is on, each operation spends what [What's Checked](./The-DatabaseLayer.LimitException-Class#whats-checked) lists for it. A `rollback` isn't checked, but spends 1 DML statement. Every other operation spends nothing. Rollbacks don't restore usage, like the platform's.
 
 ```apex
 DatabaseLayer.useMocks();

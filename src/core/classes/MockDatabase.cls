@@ -66,7 +66,7 @@ global class MockDatabase {
 		global MockDatabase.SimulatedLimit AGGREGATE_QUERIES { get; private set; }
 		/** @description Simulated DML rows, which each DML statement spends per record */
 		global MockDatabase.SimulatedLimit DML_ROWS { get; private set; }
-		/** @description Simulated DML statements, which each DML operation, savepoint, and savepoint release spends */
+		/** @description Simulated DML statements, which each DML operation, savepoint, savepoint release, and rollback spends */
 		global MockDatabase.SimulatedLimit DML_STATEMENTS { get; private set; }
 		/** @description Simulated email invocations, which each send spends */
 		global MockDatabase.SimulatedLimit EMAIL_INVOCATIONS { get; private set; }

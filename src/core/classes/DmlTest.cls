@@ -1047,6 +1047,20 @@ private class DmlTest {
 	}
 
 	@IsTest
+	private static void shouldSpendAStatementPerRollback() {
+		MockDatabase.Limits.simulate();
+
+		Test.startTest();
+		// A savepoint set before Test.startTest() doesn't exist after it
+		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
+		DatabaseLayer.Dml.rollback(savepoint);
+		Test.stopTest();
+
+		Integer statements = MockDatabase.Limits.DML_STATEMENTS.getUsage();
+		Assert.areEqual(2, statements, 'Wrong # of DML statements');
+	}
+
+	@IsTest
 	private static void shouldBlockReleaseSavepointPastTheStatementLimit() {
 		Test.startTest();
 		// A savepoint set before Test.startTest() doesn't exist after it

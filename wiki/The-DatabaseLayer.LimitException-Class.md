@@ -53,7 +53,7 @@ These aren't checked:
 - **`Async` and `Immediate` DML**: DML on external objects spends no DML statements or rows.
 - **`reserveMassEmailCapacity`, `reserveSingleEmailCapacity`**: they spend the org's daily email limits, which aren't transaction limits. Past them, the platform throws a catchable `System.HandledException`.
 - **`extractInboundEmail`**: it parses in memory, and spends no limits.
-- **`rollback`**: past the limit, the platform's uncatchable error fails the transaction, which undoes its work as the rollback would have. A catchable error could let that work be saved instead.
+- **`rollback`**: past the limit, the platform's uncatchable error fails the transaction, which undoes its work as the rollback would have. A catchable error could let that work be saved instead. Once simulated, each rollback still spends 1 DML statement.
 
 ---
 
