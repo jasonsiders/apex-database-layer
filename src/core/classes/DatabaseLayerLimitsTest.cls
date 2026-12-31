@@ -21,7 +21,7 @@ private class DatabaseLayerLimitsTest {
 
 	@IsTest
 	private static void shouldAllowTheLastQuery() {
-		MockDatabase.Limits.QUERIES.setUsage(Limits.getLimitQueries() - 1);
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.QUERIES, Limits.getLimitQueries() - 1);
 
 		Test.startTest();
 		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayer.Limits.QUERIES, 1);
@@ -32,7 +32,7 @@ private class DatabaseLayerLimitsTest {
 
 	@IsTest
 	private static void shouldAllowTheLastDmlRows() {
-		MockDatabase.Limits.DML_ROWS.setUsage(Limits.getLimitDmlRows() - 2);
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.DML_ROWS, Limits.getLimitDmlRows() - 2);
 
 		Test.startTest();
 		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayer.Limits.DML_ROWS, 2);
@@ -44,7 +44,7 @@ private class DatabaseLayerLimitsTest {
 	@IsTest
 	private static void shouldBlockAStatementPastTheDmlStatementLimit() {
 		Integer usage = Limits.getLimitDmlStatements();
-		MockDatabase.Limits.DML_STATEMENTS.setUsage(usage);
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.DML_STATEMENTS, usage);
 		String expected = 'Too many DML statements: ' + (usage + 1);
 
 		Test.startTest();
@@ -57,7 +57,7 @@ private class DatabaseLayerLimitsTest {
 	@IsTest
 	private static void shouldBlockAFetchPastTheFetchCallLimit() {
 		Integer usage = Limits.getLimitFetchCallsOnApexCursor();
-		MockDatabase.Limits.FETCH_CALLS_ON_APEX_CURSOR.setUsage(usage);
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.FETCH_CALLS_ON_APEX_CURSOR, usage);
 		String expected = 'Too many fetch calls on Apex cursors: ' + (usage + 1);
 
 		Test.startTest();
@@ -70,7 +70,7 @@ private class DatabaseLayerLimitsTest {
 	@IsTest
 	private static void shouldBlockSubqueriesPastTheAggregateQueryLimit() {
 		Integer usage = Limits.getLimitAggregateQueries() - 1;
-		MockDatabase.Limits.AGGREGATE_QUERIES.setUsage(usage);
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.AGGREGATE_QUERIES, usage);
 		String expected = 'Too many aggregate queries: ' + (usage + 2);
 
 		Test.startTest();
@@ -83,7 +83,7 @@ private class DatabaseLayerLimitsTest {
 	@IsTest
 	private static void shouldBlockRowsPastTheQueryRowLimit() {
 		Integer usage = Limits.getLimitQueryRows() - 1;
-		MockDatabase.Limits.QUERY_ROWS.setUsage(usage);
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.QUERY_ROWS, usage);
 		String expected = 'Too many query rows: ' + (usage + 2);
 
 		Test.startTest();
@@ -96,7 +96,7 @@ private class DatabaseLayerLimitsTest {
 	@IsTest
 	private static void shouldBlockQueriesPastTheQueryLimit() {
 		Integer usage = Limits.getLimitQueries() - 2;
-		MockDatabase.Limits.QUERIES.setUsage(usage);
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.QUERIES, usage);
 		String expected = 'Too many SOQL queries: ' + (usage + 3);
 
 		Test.startTest();
@@ -109,7 +109,7 @@ private class DatabaseLayerLimitsTest {
 	@IsTest
 	private static void shouldAllowTheLastEmailInvocation() {
 		Integer usage = Limits.getLimitEmailInvocations() - 1;
-		MockDatabase.Limits.EMAIL_INVOCATIONS.setUsage(usage);
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.EMAIL_INVOCATIONS, usage);
 
 		Test.startTest();
 		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayer.Limits.EMAIL_INVOCATIONS, 1);
@@ -121,7 +121,7 @@ private class DatabaseLayerLimitsTest {
 	@IsTest
 	private static void shouldBlockAnEmailInvocationPastTheLimit() {
 		Integer usage = Limits.getLimitEmailInvocations();
-		MockDatabase.Limits.EMAIL_INVOCATIONS.setUsage(usage);
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.EMAIL_INVOCATIONS, usage);
 		String expected = 'Too many Email Invocations: ' + (usage + 1);
 
 		Test.startTest();

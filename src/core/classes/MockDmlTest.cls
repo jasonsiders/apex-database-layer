@@ -846,7 +846,7 @@ private class MockDmlTest {
 		Test.startTest();
 		// A savepoint set before Test.startTest() doesn't exist after it
 		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
-		MockDatabase.Limits.DML_STATEMENTS.setUsage(Limits.getLimitDmlStatements());
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.DML_STATEMENTS, Limits.getLimitDmlStatements());
 		try {
 			DatabaseLayer.Dml.releaseSavepoint(savepoint);
 			Assert.fail('Did not throw a DatabaseLayer.LimitException');
@@ -857,6 +857,20 @@ private class MockDmlTest {
 
 		MockDml.Savepoint savepointInfo = MockDml.SAVEPOINTS?.getAll()?.get(0);
 		Assert.isFalse(savepointInfo?.wasReleased, 'Released the mock savepoint');
+	}
+
+	@IsTest
+	private static void shouldRecordAStatementPerSavepointOperation() {
+		MockDatabase.Limits.simulate();
+
+		Test.startTest();
+		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
+		DatabaseLayer.Dml.rollback(savepoint);
+		DatabaseLayer.Dml.releaseSavepoint(savepoint);
+		Test.stopTest();
+
+		Integer statements = DatabaseLayer.Limits.DML_STATEMENTS.getUsage();
+		Assert.areEqual(3, statements, 'Wrong # of DML statements');
 	}
 
 	@IsTest

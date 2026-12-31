@@ -192,6 +192,7 @@ global class MockDml extends Dml {
 	public override void releaseSavepoint(System.Savepoint savepoint) {
 		// The real release goes first, so a DatabaseLayer.LimitException leaves the mock savepoint as it was
 		super.releaseSavepoint(savepoint);
+		this.recordDmlStatement();
 		MockDml.state?.SAVEPOINTS?.get(savepoint)?.release();
 	}
 
@@ -202,6 +203,7 @@ global class MockDml extends Dml {
 	public override void rollback(System.Savepoint savepoint) {
 		// The real rollback goes first, so an invalidated savepoint's TypeException leaves the mock state as it was
 		super.rollback(savepoint);
+		this.recordDmlStatement();
 		MockDml.state?.SAVEPOINTS?.get(savepoint)?.rollback();
 	}
 
@@ -211,6 +213,7 @@ global class MockDml extends Dml {
 	 */
 	public override System.Savepoint setSavepoint() {
 		System.Savepoint savepoint = super.setSavepoint();
+		this.recordDmlStatement();
 		MockDml.state?.SAVEPOINTS?.add(savepoint);
 		return savepoint;
 	}
@@ -502,6 +505,16 @@ global class MockDml extends Dml {
 		private Request(Dml.Operation operation, List<Object> records) {
 			super(operation, records);
 			this.isMockDml = true;
+		}
+
+		/**
+		 * @description Checks the limits, then records the costs, since a simulated DML operation spends no real limits
+		 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
+		 */
+		protected override void checkLimits() {
+			super.checkLimits();
+			Map<DatabaseLayerLimits.GovernorLimit, Integer> costs = this.getLimitCosts();
+			DatabaseLayerLimits.record(costs);
 		}
 
 		/**
@@ -1336,6 +1349,14 @@ global class MockDml extends Dml {
 	}
 
 	// **** PRIVATE **** //
+	/** @description Records a savepoint operation's DML statement, which simulated usage doesn't see, though it's real */
+	private void recordDmlStatement() {
+		Map<DatabaseLayerLimits.GovernorLimit, Integer> costs = new Map<DatabaseLayerLimits.GovernorLimit, Integer>{
+			DatabaseLayer.Limits.DML_STATEMENTS => 1
+		};
+		DatabaseLayerLimits.record(costs);
+	}
+
 	/** @description Fails every record; MockDml.shouldFail adds one */
 	private class BaseFailure implements MockDml.ConditionalFailure {
 		/**

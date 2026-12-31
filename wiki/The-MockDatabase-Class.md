@@ -446,75 +446,7 @@ MockDatabase.Cmdt.mock(MySetting__mdt.SObjectType)?.add(setting);
 
 ## Limits
 
-`MockDatabase.Limits` is a `MockDatabase.LimitState`. It stores simulated usage for each governor limit that `DatabaseLayer` checks, as one `MockDatabase.SimulatedLimit` per limit, ex: `MockDatabase.Limits.QUERIES`.
-
-<table>
-  <thead>
-    <tr>
-      <th>Member</th>
-      <th>Data Type</th>
-      <th>Details</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>simulate()</code></td>
-      <td>void</td>
-      <td>Makes <code>DatabaseLayer</code>'s limit checks read and add to the simulated usage, instead of the platform's, for real and mock operations alike. Off by default until <code>v5.0.0</code>, since it fails tests that run more mock operations than the platform allows, ex: 151 mock inserts in a loop. <code>reset()</code> turns it off.</td>
-    </tr>
-    <tr>
-      <td><code>AGGREGATE_QUERIES</code></td>
-      <td><code>MockDatabase.SimulatedLimit</code></td>
-      <td>Aggregate queries, checked against <code>Limits.getLimitAggregateQueries()</code>. Past it: <code>Too many aggregate queries: ...</code></td>
-    </tr>
-    <tr>
-      <td><code>DML_ROWS</code></td>
-      <td><code>MockDatabase.SimulatedLimit</code></td>
-      <td>DML rows, checked against <code>Limits.getLimitDmlRows()</code>. Past it: <code>Too many DML rows: ...</code></td>
-    </tr>
-    <tr>
-      <td><code>DML_STATEMENTS</code></td>
-      <td><code>MockDatabase.SimulatedLimit</code></td>
-      <td>DML statements, checked against <code>Limits.getLimitDmlStatements()</code>. Past it: <code>Too many DML statements: ...</code></td>
-    </tr>
-    <tr>
-      <td><code>EMAIL_INVOCATIONS</code></td>
-      <td><code>MockDatabase.SimulatedLimit</code></td>
-      <td>Email invocations, checked against <code>Limits.getLimitEmailInvocations()</code>. Past it: <code>Too many Email Invocations: ...</code></td>
-    </tr>
-    <tr>
-      <td><code>FETCH_CALLS_ON_APEX_CURSOR</code></td>
-      <td><code>MockDatabase.SimulatedLimit</code></td>
-      <td>Fetch calls on Apex cursors, checked against <code>Limits.getLimitFetchCallsOnApexCursor()</code>. Past it: <code>Too many fetch calls on Apex cursors: ...</code></td>
-    </tr>
-    <tr>
-      <td><code>QUERIES</code></td>
-      <td><code>MockDatabase.SimulatedLimit</code></td>
-      <td>SOQL queries, checked against <code>Limits.getLimitQueries()</code>. Past it: <code>Too many SOQL queries: ...</code></td>
-    </tr>
-    <tr>
-      <td><code>QUERY_ROWS</code></td>
-      <td><code>MockDatabase.SimulatedLimit</code></td>
-      <td>Query rows, checked against <code>Limits.getLimitQueryRows()</code>. Past it: <code>Too many query rows: ...</code></td>
-    </tr>
-  </tbody>
-</table>
-
-Once simulation is on, each operation spends what [What's Checked](./The-DatabaseLayer.LimitException-Class#whats-checked) lists for it. A `rollback` isn't checked, but spends 1 DML statement. Every other operation spends nothing. Rollbacks don't restore usage, like the platform's.
-
-```apex
-DatabaseLayer.useMocks();
-MockDatabase.Limits.simulate();
-DatabaseLayer.Dml.doInsert(new List<Account>{ new Account(Name = 'A'), new Account(Name = 'B') });
-Assert.areEqual(1, MockDatabase.Limits.DML_STATEMENTS.getUsage(), 'Wrong statements');
-Assert.areEqual(2, MockDatabase.Limits.DML_ROWS.getUsage(), 'Wrong rows');
-// Spend every query, so the next one throws:
-MockDatabase.Limits.QUERIES.setUsage(Limits.getLimitQueries());
-DatabaseLayer.Soql.newQuery(Account.SObjectType)?.query();
-// ! DatabaseLayer.LimitException: Too many SOQL queries: 101
-```
-
-### SimulatedLimit
+`MockDatabase.Limits` is a `MockDatabase.LimitState`. It fakes usage for the governor limits in [`DatabaseLayer.Limits`](./The-DatabaseLayerLimits-Class). Read a limit's usage with `DatabaseLayer.Limits.QUERIES.getUsage()`.
 
 <table>
   <thead>
@@ -526,16 +458,30 @@ DatabaseLayer.Soql.newQuery(Account.SObjectType)?.query();
   </thead>
   <tbody>
     <tr>
-      <td><code>getUsage()</code></td>
-      <td>Integer</td>
-      <td>The limit's simulated usage, or <code>0</code> if nothing spent it.</td>
+      <td><code>simulate()</code></td>
+      <td>void</td>
+      <td>Makes <code>DatabaseLayer</code>'s limit checks read simulated usage, starting at <code>0</code>, instead of the platform's. Off by default until <code>v5.0.0</code>, since it fails tests that run more mock operations than the platform allows, ex: 151 mock inserts in a loop. <code>reset()</code> turns it off.</td>
     </tr>
     <tr>
-      <td><code>setUsage(Integer usage)</code></td>
+      <td><code>setUsage(DatabaseLayerLimits.GovernorLimit governorLimit, Integer usage)</code></td>
       <td>void</td>
-      <td>Turns on simulation, and sets the limit's simulated usage, ex: to the limit, so the next operation that spends it throws a <a href="./The-DatabaseLayer.LimitException-Class">DatabaseLayer.LimitException</a>.</td>
+      <td>Turns on simulation, and sets a limit's simulated usage, ex: to the limit, so the next operation that spends it throws a <a href="./The-DatabaseLayer.LimitException-Class">DatabaseLayer.LimitException</a>.</td>
     </tr>
   </tbody>
 </table>
+
+Once simulation is on, each mocked operation adds what [What's Checked](./The-DatabaseLayer.LimitException-Class#whats-checked) lists for it. A `rollback` isn't checked, but adds 1 DML statement. Real operations add nothing, since the platform records their usage. Rollbacks don't restore usage, like the platform's.
+
+```apex
+DatabaseLayer.useMocks();
+MockDatabase.Limits.simulate();
+DatabaseLayer.Dml.doInsert(new List<Account>{ new Account(Name = 'A'), new Account(Name = 'B') });
+Assert.areEqual(1, DatabaseLayer.Limits.DML_STATEMENTS.getUsage(), 'Wrong statements');
+Assert.areEqual(2, DatabaseLayer.Limits.DML_ROWS.getUsage(), 'Wrong rows');
+// Spend every query, so the next one throws:
+MockDatabase.Limits.setUsage(DatabaseLayer.Limits.QUERIES, Limits.getLimitQueries());
+DatabaseLayer.Soql.newQuery(Account.SObjectType)?.query();
+// ! DatabaseLayer.LimitException: Too many SOQL queries: 101
+```
 
 To test how your code handles the error, see [Simulating Governor Limits](./The-DatabaseLayer.LimitException-Class#simulating-governor-limits).

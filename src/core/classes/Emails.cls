@@ -269,6 +269,29 @@ global inherited sharing virtual class Emails {
 
 	// **** PRIVATE **** //
 	/**
+	 * @description How much of each limit an operation spends: a send spends an email invocation, and a render queries
+	 * Static, since inside Emails.Request its emails and operation properties hide the Emails class and Operation enum
+	 * @param operation The operation
+	 * @param numBodies The number of bodies a render merges
+	 * @return The costs, or nothing for a reserve
+	 */
+	private static Map<DatabaseLayerLimits.GovernorLimit, Integer> getOperationCosts(
+		Emails.Operation operation,
+		Integer numBodies
+	) {
+		Boolean isSend = operation == Emails.Operation.SEND_EMAIL || operation == Emails.Operation.SEND_DRAFT_EMAIL;
+		if (isSend == true) {
+			return new Map<DatabaseLayerLimits.GovernorLimit, Integer>{ DatabaseLayer.Limits.EMAIL_INVOCATIONS => 1 };
+		} else if (operation == Emails.Operation.RENDER_EMAIL_TEMPLATE) {
+			return new Map<DatabaseLayerLimits.GovernorLimit, Integer>{ DatabaseLayer.Limits.QUERIES => numBodies };
+		} else if (operation == Emails.Operation.RENDER_STORED_EMAIL_TEMPLATE) {
+			return new Map<DatabaseLayerLimits.GovernorLimit, Integer>{ DatabaseLayer.Limits.QUERIES => 1 };
+		} else {
+			return new Map<DatabaseLayerLimits.GovernorLimit, Integer>{};
+		}
+	}
+
+	/**
 	 * @description Wraps each email to send
 	 * @param emails The single and mass emails
 	 * @return The wrapped emails, in the same order; null if the list is, so the send throws its null list exception
@@ -723,27 +746,25 @@ global inherited sharing virtual class Emails {
 		}
 
 		/**
-		 * @description Checks the limits the operation spends: sends spend an email invocation, and renders queries
-		 * A draft send also checks its draft count; other sends have no drafts, so that check passes
+		 * @description Checks the limits the operation spends, and a draft send's draft count
+		 * Virtual so MockEmails can record the costs, which the platform records for real emails
 		 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
 		 */
-		private void checkLimits() {
-			switch on this.operation {
-				when SEND_EMAIL, SEND_DRAFT_EMAIL {
-					DatabaseLayer.Limits.EMAIL_INVOCATIONS?.check(1);
-					this.checkDraftCount();
-					DatabaseLayer.Limits.EMAIL_INVOCATIONS?.spend(1);
-				}
-				when RENDER_EMAIL_TEMPLATE {
-					Integer numBodies = this.bodies?.size() ?? 0;
-					DatabaseLayer.Limits.QUERIES?.check(numBodies);
-					DatabaseLayer.Limits.QUERIES?.spend(numBodies);
-				}
-				when RENDER_STORED_EMAIL_TEMPLATE {
-					DatabaseLayer.Limits.QUERIES?.check(1);
-					DatabaseLayer.Limits.QUERIES?.spend(1);
-				}
-			}
+		protected virtual void checkLimits() {
+			Map<DatabaseLayerLimits.GovernorLimit, Integer> costs = this.getLimitCosts();
+			DatabaseLayer.Limits?.check(costs);
+			// Other sends have no drafts, so this passes for them
+			this.checkDraftCount();
+		}
+
+		/**
+		 * @description How much of each limit the operation spends
+		 * @return The costs, or nothing for a reserve
+		 */
+		protected Map<DatabaseLayerLimits.GovernorLimit, Integer> getLimitCosts() {
+			Integer numBodies = this.bodies?.size() ?? 0;
+			// Unqualified, since Apex ignores case, so the emails property hides the Emails class
+			return getOperationCosts(this.operation, numBodies);
 		}
 
 		/**

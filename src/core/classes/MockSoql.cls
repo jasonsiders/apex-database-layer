@@ -156,7 +156,8 @@ global class MockSoql extends Soql {
 		global override List<SObject> fetch(Integer position, Integer count) {
 			this.checkFetchLimits(count);
 			this.validateFetch(position, count);
-			this.spendFetchLimits(count);
+			Map<DatabaseLayerLimits.GovernorLimit, Integer> costs = this.getFetchCosts(count);
+			DatabaseLayerLimits.record(costs);
 			return (List<SObject>) this.slice(this.records, position, count);
 		}
 
@@ -356,6 +357,16 @@ global class MockSoql extends Soql {
 			super(query, operation);
 			this.isMockSoql = true;
 			this.simulator = simulator;
+		}
+
+		/**
+		 * @description Checks the limits, then records the costs, since a simulated query spends no real limits
+		 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
+		 */
+		protected override void checkLimits() {
+			super.checkLimits();
+			Map<DatabaseLayerLimits.GovernorLimit, Integer> costs = this.getLimitCosts();
+			DatabaseLayerLimits.record(costs);
 		}
 
 		/**

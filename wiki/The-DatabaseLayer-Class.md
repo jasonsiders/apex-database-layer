@@ -79,6 +79,11 @@ Assert.areEqual(0, Limits.getDmlStatements(), 'Used real DML');
       <td>Permissions</td>
       <td>Returns the current <code>Permissions</code> instance. For normal operations, this is a <a href="./The-Permissions-Class">Permissions</a> object. For mock operations, this is a <a href="./The-MockPermissions-Class">MockPermissions</a> object.</td>
     </tr>
+    <tr>
+      <td>Limits</td>
+      <td>DatabaseLayerLimits</td>
+      <td>The governor limits checked before each operation, ex: <code>DatabaseLayer.Limits.QUERIES.getUsage()</code>. See <a href="./The-DatabaseLayerLimits-Class">DatabaseLayerLimits</a>.</td>
+    </tr>
   </tbody>
 </table>
 

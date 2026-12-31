@@ -91,7 +91,7 @@ private class EmailsTest {
 
 	@IsTest
 	private static void shouldBlockASendPastTheEmailInvocationLimit() {
-		MockDatabase.Limits.EMAIL_INVOCATIONS.setUsage(Limits.getLimitEmailInvocations());
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.EMAIL_INVOCATIONS, Limits.getLimitEmailInvocations());
 		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
 		List<Messaging.Email> emails = new List<Messaging.Email>{ email };
 
@@ -150,7 +150,7 @@ private class EmailsTest {
 
 	@IsTest
 	private static void shouldBlockADraftSendPastTheEmailInvocationLimit() {
-		MockDatabase.Limits.EMAIL_INVOCATIONS.setUsage(Limits.getLimitEmailInvocations());
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.EMAIL_INVOCATIONS, Limits.getLimitEmailInvocations());
 		List<Id> draftIds = new List<Id>{};
 
 		Test.startTest();
@@ -235,7 +235,7 @@ private class EmailsTest {
 	@IsTest
 	private static void shouldBlockARenderPastTheQueryLimit() {
 		Integer usage = Limits.getLimitQueries() - 1;
-		MockDatabase.Limits.QUERIES.setUsage(usage);
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.QUERIES, usage);
 		List<String> bodies = new List<String>{ 'One query', 'Per body' };
 		String expected = 'Too many SOQL queries: ' + (usage + 2);
 		Exception caught;
@@ -321,7 +321,7 @@ private class EmailsTest {
 
 	@IsTest
 	private static void shouldBlockAStoredRenderPastTheQueryLimit() {
-		MockDatabase.Limits.QUERIES.setUsage(Limits.getLimitQueries());
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.QUERIES, Limits.getLimitQueries());
 		Id templateId = MockRecord.initRecordId(EmailTemplate.SObjectType);
 
 		Test.startTest();
@@ -380,7 +380,7 @@ private class EmailsTest {
 	private static void shouldRunTheErrorPluginWhenAnOperationFails() {
 		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
 		DatabaseLayerTestUtils.initEmailPlugin(pluginName);
-		MockDatabase.Limits.EMAIL_INVOCATIONS.setUsage(Limits.getLimitEmailInvocations());
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.EMAIL_INVOCATIONS, Limits.getLimitEmailInvocations());
 		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
 		List<Messaging.Email> emails = new List<Messaging.Email>{ email };
 

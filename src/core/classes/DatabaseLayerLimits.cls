@@ -1,31 +1,32 @@
 /**
  * @description The governor limits DatabaseLayer checks before each operation, ex: DatabaseLayer.Limits.QUERIES
  * Each check throws a catchable DatabaseLayer.LimitException, before the platform would throw a System.LimitException
+ * Checks only read usage: the platform records real usage, and the mocks record simulated usage
  */
-public class DatabaseLayerLimits {
+global class DatabaseLayerLimits {
 	// **** MEMBERS **** //
 	/**
-	 * @description Reads and records simulated usage, in place of the platform's
-	 * Null, so the limit checks read the platform's usage, until MockDatabase.Limits turns on simulation
+	 * @description Each limit's simulated usage, which MockDatabase.Limits sets and the mocks add to
+	 * Null, so checks read the platform's usage, until a test turns on simulation; only tests can write it
 	 */
 	@TestVisible
-	private static DatabaseLayerLimits.Meter meter;
+	private static Map<DatabaseLayerLimits.GovernorLimit, Integer> simulatedUsage;
 
 	// **** PUBLIC **** //
 	/** @description Aggregate queries, which each subquery spends */
-	public final DatabaseLayerLimits.GovernorLimit AGGREGATE_QUERIES;
+	global final DatabaseLayerLimits.GovernorLimit AGGREGATE_QUERIES;
 	/** @description DML rows, which each DML statement spends per record */
-	public final DatabaseLayerLimits.GovernorLimit DML_ROWS;
+	global final DatabaseLayerLimits.GovernorLimit DML_ROWS;
 	/** @description DML statements, which each DML operation, savepoint, savepoint release, and rollback spends */
-	public final DatabaseLayerLimits.GovernorLimit DML_STATEMENTS;
+	global final DatabaseLayerLimits.GovernorLimit DML_STATEMENTS;
 	/** @description Email invocations, which each send spends */
-	public final DatabaseLayerLimits.GovernorLimit EMAIL_INVOCATIONS;
+	global final DatabaseLayerLimits.GovernorLimit EMAIL_INVOCATIONS;
 	/** @description Fetch calls on Apex cursors, which each cursor fetch spends */
-	public final DatabaseLayerLimits.GovernorLimit FETCH_CALLS_ON_APEX_CURSOR;
+	global final DatabaseLayerLimits.GovernorLimit FETCH_CALLS_ON_APEX_CURSOR;
 	/** @description SOQL queries, which each query, cursor fetch, and email template render spends */
-	public final DatabaseLayerLimits.GovernorLimit QUERIES;
+	global final DatabaseLayerLimits.GovernorLimit QUERIES;
 	/** @description Query rows, which each cursor fetch spends per row */
-	public final DatabaseLayerLimits.GovernorLimit QUERY_ROWS;
+	global final DatabaseLayerLimits.GovernorLimit QUERY_ROWS;
 
 	/**
 	 * @description Takes the factory, which only DatabaseLayer has, so callers go through DatabaseLayer.Limits
@@ -53,12 +54,37 @@ public class DatabaseLayerLimits {
 		this.QUERY_ROWS = new DatabaseLayerLimits.GovernorLimit('query rows', DatabaseLayerLimits.Kind.QUERY_ROWS);
 	}
 
-	// **** INNER TYPES **** //
 	/**
-	 * @description One governor limit, which callers check before an operation spends it, then spend once it passes
-	 * Ex: DatabaseLayer.Limits.QUERIES.check(1)
+	 * @description Checks every limit an operation spends, before it runs
+	 * @param costs How much of each limit the operation spends, ex: { DML_STATEMENTS => 1, DML_ROWS => 200 }
+	 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
 	 */
-	public class GovernorLimit {
+	public void check(Map<DatabaseLayerLimits.GovernorLimit, Integer> costs) {
+		for (DatabaseLayerLimits.GovernorLimit governorLimit : costs?.keySet()) {
+			Integer amount = costs?.get(governorLimit);
+			governorLimit?.check(amount);
+		}
+	}
+
+	// **** PRIVATE **** //
+	/**
+	 * @description Adds a mocked operation's costs to the simulated usage, while a test simulates limits
+	 * Test-only, so production code can't change the usage that checks read
+	 * @param costs How much of each limit the operation spent
+	 */
+	@TestVisible
+	private static void record(Map<DatabaseLayerLimits.GovernorLimit, Integer> costs) {
+		if (DatabaseLayerLimits.simulatedUsage != null) {
+			for (DatabaseLayerLimits.GovernorLimit governorLimit : costs?.keySet()) {
+				Integer usage = governorLimit?.getUsage() + costs?.get(governorLimit);
+				DatabaseLayerLimits.simulatedUsage?.put(governorLimit, usage);
+			}
+		}
+	}
+
+	// **** INNER TYPES **** //
+	/** @description One governor limit, which callers check before an operation spends it, ex: DatabaseLayer.Limits.QUERIES */
+	global class GovernorLimit {
 		/** @description The limit's name, as the platform's System.LimitException message words it */
 		private final String name;
 		/** @description Which System.Limits methods read this limit */
@@ -76,7 +102,6 @@ public class DatabaseLayerLimits {
 
 		/**
 		 * @description Checks that an operation's spend of this limit fits the budget
-		 * Callers check each limit an operation spends, then spend each once the operation passes every check
 		 * @param amount How much of the limit the operation spends
 		 * @throws DatabaseLayer.LimitException When the operation would exceed the limit
 		 */
@@ -89,20 +114,11 @@ public class DatabaseLayerLimits {
 		}
 
 		/**
-		 * @description Records an operation's spend of this limit, once it passes every check
-		 * Simulated limits record it; the platform records real usage itself
-		 * @param amount How much of the limit the operation spends
-		 */
-		public void spend(Integer amount) {
-			DatabaseLayerLimits.meter?.spend(this, amount);
-		}
-
-		/**
 		 * @description How much of this limit the transaction has spent
-		 * @return The simulated usage once simulation is on, else the platform's, ex: System.Limits.getQueries()
+		 * @return The simulated usage while a test simulates limits, else the platform's, ex: System.Limits.getQueries()
 		 */
-		private Integer getUsage() {
-			return DatabaseLayerLimits.meter?.getUsage(this) ?? this.getPlatformUsage();
+		global Integer getUsage() {
+			return (DatabaseLayerLimits.simulatedUsage != null) ? this.getSimulatedUsage() : this.getPlatformUsage();
 		}
 
 		/**
@@ -125,6 +141,14 @@ public class DatabaseLayerLimits {
 			} else {
 				return System.Limits.getLimitQueryRows();
 			}
+		}
+
+		/**
+		 * @description How much of this limit the mocks have recorded, or a test set
+		 * @return The simulated usage, or 0 if nothing spent it
+		 */
+		private Integer getSimulatedUsage() {
+			return DatabaseLayerLimits.simulatedUsage?.get(this) ?? 0;
 		}
 
 		/**
@@ -159,23 +183,6 @@ public class DatabaseLayerLimits {
 			DatabaseLayer.LimitException error = new DatabaseLayer.LimitException(message);
 			throw error;
 		}
-	}
-
-	/** @description Reads and records simulated usage; MockDatabase.Limits implements it */
-	public interface Meter {
-		/**
-		 * @description How much of a limit the transaction has spent
-		 * @param governorLimit The limit
-		 * @return The simulated usage
-		 */
-		Integer getUsage(DatabaseLayerLimits.GovernorLimit governorLimit);
-
-		/**
-		 * @description Records an operation's spend of a limit, once it passes every check
-		 * @param governorLimit The limit the operation spends
-		 * @param amount How much of the limit the operation spends
-		 */
-		void spend(DatabaseLayerLimits.GovernorLimit governorLimit, Integer amount);
 	}
 
 	/** @description Which System.Limits methods read each limit; QUERY_ROWS is last, since each final else reads it */

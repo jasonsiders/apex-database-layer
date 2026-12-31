@@ -1459,7 +1459,6 @@ global inherited sharing virtual class Dml {
 	 */
 	global virtual void releaseSavepoint(System.Savepoint savepoint) {
 		DatabaseLayer.Limits.DML_STATEMENTS?.check(1);
-		DatabaseLayer.Limits.DML_STATEMENTS?.spend(1);
 		Database.releaseSavepoint(savepoint);
 	}
 
@@ -1471,7 +1470,6 @@ global inherited sharing virtual class Dml {
 	global virtual void rollback(System.Savepoint savepoint) {
 		// Unchecked: at the limit, the platform's uncatchable error aborts the transaction and undoes its work, where a
 		// caught DatabaseLayer.LimitException would let the work commit
-		DatabaseLayer.Limits.DML_STATEMENTS?.spend(1);
 		Database.rollback(savepoint);
 	}
 
@@ -1483,7 +1481,6 @@ global inherited sharing virtual class Dml {
 	 */
 	global virtual System.Savepoint setSavepoint() {
 		DatabaseLayer.Limits.DML_STATEMENTS?.check(1);
-		DatabaseLayer.Limits.DML_STATEMENTS?.spend(1);
 		return Database.setSavepoint();
 	}
 
@@ -1782,14 +1779,26 @@ global inherited sharing virtual class Dml {
 
 		/**
 		 * @description Checks that the operation fits the transaction's DML statement and row limits
+		 * Virtual so MockDml can record the costs, which the platform records for real DML
 		 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
 		 */
-		private void checkLimits() {
+		protected virtual void checkLimits() {
+			Map<DatabaseLayerLimits.GovernorLimit, Integer> costs = this.getLimitCosts();
+			DatabaseLayer.Limits?.check(costs);
+		}
+
+		/**
+		 * @description How much of each limit the operation spends
+		 * @return One DML statement plus a row per record, or nothing if the operation spends no DML limits
+		 */
+		protected Map<DatabaseLayerLimits.GovernorLimit, Integer> getLimitCosts() {
 			if (this.spendsDmlLimits() == true) {
-				DatabaseLayer.Limits.DML_STATEMENTS?.check(1);
-				DatabaseLayer.Limits.DML_ROWS?.check(this.numRecords);
-				DatabaseLayer.Limits.DML_STATEMENTS?.spend(1);
-				DatabaseLayer.Limits.DML_ROWS?.spend(this.numRecords);
+				return new Map<DatabaseLayerLimits.GovernorLimit, Integer>{
+					DatabaseLayer.Limits.DML_STATEMENTS => 1,
+					DatabaseLayer.Limits.DML_ROWS => this.numRecords
+				};
+			} else {
+				return new Map<DatabaseLayerLimits.GovernorLimit, Integer>{};
 			}
 		}
 

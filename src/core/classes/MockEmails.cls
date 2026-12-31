@@ -554,6 +554,16 @@ global class MockEmails extends Emails {
 		}
 
 		/**
+		 * @description Checks the limits, then records the costs, since a simulated email operation spends no real limits
+		 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
+		 */
+		protected override void checkLimits() {
+			super.checkLimits();
+			Map<DatabaseLayerLimits.GovernorLimit, Integer> costs = this.getLimitCosts();
+			DatabaseLayerLimits.record(costs);
+		}
+
+		/**
 		 * @description Echoes each body unmerged, or fails every body if the call's attempt fails
 		 * @return One result per body, in the same order as the bodies
 		 */

@@ -53,7 +53,7 @@ These aren't checked:
 - **`Async` and `Immediate` DML**: DML on external objects spends no DML statements or rows.
 - **`reserveMassEmailCapacity`, `reserveSingleEmailCapacity`**: they spend the org's daily email limits, which aren't transaction limits. Past them, the platform throws a catchable `System.HandledException`.
 - **`extractInboundEmail`**: it parses in memory, and spends no limits.
-- **`rollback`**: past the limit, the platform's uncatchable error fails the transaction, which undoes its work as the rollback would have. A catchable error could let that work be saved instead. Once simulated, each rollback still spends 1 DML statement.
+- **`rollback`**: past the limit, the platform's uncatchable error fails the transaction, which undoes its work as the rollback would have. A catchable error could let that work be saved instead. Once simulated, each mocked rollback still adds 1 DML statement.
 
 ---
 
@@ -63,16 +63,16 @@ By default, mock queries, mock cursor fetches, and mock DML spend no real limits
 
 ### Simulating Governor Limits
 
-To test how your code handles this error, simulate the transaction's limits with [`MockDatabase.Limits`](./The-MockDatabase-Class#limits). Each limit's `setUsage` method turns simulation on, and sets that limit's usage. Set it to the limit, and the next operation that spends it throws:
+To test how your code handles this error, simulate the transaction's limits with [`MockDatabase.Limits`](./The-MockDatabase-Class#limits). `setUsage` turns simulation on, and sets a limit's usage. Set it to the limit, and the next operation that spends it throws:
 
 ```apex
 DatabaseLayer.useMocks();
-MockDatabase.Limits.EMAIL_INVOCATIONS.setUsage(Limits.getLimitEmailInvocations());
+MockDatabase.Limits.setUsage(DatabaseLayer.Limits.EMAIL_INVOCATIONS, Limits.getLimitEmailInvocations());
 DatabaseLayer.Emails.sendEmail(emailsToSend);
 // ! DatabaseLayer.LimitException: Too many Email Invocations: 11
 ```
 
-To turn simulation on without setting any usage, call `simulate()`. Each operation spends what [What's Checked](#whats-checked) lists for it. See [`MockDatabase.Limits`](./The-MockDatabase-Class#limits) for each limit, and when simulation is on.
+To turn simulation on without setting any usage, call `simulate()`. Each mocked operation adds what [What's Checked](#whats-checked) lists for it. See [`DatabaseLayerLimits`](./The-DatabaseLayerLimits-Class) for each limit, and [`MockDatabase.Limits`](./The-MockDatabase-Class#limits) for when simulation is on.
 
 Without simulation, have a mock throw the error. For queries, throw it from a [`MockSoql.Simulator`](./The-MockSoql.Simulator-Interface). For DML, return it from a [`MockDml.ConditionalFailure`](./The-MockDml.ConditionalFailure-Interface):
 

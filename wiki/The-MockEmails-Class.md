@@ -36,7 +36,7 @@ The `MockEmails` class is only available in test contexts (`@IsTest`). For examp
 - **`extractInboundEmail`** calls the real `Messaging.extractInboundEmail` method, since it spends no limits and doesn't depend on the org's settings.
 - **Results** have no native `Messaging` object, so their `toMessagingType()` methods return `null`.
 - **A `null` list** passed to `sendEmail` or `sendDraftEmail` throws `System.IllegalArgumentException: null is not a valid list.`, as the platform does.
-- **Limits**: mock operations spend no email invocations or SOQL queries, but are still checked against the transaction's real usage. Once [`MockDatabase.Limits`](./The-MockDatabase-Class#limits) simulates limits, they're checked against simulated usage instead, and spend it. See [`DatabaseLayer.LimitException`](./The-DatabaseLayer.LimitException-Class#mocks).
+- **Limits**: mock operations spend no email invocations or SOQL queries, but are still checked against the transaction's real usage. Once [`MockDatabase.Limits`](./The-MockDatabase-Class#limits) simulates limits, they're checked against simulated usage instead, and add to it. See [`DatabaseLayer.LimitException`](./The-DatabaseLayer.LimitException-Class#mocks).
 - **Rollbacks** to a mock savepoint keep the emails and draft results recorded after it, unless [`MockDatabase.Emails.resetOnRollback`](./The-MockDatabase-Class#savepoints-and-rollbacks) is `true`.
 - **Plugins** run around mock operations, as they do around real ones.
 
