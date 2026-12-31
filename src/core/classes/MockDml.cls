@@ -514,7 +514,7 @@ global class MockDml extends Dml {
 		 */
 		protected override void checkLimits() {
 			super.checkLimits();
-			Map<DatabaseLayerLimits.GovernorLimit, Integer> costs = this.getLimitCosts();
+			DatabaseLayerLimits.Usage costs = this.getLimitCosts();
 			DatabaseLayerLimits.record(costs);
 		}
 
@@ -1352,9 +1352,7 @@ global class MockDml extends Dml {
 	// **** PRIVATE **** //
 	/** @description Records a savepoint operation's DML statement, which simulated usage doesn't see, though it's real */
 	private void recordDmlStatement() {
-		Map<DatabaseLayerLimits.GovernorLimit, Integer> costs = new Map<DatabaseLayerLimits.GovernorLimit, Integer>{
-			DatabaseLayer.Limits.DML_STATEMENTS => 1
-		};
+		DatabaseLayerLimits.Usage costs = new DatabaseLayerLimits.Usage()?.put(DatabaseLayer.Limits.DML_STATEMENTS, 1);
 		DatabaseLayerLimits.record(costs);
 	}
 

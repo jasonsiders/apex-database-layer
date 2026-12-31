@@ -64,8 +64,7 @@ global class MockDatabase {
 	global class LimitState {
 		/** @description Makes checks read simulated usage, starting at 0, which mocked operations add to */
 		global void simulate() {
-			DatabaseLayerLimits.simulatedUsage = DatabaseLayerLimits.simulatedUsage ??
-				new Map<DatabaseLayerLimits.GovernorLimit, Integer>{};
+			DatabaseLayerLimits.simulatedUsage = DatabaseLayerLimits.simulatedUsage ?? new DatabaseLayerLimits.Usage();
 		}
 
 		/**
@@ -76,7 +75,7 @@ global class MockDatabase {
 		 */
 		global void setUsage(DatabaseLayerLimits.GovernorLimit governorLimit, Integer usage) {
 			this.simulate();
-			DatabaseLayerLimits.simulatedUsage?.put(governorLimit, usage ?? 0);
+			DatabaseLayerLimits.simulatedUsage?.put(governorLimit, usage);
 		}
 
 		/** @description Makes checks read the platform's usage again */

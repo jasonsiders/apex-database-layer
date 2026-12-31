@@ -562,7 +562,7 @@ global class MockEmails extends Emails {
 		protected override void checkLimits() {
 			super.checkLimits();
 			this.checkBodyCount();
-			Map<DatabaseLayerLimits.GovernorLimit, Integer> costs = this.getLimitCosts();
+			DatabaseLayerLimits.Usage costs = this.getLimitCosts();
 			DatabaseLayerLimits.record(costs);
 		}
 

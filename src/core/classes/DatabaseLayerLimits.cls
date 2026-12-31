@@ -10,7 +10,7 @@ global class DatabaseLayerLimits {
 	 * Null, so checks read the platform's usage, until a test turns on simulation; only tests can write it
 	 */
 	@TestVisible
-	private static Map<DatabaseLayerLimits.GovernorLimit, Integer> simulatedUsage;
+	private static DatabaseLayerLimits.Usage simulatedUsage;
 
 	// **** PUBLIC **** //
 	/** @description Aggregate queries, which each subquery spends */
@@ -56,11 +56,11 @@ global class DatabaseLayerLimits {
 
 	/**
 	 * @description Checks every limit an operation spends, before it runs
-	 * @param costs How much of each limit the operation spends, ex: { DML_STATEMENTS => 1, DML_ROWS => 200 }
+	 * @param costs How much of each limit the operation spends, ex: 1 DML statement and 200 DML rows
 	 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
 	 */
-	public void check(Map<DatabaseLayerLimits.GovernorLimit, Integer> costs) {
-		for (DatabaseLayerLimits.GovernorLimit governorLimit : costs?.keySet()) {
+	public void check(DatabaseLayerLimits.Usage costs) {
+		for (DatabaseLayerLimits.GovernorLimit governorLimit : costs?.getLimits()) {
 			Integer amount = costs?.get(governorLimit);
 			governorLimit?.check(amount);
 		}
@@ -73,9 +73,9 @@ global class DatabaseLayerLimits {
 	 * @param costs How much of each limit the operation spent
 	 */
 	@TestVisible
-	private static void record(Map<DatabaseLayerLimits.GovernorLimit, Integer> costs) {
+	private static void record(DatabaseLayerLimits.Usage costs) {
 		if (DatabaseLayerLimits.simulatedUsage != null) {
-			for (DatabaseLayerLimits.GovernorLimit governorLimit : costs?.keySet()) {
+			for (DatabaseLayerLimits.GovernorLimit governorLimit : costs?.getLimits()) {
 				Integer usage = governorLimit?.getUsage() + costs?.get(governorLimit);
 				DatabaseLayerLimits.simulatedUsage?.put(governorLimit, usage);
 			}
@@ -148,7 +148,7 @@ global class DatabaseLayerLimits {
 		 * @return The simulated usage, or 0 if nothing spent it
 		 */
 		private Integer getSimulatedUsage() {
-			return DatabaseLayerLimits.simulatedUsage?.get(this) ?? 0;
+			return DatabaseLayerLimits.simulatedUsage?.get(this);
 		}
 
 		/**
@@ -182,6 +182,48 @@ global class DatabaseLayerLimits {
 			String message = 'Too many ' + this.name + ': ' + usage;
 			DatabaseLayer.LimitException error = new DatabaseLayer.LimitException(message);
 			throw error;
+		}
+	}
+
+	/**
+	 * @description How much of each limit something spends or has spent: an operation's costs, or simulated usage
+	 * Ex: new DatabaseLayerLimits.Usage().put(DatabaseLayer.Limits.QUERIES, 1)
+	 */
+	public class Usage {
+		/** @description Each limit's amount */
+		private final Map<DatabaseLayerLimits.GovernorLimit, Integer> amounts;
+
+		/** @description Starts with no amounts, so every limit reads 0 */
+		public Usage() {
+			this.amounts = new Map<DatabaseLayerLimits.GovernorLimit, Integer>{};
+		}
+
+		/**
+		 * @description Sets a limit's amount
+		 * @param governorLimit The limit, ex: DatabaseLayer.Limits.QUERIES
+		 * @param amount The amount, or null for 0
+		 * @return This, to chain calls
+		 */
+		public DatabaseLayerLimits.Usage put(DatabaseLayerLimits.GovernorLimit governorLimit, Integer amount) {
+			this.amounts?.put(governorLimit, amount ?? 0);
+			return this;
+		}
+
+		/**
+		 * @description A limit's amount
+		 * @param governorLimit The limit, ex: DatabaseLayer.Limits.QUERIES
+		 * @return The amount, or 0 if never put
+		 */
+		public Integer get(DatabaseLayerLimits.GovernorLimit governorLimit) {
+			return this.amounts?.get(governorLimit) ?? 0;
+		}
+
+		/**
+		 * @description The limits that have an amount
+		 * @return The limits, in no particular order
+		 */
+		public Set<DatabaseLayerLimits.GovernorLimit> getLimits() {
+			return this.amounts?.keySet();
 		}
 	}
 

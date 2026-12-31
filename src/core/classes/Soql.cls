@@ -1910,7 +1910,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @throws DatabaseLayer.LimitException When the fetch would exceed a fetch call, query, or row limit
 		 */
 		protected void checkFetchLimits(Integer count) {
-			Map<DatabaseLayerLimits.GovernorLimit, Integer> costs = this.getFetchCosts(count);
+			DatabaseLayerLimits.Usage costs = this.getFetchCosts(count);
 			DatabaseLayer.Limits?.check(costs);
 		}
 
@@ -1919,12 +1919,11 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param count The number of rows the fetch spends
 		 * @return A query, a fetch call, and a row per fetched record
 		 */
-		protected Map<DatabaseLayerLimits.GovernorLimit, Integer> getFetchCosts(Integer count) {
-			return new Map<DatabaseLayerLimits.GovernorLimit, Integer>{
-				DatabaseLayer.Limits.QUERIES => 1,
-				DatabaseLayer.Limits.FETCH_CALLS_ON_APEX_CURSOR => 1,
-				DatabaseLayer.Limits.QUERY_ROWS => count ?? 0
-			};
+		protected DatabaseLayerLimits.Usage getFetchCosts(Integer count) {
+			return new DatabaseLayerLimits.Usage()
+				?.put(DatabaseLayer.Limits.QUERIES, 1)
+				?.put(DatabaseLayer.Limits.FETCH_CALLS_ON_APEX_CURSOR, 1)
+				?.put(DatabaseLayer.Limits.QUERY_ROWS, count);
 		}
 
 		/**
@@ -2483,7 +2482,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @throws DatabaseLayer.LimitException When the query would exceed a limit
 		 */
 		protected virtual void checkLimits() {
-			Map<DatabaseLayerLimits.GovernorLimit, Integer> costs = this.getLimitCosts();
+			DatabaseLayerLimits.Usage costs = this.getLimitCosts();
 			DatabaseLayer.Limits?.check(costs);
 		}
 
@@ -2493,16 +2492,15 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * Custom metadata queries spend none without long text fields, as {@link Cmdt} reads them
 		 * @return A query plus an aggregate query per subquery, or nothing for a cursor or custom metadata
 		 */
-		protected Map<DatabaseLayerLimits.GovernorLimit, Integer> getLimitCosts() {
+		protected DatabaseLayerLimits.Usage getLimitCosts() {
 			Boolean isCustomMetadata = this.query?.entity?.endsWithIgnoreCase('__mdt') == true;
 			if (this.operation != Soql.Operation.GET_CURSOR && isCustomMetadata == false) {
 				Integer numSubqueries = this.countSubqueries();
-				return new Map<DatabaseLayerLimits.GovernorLimit, Integer>{
-					DatabaseLayer.Limits.QUERIES => 1,
-					DatabaseLayer.Limits.AGGREGATE_QUERIES => numSubqueries
-				};
+				return new DatabaseLayerLimits.Usage()
+					?.put(DatabaseLayer.Limits.QUERIES, 1)
+					?.put(DatabaseLayer.Limits.AGGREGATE_QUERIES, numSubqueries);
 			} else {
-				return new Map<DatabaseLayerLimits.GovernorLimit, Integer>{};
+				return new DatabaseLayerLimits.Usage();
 			}
 		}
 

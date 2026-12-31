@@ -1783,7 +1783,7 @@ global inherited sharing virtual class Dml {
 		 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
 		 */
 		protected virtual void checkLimits() {
-			Map<DatabaseLayerLimits.GovernorLimit, Integer> costs = this.getLimitCosts();
+			DatabaseLayerLimits.Usage costs = this.getLimitCosts();
 			DatabaseLayer.Limits?.check(costs);
 		}
 
@@ -1791,14 +1791,13 @@ global inherited sharing virtual class Dml {
 		 * @description How much of each limit the operation spends
 		 * @return One DML statement plus a row per record, or nothing if the operation spends no DML limits
 		 */
-		protected Map<DatabaseLayerLimits.GovernorLimit, Integer> getLimitCosts() {
+		protected DatabaseLayerLimits.Usage getLimitCosts() {
 			if (this.spendsDmlLimits() == true) {
-				return new Map<DatabaseLayerLimits.GovernorLimit, Integer>{
-					DatabaseLayer.Limits.DML_STATEMENTS => 1,
-					DatabaseLayer.Limits.DML_ROWS => this.numRecords
-				};
+				return new DatabaseLayerLimits.Usage()
+					?.put(DatabaseLayer.Limits.DML_STATEMENTS, 1)
+					?.put(DatabaseLayer.Limits.DML_ROWS, this.numRecords);
 			} else {
-				return new Map<DatabaseLayerLimits.GovernorLimit, Integer>{};
+				return new DatabaseLayerLimits.Usage();
 			}
 		}
 

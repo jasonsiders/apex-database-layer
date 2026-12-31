@@ -275,19 +275,16 @@ global inherited sharing virtual class Emails {
 	 * @param numBodies The number of bodies a render merges
 	 * @return The costs, or nothing for a reserve
 	 */
-	private static Map<DatabaseLayerLimits.GovernorLimit, Integer> getOperationCosts(
-		Emails.Operation operation,
-		Integer numBodies
-	) {
+	private static DatabaseLayerLimits.Usage getOperationCosts(Emails.Operation operation, Integer numBodies) {
 		Boolean isSend = operation == Emails.Operation.SEND_EMAIL || operation == Emails.Operation.SEND_DRAFT_EMAIL;
 		if (isSend == true) {
-			return new Map<DatabaseLayerLimits.GovernorLimit, Integer>{ DatabaseLayer.Limits.EMAIL_INVOCATIONS => 1 };
+			return new DatabaseLayerLimits.Usage()?.put(DatabaseLayer.Limits.EMAIL_INVOCATIONS, 1);
 		} else if (operation == Emails.Operation.RENDER_EMAIL_TEMPLATE) {
-			return new Map<DatabaseLayerLimits.GovernorLimit, Integer>{ DatabaseLayer.Limits.QUERIES => numBodies };
+			return new DatabaseLayerLimits.Usage()?.put(DatabaseLayer.Limits.QUERIES, numBodies);
 		} else if (operation == Emails.Operation.RENDER_STORED_EMAIL_TEMPLATE) {
-			return new Map<DatabaseLayerLimits.GovernorLimit, Integer>{ DatabaseLayer.Limits.QUERIES => 1 };
+			return new DatabaseLayerLimits.Usage()?.put(DatabaseLayer.Limits.QUERIES, 1);
 		} else {
-			return new Map<DatabaseLayerLimits.GovernorLimit, Integer>{};
+			return new DatabaseLayerLimits.Usage();
 		}
 	}
 
@@ -751,7 +748,7 @@ global inherited sharing virtual class Emails {
 		 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
 		 */
 		protected virtual void checkLimits() {
-			Map<DatabaseLayerLimits.GovernorLimit, Integer> costs = this.getLimitCosts();
+			DatabaseLayerLimits.Usage costs = this.getLimitCosts();
 			DatabaseLayer.Limits?.check(costs);
 			// Only a draft send has drafts, so this passes for every other operation
 			this.checkDraftCount();
@@ -761,7 +758,7 @@ global inherited sharing virtual class Emails {
 		 * @description How much of each limit the operation spends
 		 * @return The costs, or nothing for a reserve
 		 */
-		protected Map<DatabaseLayerLimits.GovernorLimit, Integer> getLimitCosts() {
+		protected DatabaseLayerLimits.Usage getLimitCosts() {
 			Integer numBodies = this.bodies?.size() ?? 0;
 			// Unqualified, since Apex ignores case, so the emails property hides the Emails class
 			return getOperationCosts(this.operation, numBodies);
