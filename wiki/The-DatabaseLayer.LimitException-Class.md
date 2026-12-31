@@ -47,7 +47,7 @@ These aren't checked:
 
 - **`getCursor`**: opening a cursor spends no SOQL query. Each `fetch` spends one, and is checked then.
 - **`doPublish`**: events with the _Publish Immediately_ behavior spend a separate limit from events with _Publish After Commit_, and Apex can't read an event's publish behavior.
-- **SOQL query rows**: a query's row count isn't known until it runs. A cursor fetch's is, so `fetch` checks it.
+- **SOQL query rows**: a query's row count isn't known until it runs, and past the limit the platform throws an uncatchable `System.LimitException`. A cursor fetch's is known, so `fetch` checks it. Mock queries aren't checked either, and add no rows to simulated usage. To simulate a query that fails, have the mock throw an exception you define with [`withError`](./The-MockSoql.StaticResults-Class#withError).
 - **Custom metadata queries**: they spend no SOQL query unless they select long text area fields. Those still fail with the platform's error.
 - **DML on an empty list**: it spends no DML statement.
 - **`Async` and `Immediate` DML**: DML on external objects spends no DML statements or rows.
