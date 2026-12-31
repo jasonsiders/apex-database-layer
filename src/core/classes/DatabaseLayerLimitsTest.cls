@@ -24,7 +24,7 @@ private class DatabaseLayerLimitsTest {
 		MockDatabase.Limits.QUERIES.setUsage(Limits.getLimitQueries() - 1);
 
 		Test.startTest();
-		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayerLimits.QUERIES, 1);
+		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayer.Limits.QUERIES, 1);
 		Test.stopTest();
 
 		Assert.isNull(caught, 'Blocked the last query');
@@ -35,7 +35,7 @@ private class DatabaseLayerLimitsTest {
 		MockDatabase.Limits.DML_ROWS.setUsage(Limits.getLimitDmlRows() - 2);
 
 		Test.startTest();
-		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayerLimits.DML_ROWS, 2);
+		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayer.Limits.DML_ROWS, 2);
 		Test.stopTest();
 
 		Assert.isNull(caught, 'Blocked the last DML rows');
@@ -48,7 +48,7 @@ private class DatabaseLayerLimitsTest {
 		String expected = 'Too many DML statements: ' + (usage + 1);
 
 		Test.startTest();
-		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayerLimits.DML_STATEMENTS, 1);
+		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayer.Limits.DML_STATEMENTS, 1);
 		Test.stopTest();
 
 		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
@@ -61,7 +61,7 @@ private class DatabaseLayerLimitsTest {
 		String expected = 'Too many fetch calls on Apex cursors: ' + (usage + 1);
 
 		Test.startTest();
-		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayerLimits.FETCH_CALLS_ON_APEX_CURSOR, 1);
+		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayer.Limits.FETCH_CALLS_ON_APEX_CURSOR, 1);
 		Test.stopTest();
 
 		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
@@ -74,7 +74,7 @@ private class DatabaseLayerLimitsTest {
 		String expected = 'Too many aggregate queries: ' + (usage + 2);
 
 		Test.startTest();
-		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayerLimits.AGGREGATE_QUERIES, 2);
+		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayer.Limits.AGGREGATE_QUERIES, 2);
 		Test.stopTest();
 
 		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
@@ -87,7 +87,7 @@ private class DatabaseLayerLimitsTest {
 		String expected = 'Too many query rows: ' + (usage + 2);
 
 		Test.startTest();
-		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayerLimits.QUERY_ROWS, 2);
+		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayer.Limits.QUERY_ROWS, 2);
 		Test.stopTest();
 
 		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
@@ -100,7 +100,7 @@ private class DatabaseLayerLimitsTest {
 		String expected = 'Too many SOQL queries: ' + (usage + 3);
 
 		Test.startTest();
-		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayerLimits.QUERIES, 3);
+		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayer.Limits.QUERIES, 3);
 		Test.stopTest();
 
 		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
@@ -112,7 +112,7 @@ private class DatabaseLayerLimitsTest {
 		MockDatabase.Limits.EMAIL_INVOCATIONS.setUsage(usage);
 
 		Test.startTest();
-		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayerLimits.EMAIL_INVOCATIONS, 1);
+		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayer.Limits.EMAIL_INVOCATIONS, 1);
 		Test.stopTest();
 
 		Assert.isNull(caught, 'Blocked the last email invocation');
@@ -125,7 +125,7 @@ private class DatabaseLayerLimitsTest {
 		String expected = 'Too many Email Invocations: ' + (usage + 1);
 
 		Test.startTest();
-		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayerLimits.EMAIL_INVOCATIONS, 1);
+		Exception caught = DatabaseLayerLimitsTest.check(DatabaseLayer.Limits.EMAIL_INVOCATIONS, 1);
 		Test.stopTest();
 
 		Assert.areEqual(expected, caught?.getMessage(), 'Wrong message');
@@ -154,13 +154,13 @@ private class DatabaseLayerLimitsTest {
 	 */
 	private static List<DatabaseLayerLimits.GovernorLimit> getAllLimits() {
 		return new List<DatabaseLayerLimits.GovernorLimit>{
-			DatabaseLayerLimits.AGGREGATE_QUERIES,
-			DatabaseLayerLimits.DML_ROWS,
-			DatabaseLayerLimits.DML_STATEMENTS,
-			DatabaseLayerLimits.EMAIL_INVOCATIONS,
-			DatabaseLayerLimits.FETCH_CALLS_ON_APEX_CURSOR,
-			DatabaseLayerLimits.QUERIES,
-			DatabaseLayerLimits.QUERY_ROWS
+			DatabaseLayer.Limits.AGGREGATE_QUERIES,
+			DatabaseLayer.Limits.DML_ROWS,
+			DatabaseLayer.Limits.DML_STATEMENTS,
+			DatabaseLayer.Limits.EMAIL_INVOCATIONS,
+			DatabaseLayer.Limits.FETCH_CALLS_ON_APEX_CURSOR,
+			DatabaseLayer.Limits.QUERIES,
+			DatabaseLayer.Limits.QUERY_ROWS
 		};
 	}
 }

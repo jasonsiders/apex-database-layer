@@ -76,40 +76,26 @@ global class MockDatabase {
 		global MockDatabase.SimulatedLimit QUERIES { get; private set; }
 		/** @description Simulated query rows, which each cursor fetch spends per row */
 		global MockDatabase.SimulatedLimit QUERY_ROWS { get; private set; }
-		/** @description Each simulated limit, by the DatabaseLayerLimits limit it simulates */
-		private final Map<DatabaseLayerLimits.GovernorLimit, MockDatabase.SimulatedLimit> simulatedLimits;
 
 		/** @description Private, since callers read the current one from MockDatabase.Limits */
 		private LimitState() {
-			this.simulatedLimits = new Map<DatabaseLayerLimits.GovernorLimit, MockDatabase.SimulatedLimit>{};
-			this.AGGREGATE_QUERIES = this.track(DatabaseLayerLimits.AGGREGATE_QUERIES);
-			this.DML_ROWS = this.track(DatabaseLayerLimits.DML_ROWS);
-			this.DML_STATEMENTS = this.track(DatabaseLayerLimits.DML_STATEMENTS);
-			this.EMAIL_INVOCATIONS = this.track(DatabaseLayerLimits.EMAIL_INVOCATIONS);
-			this.FETCH_CALLS_ON_APEX_CURSOR = this.track(DatabaseLayerLimits.FETCH_CALLS_ON_APEX_CURSOR);
-			this.QUERIES = this.track(DatabaseLayerLimits.QUERIES);
-			this.QUERY_ROWS = this.track(DatabaseLayerLimits.QUERY_ROWS);
+			this.AGGREGATE_QUERIES = new MockDatabase.SimulatedLimit();
+			this.DML_ROWS = new MockDatabase.SimulatedLimit();
+			this.DML_STATEMENTS = new MockDatabase.SimulatedLimit();
+			this.EMAIL_INVOCATIONS = new MockDatabase.SimulatedLimit();
+			this.FETCH_CALLS_ON_APEX_CURSOR = new MockDatabase.SimulatedLimit();
+			this.QUERIES = new MockDatabase.SimulatedLimit();
+			this.QUERY_ROWS = new MockDatabase.SimulatedLimit();
 		}
 
 		/** @description Makes DatabaseLayer's limit checks use the simulated usage, in place of the platform's */
 		global void simulate() {
-			DatabaseLayerLimits.meter = new MockDatabase.SimulatedMeter();
+			DatabaseLayerLimits.meter = new MockDatabase.SimulatedMeter(this);
 		}
 
 		/** @description Makes DatabaseLayer's limit checks read the platform's usage again */
 		private void stopSimulating() {
 			DatabaseLayerLimits.meter = null;
-		}
-
-		/**
-		 * @description Simulates a limit, so SimulatedMeter reads and adds to its usage
-		 * @param governorLimit The limit DatabaseLayer checks
-		 * @return The limit's simulated usage
-		 */
-		private MockDatabase.SimulatedLimit track(DatabaseLayerLimits.GovernorLimit governorLimit) {
-			MockDatabase.SimulatedLimit simulatedLimit = new MockDatabase.SimulatedLimit();
-			this.simulatedLimits?.put(governorLimit, simulatedLimit);
-			return simulatedLimit;
 		}
 	}
 
@@ -174,15 +160,35 @@ global class MockDatabase {
 		}
 	}
 
-	/** @description Reads MockDatabase.Limits, and adds each operation's spend to it */
+	/** @description Reads a LimitState, and adds each operation's spend to it */
 	private class SimulatedMeter implements DatabaseLayerLimits.Meter {
+		/** @description Each simulated limit, by the DatabaseLayer.Limits limit it simulates */
+		private final Map<DatabaseLayerLimits.GovernorLimit, MockDatabase.SimulatedLimit> simulatedLimits;
+
+		/**
+		 * @description Reads DatabaseLayer.Limits only once simulation starts
+		 * So touching MockDatabase doesn't load DatabaseLayer's plugins before a test mocks their parameters
+		 * @param state The simulated usage to read and add to
+		 */
+		private SimulatedMeter(MockDatabase.LimitState state) {
+			this.simulatedLimits = new Map<DatabaseLayerLimits.GovernorLimit, MockDatabase.SimulatedLimit>{
+				DatabaseLayer.Limits.AGGREGATE_QUERIES => state.AGGREGATE_QUERIES,
+				DatabaseLayer.Limits.DML_ROWS => state.DML_ROWS,
+				DatabaseLayer.Limits.DML_STATEMENTS => state.DML_STATEMENTS,
+				DatabaseLayer.Limits.EMAIL_INVOCATIONS => state.EMAIL_INVOCATIONS,
+				DatabaseLayer.Limits.FETCH_CALLS_ON_APEX_CURSOR => state.FETCH_CALLS_ON_APEX_CURSOR,
+				DatabaseLayer.Limits.QUERIES => state.QUERIES,
+				DatabaseLayer.Limits.QUERY_ROWS => state.QUERY_ROWS
+			};
+		}
+
 		/**
 		 * @description Adds an operation's spend to the limit's simulated usage
 		 * @param governorLimit The limit the operation spends
 		 * @param amount How much of the limit the operation spends
 		 */
 		public void spend(DatabaseLayerLimits.GovernorLimit governorLimit, Integer amount) {
-			MockDatabase.Limits?.simulatedLimits?.get(governorLimit)?.spend(amount);
+			this.simulatedLimits?.get(governorLimit)?.spend(amount);
 		}
 
 		/**
@@ -191,7 +197,7 @@ global class MockDatabase {
 		 * @return The simulated usage, or 0 if the limit isn't simulated
 		 */
 		public Integer getUsage(DatabaseLayerLimits.GovernorLimit governorLimit) {
-			return MockDatabase.Limits?.simulatedLimits?.get(governorLimit)?.getUsage() ?? 0;
+			return this.simulatedLimits?.get(governorLimit)?.getUsage() ?? 0;
 		}
 	}
 }

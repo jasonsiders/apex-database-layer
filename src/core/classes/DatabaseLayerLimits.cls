@@ -1,24 +1,8 @@
 /**
- * @description The governor limits that DatabaseLayer checks before an operation spends them, ex: DatabaseLayerLimits.QUERIES
+ * @description The governor limits DatabaseLayer checks before each operation, ex: DatabaseLayer.Limits.QUERIES
  * Each check throws a catchable DatabaseLayer.LimitException, before the platform would throw a System.LimitException
  */
 public class DatabaseLayerLimits {
-	// **** CONSTANTS **** //
-	/** @description Aggregate queries, which each subquery spends */
-	public static final DatabaseLayerLimits.GovernorLimit AGGREGATE_QUERIES;
-	/** @description DML rows, which each DML statement spends per record */
-	public static final DatabaseLayerLimits.GovernorLimit DML_ROWS;
-	/** @description DML statements, which each DML operation, savepoint, savepoint release, and rollback spends */
-	public static final DatabaseLayerLimits.GovernorLimit DML_STATEMENTS;
-	/** @description Email invocations, which each send spends */
-	public static final DatabaseLayerLimits.GovernorLimit EMAIL_INVOCATIONS;
-	/** @description Fetch calls on Apex cursors, which each cursor fetch spends */
-	public static final DatabaseLayerLimits.GovernorLimit FETCH_CALLS_ON_APEX_CURSOR;
-	/** @description SOQL queries, which each query, cursor fetch, and email template render spends */
-	public static final DatabaseLayerLimits.GovernorLimit QUERIES;
-	/** @description Query rows, which each cursor fetch spends per row */
-	public static final DatabaseLayerLimits.GovernorLimit QUERY_ROWS;
-
 	// **** MEMBERS **** //
 	/**
 	 * @description Reads and records simulated usage, in place of the platform's
@@ -27,32 +11,52 @@ public class DatabaseLayerLimits {
 	@TestVisible
 	private static DatabaseLayerLimits.Meter meter;
 
-	static {
-		AGGREGATE_QUERIES = new DatabaseLayerLimits.GovernorLimit(
+	// **** PUBLIC **** //
+	/** @description Aggregate queries, which each subquery spends */
+	public final DatabaseLayerLimits.GovernorLimit AGGREGATE_QUERIES;
+	/** @description DML rows, which each DML statement spends per record */
+	public final DatabaseLayerLimits.GovernorLimit DML_ROWS;
+	/** @description DML statements, which each DML operation, savepoint, savepoint release, and rollback spends */
+	public final DatabaseLayerLimits.GovernorLimit DML_STATEMENTS;
+	/** @description Email invocations, which each send spends */
+	public final DatabaseLayerLimits.GovernorLimit EMAIL_INVOCATIONS;
+	/** @description Fetch calls on Apex cursors, which each cursor fetch spends */
+	public final DatabaseLayerLimits.GovernorLimit FETCH_CALLS_ON_APEX_CURSOR;
+	/** @description SOQL queries, which each query, cursor fetch, and email template render spends */
+	public final DatabaseLayerLimits.GovernorLimit QUERIES;
+	/** @description Query rows, which each cursor fetch spends per row */
+	public final DatabaseLayerLimits.GovernorLimit QUERY_ROWS;
+
+	/**
+	 * @description Takes the factory, which only DatabaseLayer has, so callers go through DatabaseLayer.Limits
+	 * @param factory The DatabaseLayer factory instance
+	 */
+	public DatabaseLayerLimits(DatabaseLayer factory) {
+		this.AGGREGATE_QUERIES = new DatabaseLayerLimits.GovernorLimit(
 			'aggregate queries',
 			DatabaseLayerLimits.Kind.AGGREGATE_QUERIES
 		);
-		DML_ROWS = new DatabaseLayerLimits.GovernorLimit('DML rows', DatabaseLayerLimits.Kind.DML_ROWS);
-		DML_STATEMENTS = new DatabaseLayerLimits.GovernorLimit(
+		this.DML_ROWS = new DatabaseLayerLimits.GovernorLimit('DML rows', DatabaseLayerLimits.Kind.DML_ROWS);
+		this.DML_STATEMENTS = new DatabaseLayerLimits.GovernorLimit(
 			'DML statements',
 			DatabaseLayerLimits.Kind.DML_STATEMENTS
 		);
-		EMAIL_INVOCATIONS = new DatabaseLayerLimits.GovernorLimit(
+		this.EMAIL_INVOCATIONS = new DatabaseLayerLimits.GovernorLimit(
 			'Email Invocations',
 			DatabaseLayerLimits.Kind.EMAIL_INVOCATIONS
 		);
-		FETCH_CALLS_ON_APEX_CURSOR = new DatabaseLayerLimits.GovernorLimit(
+		this.FETCH_CALLS_ON_APEX_CURSOR = new DatabaseLayerLimits.GovernorLimit(
 			'fetch calls on Apex cursors',
 			DatabaseLayerLimits.Kind.FETCH_CALLS_ON_APEX_CURSOR
 		);
-		QUERIES = new DatabaseLayerLimits.GovernorLimit('SOQL queries', DatabaseLayerLimits.Kind.QUERIES);
-		QUERY_ROWS = new DatabaseLayerLimits.GovernorLimit('query rows', DatabaseLayerLimits.Kind.QUERY_ROWS);
+		this.QUERIES = new DatabaseLayerLimits.GovernorLimit('SOQL queries', DatabaseLayerLimits.Kind.QUERIES);
+		this.QUERY_ROWS = new DatabaseLayerLimits.GovernorLimit('query rows', DatabaseLayerLimits.Kind.QUERY_ROWS);
 	}
 
 	// **** INNER TYPES **** //
 	/**
 	 * @description One governor limit, which callers check before an operation spends it, then spend once it passes
-	 * Ex: DatabaseLayerLimits.QUERIES.check(1)
+	 * Ex: DatabaseLayer.Limits.QUERIES.check(1)
 	 */
 	public class GovernorLimit {
 		/** @description The limit's name, as the platform's System.LimitException message words it */
@@ -61,7 +65,7 @@ public class DatabaseLayerLimits {
 		private final DatabaseLayerLimits.Kind kind;
 
 		/**
-		 * @description Private, so the only limits are DatabaseLayerLimits' constants
+		 * @description Private, so the only limits are DatabaseLayer.Limits' members
 		 * @param name The limit's name, ex: SOQL queries
 		 * @param kind Which System.Limits methods read this limit
 		 */
@@ -106,28 +110,20 @@ public class DatabaseLayerLimits {
 		 * @return The platform's limit, ex: System.Limits.getLimitQueries()
 		 */
 		private Integer getMaximum() {
-			switch on this.kind {
-				when AGGREGATE_QUERIES {
-					return System.Limits.getLimitAggregateQueries();
-				}
-				when DML_ROWS {
-					return System.Limits.getLimitDmlRows();
-				}
-				when DML_STATEMENTS {
-					return System.Limits.getLimitDmlStatements();
-				}
-				when EMAIL_INVOCATIONS {
-					return System.Limits.getLimitEmailInvocations();
-				}
-				when FETCH_CALLS_ON_APEX_CURSOR {
-					return System.Limits.getLimitFetchCallsOnApexCursor();
-				}
-				when QUERIES {
-					return System.Limits.getLimitQueries();
-				}
-				when else {
-					return System.Limits.getLimitQueryRows();
-				}
+			if (this.kind == DatabaseLayerLimits.Kind.AGGREGATE_QUERIES) {
+				return System.Limits.getLimitAggregateQueries();
+			} else if (this.kind == DatabaseLayerLimits.Kind.DML_ROWS) {
+				return System.Limits.getLimitDmlRows();
+			} else if (this.kind == DatabaseLayerLimits.Kind.DML_STATEMENTS) {
+				return System.Limits.getLimitDmlStatements();
+			} else if (this.kind == DatabaseLayerLimits.Kind.EMAIL_INVOCATIONS) {
+				return System.Limits.getLimitEmailInvocations();
+			} else if (this.kind == DatabaseLayerLimits.Kind.FETCH_CALLS_ON_APEX_CURSOR) {
+				return System.Limits.getLimitFetchCallsOnApexCursor();
+			} else if (this.kind == DatabaseLayerLimits.Kind.QUERIES) {
+				return System.Limits.getLimitQueries();
+			} else {
+				return System.Limits.getLimitQueryRows();
 			}
 		}
 
@@ -136,28 +132,20 @@ public class DatabaseLayerLimits {
 		 * @return The platform's usage, ex: System.Limits.getQueries()
 		 */
 		private Integer getPlatformUsage() {
-			switch on this.kind {
-				when AGGREGATE_QUERIES {
-					return System.Limits.getAggregateQueries();
-				}
-				when DML_ROWS {
-					return System.Limits.getDmlRows();
-				}
-				when DML_STATEMENTS {
-					return System.Limits.getDmlStatements();
-				}
-				when EMAIL_INVOCATIONS {
-					return System.Limits.getEmailInvocations();
-				}
-				when FETCH_CALLS_ON_APEX_CURSOR {
-					return System.Limits.getFetchCallsOnApexCursor();
-				}
-				when QUERIES {
-					return System.Limits.getQueries();
-				}
-				when else {
-					return System.Limits.getQueryRows();
-				}
+			if (this.kind == DatabaseLayerLimits.Kind.AGGREGATE_QUERIES) {
+				return System.Limits.getAggregateQueries();
+			} else if (this.kind == DatabaseLayerLimits.Kind.DML_ROWS) {
+				return System.Limits.getDmlRows();
+			} else if (this.kind == DatabaseLayerLimits.Kind.DML_STATEMENTS) {
+				return System.Limits.getDmlStatements();
+			} else if (this.kind == DatabaseLayerLimits.Kind.EMAIL_INVOCATIONS) {
+				return System.Limits.getEmailInvocations();
+			} else if (this.kind == DatabaseLayerLimits.Kind.FETCH_CALLS_ON_APEX_CURSOR) {
+				return System.Limits.getFetchCallsOnApexCursor();
+			} else if (this.kind == DatabaseLayerLimits.Kind.QUERIES) {
+				return System.Limits.getQueries();
+			} else {
+				return System.Limits.getQueryRows();
 			}
 		}
 
@@ -190,7 +178,7 @@ public class DatabaseLayerLimits {
 		void spend(DatabaseLayerLimits.GovernorLimit governorLimit, Integer amount);
 	}
 
-	/** @description Which System.Limits methods read each limit; QUERY_ROWS is last, since each switch's else reads it */
+	/** @description Which System.Limits methods read each limit; QUERY_ROWS is last, since each final else reads it */
 	private enum Kind {
 		AGGREGATE_QUERIES,
 		DML_ROWS,

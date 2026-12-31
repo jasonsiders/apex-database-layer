@@ -1912,9 +1912,9 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @throws DatabaseLayer.LimitException When the fetch would exceed a fetch call, query, or row limit
 		 */
 		protected void checkFetchLimits(Integer count) {
-			DatabaseLayerLimits.QUERIES?.check(1);
-			DatabaseLayerLimits.FETCH_CALLS_ON_APEX_CURSOR?.check(1);
-			DatabaseLayerLimits.QUERY_ROWS?.check(count ?? 0);
+			DatabaseLayer.Limits.QUERIES?.check(1);
+			DatabaseLayer.Limits.FETCH_CALLS_ON_APEX_CURSOR?.check(1);
+			DatabaseLayer.Limits.QUERY_ROWS?.check(count ?? 0);
 		}
 
 		/**
@@ -1922,9 +1922,9 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 * @param count The number of rows the fetch spent
 		 */
 		protected void spendFetchLimits(Integer count) {
-			DatabaseLayerLimits.QUERIES?.spend(1);
-			DatabaseLayerLimits.FETCH_CALLS_ON_APEX_CURSOR?.spend(1);
-			DatabaseLayerLimits.QUERY_ROWS?.spend(count ?? 0);
+			DatabaseLayer.Limits.QUERIES?.spend(1);
+			DatabaseLayer.Limits.FETCH_CALLS_ON_APEX_CURSOR?.spend(1);
+			DatabaseLayer.Limits.QUERY_ROWS?.spend(count ?? 0);
 		}
 
 		/**
@@ -2486,10 +2486,10 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 			Boolean isCustomMetadata = this.query?.entity?.endsWithIgnoreCase('__mdt') == true;
 			if (this.operation != Soql.Operation.GET_CURSOR && isCustomMetadata == false) {
 				Integer numSubqueries = this.countSubqueries();
-				DatabaseLayerLimits.QUERIES?.check(1);
-				DatabaseLayerLimits.AGGREGATE_QUERIES?.check(numSubqueries);
-				DatabaseLayerLimits.QUERIES?.spend(1);
-				DatabaseLayerLimits.AGGREGATE_QUERIES?.spend(numSubqueries);
+				DatabaseLayer.Limits.QUERIES?.check(1);
+				DatabaseLayer.Limits.AGGREGATE_QUERIES?.check(numSubqueries);
+				DatabaseLayer.Limits.QUERIES?.spend(1);
+				DatabaseLayer.Limits.AGGREGATE_QUERIES?.spend(numSubqueries);
 			}
 		}
 

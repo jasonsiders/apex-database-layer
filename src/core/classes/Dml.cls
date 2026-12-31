@@ -1458,8 +1458,8 @@ global inherited sharing virtual class Dml {
 	 * @throws DatabaseLayer.LimitException When releasing would exceed the transaction's DML statement limit
 	 */
 	global virtual void releaseSavepoint(System.Savepoint savepoint) {
-		DatabaseLayerLimits.DML_STATEMENTS?.check(1);
-		DatabaseLayerLimits.DML_STATEMENTS?.spend(1);
+		DatabaseLayer.Limits.DML_STATEMENTS?.check(1);
+		DatabaseLayer.Limits.DML_STATEMENTS?.spend(1);
 		Database.releaseSavepoint(savepoint);
 	}
 
@@ -1471,7 +1471,7 @@ global inherited sharing virtual class Dml {
 	global virtual void rollback(System.Savepoint savepoint) {
 		// Unchecked: at the limit, the platform's uncatchable error aborts the transaction and undoes its work, where a
 		// caught DatabaseLayer.LimitException would let the work commit
-		DatabaseLayerLimits.DML_STATEMENTS?.spend(1);
+		DatabaseLayer.Limits.DML_STATEMENTS?.spend(1);
 		Database.rollback(savepoint);
 	}
 
@@ -1482,8 +1482,8 @@ global inherited sharing virtual class Dml {
 	 * @throws DatabaseLayer.LimitException When the savepoint would exceed the transaction's DML statement limit
 	 */
 	global virtual System.Savepoint setSavepoint() {
-		DatabaseLayerLimits.DML_STATEMENTS?.check(1);
-		DatabaseLayerLimits.DML_STATEMENTS?.spend(1);
+		DatabaseLayer.Limits.DML_STATEMENTS?.check(1);
+		DatabaseLayer.Limits.DML_STATEMENTS?.spend(1);
 		return Database.setSavepoint();
 	}
 
@@ -1786,10 +1786,10 @@ global inherited sharing virtual class Dml {
 		 */
 		private void checkLimits() {
 			if (this.spendsDmlLimits() == true) {
-				DatabaseLayerLimits.DML_STATEMENTS?.check(1);
-				DatabaseLayerLimits.DML_ROWS?.check(this.numRecords);
-				DatabaseLayerLimits.DML_STATEMENTS?.spend(1);
-				DatabaseLayerLimits.DML_ROWS?.spend(this.numRecords);
+				DatabaseLayer.Limits.DML_STATEMENTS?.check(1);
+				DatabaseLayer.Limits.DML_ROWS?.check(this.numRecords);
+				DatabaseLayer.Limits.DML_STATEMENTS?.spend(1);
+				DatabaseLayer.Limits.DML_ROWS?.spend(this.numRecords);
 			}
 		}
 

@@ -4,6 +4,8 @@
  */
 global class DatabaseLayer {
 	// **** CONSTANTS **** //
+	/** @description The governor limits checked before each operation, ex: DatabaseLayer.Limits.QUERIES */
+	public static final DatabaseLayerLimits LIMITS;
 	/** @description The DML and SOQL plugins that DatabaseLayerParameter__mdt records register */
 	public static final DatabaseLayerPlugins PLUGINS;
 	/** @description Framework utilities, grouped by property to read like a namespace */
@@ -27,6 +29,7 @@ global class DatabaseLayer {
 
 	static {
 		INSTANCE = new DatabaseLayer();
+		LIMITS = new DatabaseLayerLimits(INSTANCE);
 		UTILS = new DatabaseLayerUtils(INSTANCE);
 		PLUGINS = new DatabaseLayerPlugins();
 		// Loads only once both are assigned: reading parameters goes through Utils, and its query through Plugins

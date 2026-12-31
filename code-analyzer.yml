@@ -27,6 +27,10 @@ suppressions:
     - rule_selector: "pmd:PropertyNamingConventions"
       max_suppressed_violations: 6
       reason: "Static accessors are named after the classes they return, so callers write DatabaseLayer.Soql like a namespace"
+  "src/core/classes/DatabaseLayerLimits.cls":
+    - rule_selector: "pmd:FieldNamingConventions"
+      max_suppressed_violations: 7
+      reason: "Each limit is named after the platform's, so callers write DatabaseLayer.Limits.QUERIES"
   "src/core/classes/DatabaseLayerLimitsTest.cls":
     - rule_selector: "pmd:ApexUnitTestClassShouldHaveRunAs"
       max_suppressed_violations: null
