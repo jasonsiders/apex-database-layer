@@ -1123,8 +1123,10 @@ private class DmlTest {
 		Test.stopTest();
 
 		Integer statements = DatabaseLayer.Limits.DML_STATEMENTS.getUsage();
+		Integer rows = DatabaseLayer.Limits.DML_ROWS.getUsage();
 		Assert.isNotNull(account?.Id, 'Did not insert the record');
 		Assert.areEqual(0, statements, 'Recorded a real DML statement as simulated usage');
+		Assert.areEqual(0, rows, 'Recorded real DML rows as simulated usage');
 	}
 
 	@IsTest

@@ -20,6 +20,24 @@ private class DatabaseLayerLimitsTest {
 	}
 
 	@IsTest
+	private static void shouldReadThePlatformUsage() {
+		List<Account> accounts = new List<Account>{ new Account(Name = 'First'), new Account(Name = 'Second') };
+		DatabaseLayerLimits governorLimits = DatabaseLayer.Limits;
+
+		Test.startTest();
+		DatabaseLayer.Soql.newQuery(Account.SObjectType)?.query();
+		DatabaseLayer.Dml.doInsert(accounts);
+		Integer queries = governorLimits.QUERIES?.getUsage();
+		Integer statements = governorLimits.DML_STATEMENTS?.getUsage();
+		Integer rows = governorLimits.DML_ROWS?.getUsage();
+		Test.stopTest();
+
+		Assert.areEqual(1, queries, 'Wrong SOQL queries');
+		Assert.areEqual(1, statements, 'Wrong DML statements');
+		Assert.areEqual(2, rows, 'Wrong DML rows');
+	}
+
+	@IsTest
 	private static void shouldAllowTheLastQuery() {
 		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.QUERIES, Limits.getLimitQueries() - 1);
 

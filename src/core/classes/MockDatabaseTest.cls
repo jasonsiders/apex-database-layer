@@ -454,6 +454,23 @@ private class MockDatabaseTest {
 	}
 
 	@IsTest
+	private static void shouldSimulateEmailUsage() {
+		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
+		List<String> bodies = new List<String>{ 'First', 'Second' };
+
+		Test.startTest();
+		MockDatabase.Limits.simulate();
+		DatabaseLayer.Emails.sendEmail(email);
+		DatabaseLayer.Emails.renderEmailTemplate(null, null, bodies);
+		Test.stopTest();
+
+		Integer invocations = DatabaseLayer.Limits.EMAIL_INVOCATIONS.getUsage();
+		Integer queries = DatabaseLayer.Limits.QUERIES.getUsage();
+		Assert.areEqual(1, invocations, 'Wrong email invocations');
+		Assert.areEqual(2, queries, 'Wrong queries');
+	}
+
+	@IsTest
 	private static void shouldThrowAtTheSimulatedLimit() {
 		Integer maxQueries = Limits.getLimitQueries();
 		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.QUERIES, maxQueries);
@@ -511,6 +528,27 @@ private class MockDatabaseTest {
 
 		Integer invocations = DatabaseLayer.Limits.EMAIL_INVOCATIONS.getUsage();
 		Assert.areEqual(0, invocations, 'Spent an invocation on a blocked send');
+	}
+
+	@IsTest
+	private static void shouldNotSpendQueriesOnTooManyBodies() {
+		List<String> bodies = new List<String>{};
+		for (Integer index = 0; index < 11; index++) {
+			bodies?.add('Testing');
+		}
+		MockDatabase.Limits.simulate();
+
+		Test.startTest();
+		try {
+			DatabaseLayer.Emails.renderEmailTemplate(null, null, bodies);
+			Assert.fail('Did not throw a System.EmailTemplateRenderException');
+		} catch (System.EmailTemplateRenderException expected) {
+			// As expected...
+		}
+		Test.stopTest();
+
+		Integer queries = DatabaseLayer.Limits.QUERIES.getUsage();
+		Assert.areEqual(0, queries, 'Spent queries on a blocked render');
 	}
 
 	@IsTest

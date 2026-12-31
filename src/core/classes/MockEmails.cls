@@ -554,11 +554,14 @@ global class MockEmails extends Emails {
 		}
 
 		/**
-		 * @description Checks the limits, then records the costs, since a simulated email operation spends no real limits
+		 * @description Checks the limits and a render's body count, then records the costs
+		 * Records last, since a simulated email operation spends no real limits, and a rejected one spends none
 		 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
+		 * @throws System.EmailTemplateRenderException If a render has more than 10 bodies
 		 */
 		protected override void checkLimits() {
 			super.checkLimits();
+			this.checkBodyCount();
 			Map<DatabaseLayerLimits.GovernorLimit, Integer> costs = this.getLimitCosts();
 			DatabaseLayerLimits.record(costs);
 		}
@@ -568,7 +571,6 @@ global class MockEmails extends Emails {
 		 * @return One result per body, in the same order as the bodies
 		 */
 		protected override List<Emails.RenderEmailTemplateBodyResult> renderEmailTemplate() {
-			this.checkBodyCount();
 			Messaging.SendEmailError error = this.checkCallFailure();
 			List<Emails.RenderEmailTemplateBodyResult> results = new List<Emails.RenderEmailTemplateBodyResult>{};
 			for (String body : this.bodies) {
@@ -654,7 +656,8 @@ global class MockEmails extends Emails {
 		 * @throws System.EmailTemplateRenderException If there are more than 10 bodies
 		 */
 		private void checkBodyCount() {
-			if (this.bodies?.size() > MockEmails.MAX_BODIES) {
+			Integer numBodies = this.bodies?.size() ?? 0;
+			if (numBodies > MockEmails.MAX_BODIES) {
 				System.EmailTemplateRenderException error = new System.EmailTemplateRenderException(
 					MockEmails.TOO_MANY_BODIES_MESSAGE
 				);
