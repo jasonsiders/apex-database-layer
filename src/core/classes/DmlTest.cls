@@ -1114,6 +1114,20 @@ private class DmlTest {
 	}
 
 	@IsTest
+	private static void shouldNotRecordRealUsageWhileSimulating() {
+		Account account = DmlTest.initAccount();
+		MockDatabase.Limits.simulate();
+
+		Test.startTest();
+		DatabaseLayer.Dml.doInsert(account);
+		Test.stopTest();
+
+		Integer statements = DatabaseLayer.Limits.DML_STATEMENTS.getUsage();
+		Assert.isNotNull(account?.Id, 'Did not insert the record');
+		Assert.areEqual(0, statements, 'Recorded a real DML statement as simulated usage');
+	}
+
+	@IsTest
 	private static void shouldAllowEmptyDmlPastTheStatementLimit() {
 		// DML on an empty list spends no statement
 		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.DML_STATEMENTS, Limits.getLimitDmlStatements());
