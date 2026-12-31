@@ -1,6 +1,6 @@
 Represents one email, draft, reserve, or render that a [`MockEmails.ConditionalFailure`](./The-MockEmails.ConditionalFailure-Interface) can fail.
 
-This type cannot be manually constructed, and all of its properties are read-only. [`MockEmails`](./The-MockEmails-Class) builds the attempts, and passes each one to every failure in `MockEmails.FAILURES`:
+This type cannot be manually constructed, and all of its properties are read-only. [`MockEmails`](./The-MockEmails-Class) builds the attempts, and passes each one to every failure in [`MockDatabase.Emails.FAILURES`](./The-MockDatabase-Class#emails):
 
 | Operation                                                      | Attempts                     |
 | -------------------------------------------------------------- | ---------------------------- |

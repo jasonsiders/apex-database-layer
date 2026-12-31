@@ -3,6 +3,7 @@ Using `DatabaseLayer.Soql`, you can easily engage mocks to test your code withou
 Read on below, and check out these resources for more information:
 
 - [MockSoql Methods](./The-MockSoql-Class#Methods)
+- [MockDatabase.Soql](./The-MockDatabase-Class#soql)
 - [The MockSoql.Simulator Interface](./The-MockSoql.Simulator-Interface)
 
 ## Setting Up Mocks
@@ -21,7 +22,7 @@ DatabaseLayer.useMocks();
 // Use the `MockRecord` class to generate a mock account to be returned by the query:
 Account account = (Account) new MockRecord(Account.SObjectType)?.withId()?.toSObject();
 // All queries globally should return this account:
-MockSoql.setGlobalMock().withResults(new List<Account>{ account });
+MockDatabase.Soql.setGlobalMock().withResults(new List<Account>{ account });
 // Run the query - this will use MockSoql:
 List<Account> results = (List<Account>) DatabaseLayer.Soql.newQuery(Account.SObjectType)
   ?.setRowLimit(1)
@@ -30,6 +31,8 @@ List<Account> results = (List<Account>) DatabaseLayer.Soql.newQuery(Account.SObj
 Assert.areEqual(1, results?.size(), 'Wrong # of results');
 Assert.areEqual(account?.Id, results?.get(0)?.Id, 'Did not return mock account');
 ```
+
+To clear the global mock, along with every other module's mock state, call [`MockDatabase.reset()`](./The-MockDatabase-Class#reset).
 
 ## Simulating SOQL Queries
 
@@ -41,11 +44,11 @@ By default, all `MockSoql` objects will return an empty list of results, but you
 
 ### Static vs. Dynamic Query Mocks
 
-Mock query logic can be defined for all queries encountered during a transaction, via the static [`MockSoql.setGlobalMock()`](./The-MockSoql-Class#setGlobalMock) method. Or, they can be defined for each individual query, via the instance [`setMock()`](./The-MockSoql-Class#setMock) method.
+Mock query logic can be defined for all queries encountered during a transaction, via the [`MockDatabase.Soql.setGlobalMock()`](./The-MockDatabase-Class#soql) method. Or, they can be defined for each individual query, via the instance [`setMock()`](./The-MockSoql-Class#setMock) method.
 
 Both approaches have their own set of benefits and drawbacks:
 
-- `MockSoql.setGlobalMock`: (recommended) Allows you to define mocks without exposing queries as top-level class variables, but they are less flexible. If you encounter more than one query, you will likely need to use the `MockSoql.Simulator` interface to handle each query seprately, instead of injecting a static list of results to be returned.
+- `MockDatabase.Soql.setGlobalMock`: (recommended) Allows you to define mocks without exposing queries as top-level class variables, but they are less flexible. If you encounter more than one query, you will likely need to use the `MockSoql.Simulator` interface to handle each query seprately, instead of injecting a static list of results to be returned.
 - `setMock`: Gives the flexibility of defining per-query results to be returned, without using a `MockSoql.Simulator` implementation. In practice, this means all `Soql` queries in your production code must be exposed as top-level class variables, which can be less than ideal for a number of reasons.
 
 We generally recommend the first approach, as it allows Soql queries to be properly encapsulated, while the `MockSoql.Simulator` interface offers the flexibility needed to handle even the most complex of test scenarios.
@@ -58,12 +61,12 @@ Soql query = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.toSoql();
 // Inject results for an individual query:
 ((MockSoql) query)?.setMock()?.withResults(accounts);
 // Or, inject results for *all* queries encountered during the transaction:
-MockSoql.setGlobalMock().withResults(accounts);
+MockDatabase.Soql.setGlobalMock().withResults(accounts);
 ```
 
 ### Injecting Mocks
 
-The [setGlobalMock](./The-MockSoql-Class#setGlobalMock) and [setMock](./The-MockSoql-Class#setMock) methods behave similarly, and support two different modes of mocking, using static or dynamic results.
+The [setGlobalMock](./The-MockDatabase-Class#soql) and [setMock](./The-MockSoql-Class#setMock) methods behave similarly, and support two different modes of mocking, using static or dynamic results.
 
 When 0 arguments are passed to the method, the class returns a [MockSoql.StaticResults](./The-MockSoql.StaticResults-Class) object. This object has methods to inject the following:
 
@@ -78,15 +81,15 @@ Account account = (Account) new MockRecord(Account.SObjectType)?.withId()?.toSOb
 List<Account> accounts = new List<Account>{ account };
 Soql query = DatabaseLayer.Soql.newQuery(Account.SObjectType)?.toSoql();
 // Inject static results:
-MockSoql.setGlobalMock()?.withResults(accounts)
+MockDatabase.Soql.setGlobalMock()?.withResults(accounts);
 // Inject a System.QueryException:
-MockSoql.setGlobalMock()?.withError();
+MockDatabase.Soql.setGlobalMock()?.withError();
 // Inject a custom Exception:
 System.Exception customError = new MyCustomError();
-MockSoql.setGlobalMock()?.withError(customError);
+MockDatabase.Soql.setGlobalMock()?.withError(customError);
 // Inject dynamic query-mocking logic:
 MockSoql.Simulator logic = new MyCustomQueryLogic();
-MockSoql.setGlobalMock(logic);
+MockDatabase.Soql.setGlobalMock(logic);
 ```
 
 ---
@@ -105,7 +108,7 @@ In tests, you can construct [MockSoql.AggregateResult](./The-MockSoql.AggregateR
 DatabaseLayer.useMocks();
 MockSoql.AggregateResult agg = new MockSoql.AggregateResult()?.addParameter('numRecords', 100);
 List<Soql.AggregateResult> mocks = new List<MockSoql.AggregateResult>{ agg });
-MockSoql.setGlobalMock()?.withResults(mocks);
+MockDatabase.Soql.setGlobalMock()?.withResults(mocks);
 List<Soql.AggregateResult> results = soql?.aggregateQuery();
 ```
 

@@ -1458,7 +1458,7 @@ global inherited sharing virtual class Dml {
 	 * @throws DatabaseLayer.LimitException When releasing would exceed the transaction's DML statement limit
 	 */
 	global virtual void releaseSavepoint(System.Savepoint savepoint) {
-		DatabaseLayer.Utils.Limits.checkDmlStatements();
+		DatabaseLayer.Limits.DML_STATEMENTS?.check(1);
 		Database.releaseSavepoint(savepoint);
 	}
 
@@ -1480,7 +1480,7 @@ global inherited sharing virtual class Dml {
 	 * @throws DatabaseLayer.LimitException When the savepoint would exceed the transaction's DML statement limit
 	 */
 	global virtual System.Savepoint setSavepoint() {
-		DatabaseLayer.Utils.Limits.checkDmlStatements();
+		DatabaseLayer.Limits.DML_STATEMENTS?.check(1);
 		return Database.setSavepoint();
 	}
 
@@ -1779,11 +1779,25 @@ global inherited sharing virtual class Dml {
 
 		/**
 		 * @description Checks that the operation fits the transaction's DML statement and row limits
+		 * Virtual so MockDml can record the costs, which the platform records for real DML
 		 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
 		 */
-		private void checkLimits() {
+		protected virtual void checkLimits() {
+			DatabaseLayerLimits.Usage costs = this.getLimitCosts();
+			DatabaseLayer.Limits?.check(costs);
+		}
+
+		/**
+		 * @description How much of each limit the operation spends
+		 * @return One DML statement plus a row per record, or nothing if the operation spends no DML limits
+		 */
+		protected DatabaseLayerLimits.Usage getLimitCosts() {
 			if (this.spendsDmlLimits() == true) {
-				DatabaseLayer.Utils.Limits.checkDml(this.numRecords);
+				return new DatabaseLayerLimits.Usage()
+					?.put(DatabaseLayer.Limits.DML_STATEMENTS, 1)
+					?.put(DatabaseLayer.Limits.DML_ROWS, this.numRecords);
+			} else {
+				return new DatabaseLayerLimits.Usage();
 			}
 		}
 

@@ -5,10 +5,6 @@
 @IsTest
 global class MockEmails extends Emails {
 	// **** CONSTANTS **** //
-	/** @description Checked against every attempt in order; the first one that returns an error fails the attempt */
-	global static final List<MockEmails.ConditionalFailure> FAILURES;
-	/** @description Every email and draft that sent, and each draft's result */
-	global static final MockEmails.EmailHistory SENT;
 	/** @description The most bodies one renderEmailTemplate call takes */
 	private static final Integer MAX_BODIES = 10;
 	/** @description The message of the System.HandledException a failed reserve throws, as the platform words it */
@@ -18,9 +14,24 @@ global class MockEmails extends Emails {
 	/** @description The message of the System.EmailTemplateRenderException a render of too many bodies throws */
 	private static final String TOO_MANY_BODIES_MESSAGE = 'LIMIT_EXCEEDED: Too many template bodies for request.';
 
-	static {
-		FAILURES = new List<MockEmails.ConditionalFailure>{};
-		SENT = new MockEmails.EmailHistory();
+	// **** MEMBERS **** //
+	/**
+	 * @description Deprecated: use `MockDatabase.Emails.FAILURES` instead, which this returns; it will be removed in v5.0.0
+	 * Checked against every attempt in order; the first one that returns an error fails the attempt
+	 */
+	global static final List<MockEmails.ConditionalFailure> FAILURES {
+		get {
+			return MockDatabase.Emails?.FAILURES;
+		}
+	}
+	/**
+	 * @description Deprecated: use `MockDatabase.Emails.SENT` instead, which this returns; it will be removed in v5.0.0
+	 * Every email and draft that sent, and each draft's result
+	 */
+	global static final MockEmails.EmailHistory SENT {
+		get {
+			return MockDatabase.Emails?.SENT;
+		}
 	}
 
 	// **** PUBLIC **** //
@@ -32,9 +43,12 @@ global class MockEmails extends Emails {
 		super(factory);
 	}
 
-	/** @description Clears every email and draft from the history */
+	/**
+	 * @description Deprecated: use `MockDatabase.Emails.eraseHistory()` instead, which this calls; it will be removed in v5.0.0
+	 * Clears every email and draft from the history
+	 */
 	global static void eraseHistory() {
-		MockEmails.SENT?.erase();
+		MockDatabase.Emails?.eraseHistory();
 	}
 
 	/**
@@ -53,24 +67,29 @@ global class MockEmails extends Emails {
 		return (Messaging.SendEmailError) JSON.deserialize(serializedError, Messaging.SendEmailError.class);
 	}
 
-	/** @description Replaces any other failures, so every email operation fails */
+	/**
+	 * @description Deprecated: use `MockDatabase.Emails.shouldFail()` instead, which this calls; it will be removed in v5.0.0
+	 * Replaces any other failures, so every email operation fails
+	 */
 	global static void shouldFail() {
-		MockEmails.shouldSucceed();
-		MockEmails.ConditionalFailure failure = new MockEmails.BaseFailure();
-		MockEmails.shouldFailIf(failure);
+		MockDatabase.Emails?.shouldFail();
 	}
 
 	/**
-	 * @description Adds a conditional failure rule to the mock email operations
+	 * @description Deprecated: use `MockDatabase.Emails.shouldFailIf()` instead, which this calls; it will be removed in v5.0.0
+	 * Adds a conditional failure rule to the mock email operations
 	 * @param failure The conditional failure that decides which attempts fail
 	 */
 	global static void shouldFailIf(MockEmails.ConditionalFailure failure) {
-		MockEmails.FAILURES?.add(failure);
+		MockDatabase.Emails?.shouldFailIf(failure);
 	}
 
-	/** @description Clears all failure conditions, so every email operation succeeds */
+	/**
+	 * @description Deprecated: use `MockDatabase.Emails.shouldSucceed()` instead, which this calls; it will be removed in v5.0.0
+	 * Clears all failure conditions, so every email operation succeeds
+	 */
 	global static void shouldSucceed() {
-		MockEmails.FAILURES?.clear();
+		MockDatabase.Emails?.shouldSucceed();
 	}
 
 	/**
@@ -84,13 +103,13 @@ global class MockEmails extends Emails {
 
 	// **** PRIVATE **** //
 	/**
-	 * @description Runs every ConditionalFailure in MockEmails.FAILURES against an attempt, until one fails it
+	 * @description Runs every ConditionalFailure in MockDatabase.Emails.FAILURES against an attempt, until one fails it
 	 * @param attempt The attempt
 	 * @return The first error a failure returns, or null
 	 */
 	private static Messaging.SendEmailError checkFailures(MockEmails.Attempt attempt) {
 		Messaging.SendEmailError error;
-		Iterator<MockEmails.ConditionalFailure> failures = MockEmails.FAILURES?.iterator();
+		Iterator<MockEmails.ConditionalFailure> failures = MockDatabase.Emails?.FAILURES?.iterator();
 		while (error == null && failures?.hasNext() == true) {
 			MockEmails.ConditionalFailure failure = failures?.next();
 			error = failure?.checkFailure(attempt);
@@ -158,7 +177,7 @@ global class MockEmails extends Emails {
 		/** @description Each draft's result, including failures, keyed by its EmailMessage Id */
 		private final Map<Id, Emails.SendEmailResult> resultsByDraftId;
 
-		/** @description Private, since callers read the only one from MockEmails.SENT */
+		/** @description Private, since callers read the current one from MockDatabase.Emails.SENT */
 		private EmailHistory() {
 			this.sentEmails = new List<Messaging.Email>{};
 			this.emailsByAddress = new Map<String, List<Messaging.Email>>{};
@@ -238,6 +257,51 @@ global class MockEmails extends Emails {
 			this.emailsByAddress?.clear();
 			this.emailsByTargetObjectId?.clear();
 			this.resultsByDraftId?.clear();
+		}
+
+		/**
+		 * @description Copies the history, so a savepoint can restore it after later sends
+		 * @return The copy
+		 */
+		private MockEmails.EmailHistory snapshot() {
+			MockEmails.EmailHistory copy = new MockEmails.EmailHistory();
+			this.copyTo(copy);
+			return copy;
+		}
+
+		/**
+		 * @description Replaces another history's contents with copies of this one's, so later sends change only one
+		 * Copies the indexes too, since they key each email by its recipients at send time
+		 * @param target The history to replace
+		 */
+		private void copyTo(MockEmails.EmailHistory target) {
+			target?.erase();
+			target?.sentEmails?.addAll(this.sentEmails);
+			target?.resultsByDraftId?.putAll(this.resultsByDraftId);
+			this.copyAddressIndexTo(target);
+			this.copyTargetObjectIndexTo(target);
+		}
+
+		/**
+		 * @description Copies each address's list, since later sends add to the lists
+		 * @param target The history to copy to
+		 */
+		private void copyAddressIndexTo(MockEmails.EmailHistory target) {
+			for (String address : this.emailsByAddress?.keySet()) {
+				List<Messaging.Email> matches = this.emailsByAddress?.get(address)?.clone();
+				target?.emailsByAddress?.put(address, matches);
+			}
+		}
+
+		/**
+		 * @description Copies each target object's list, since later sends add to the lists
+		 * @param target The history to copy to
+		 */
+		private void copyTargetObjectIndexTo(MockEmails.EmailHistory target) {
+			for (Id targetObjectId : this.emailsByTargetObjectId?.keySet()) {
+				List<Messaging.Email> matches = this.emailsByTargetObjectId?.get(targetObjectId)?.clone();
+				target?.emailsByTargetObjectId?.put(targetObjectId, matches);
+			}
 		}
 
 		/**
@@ -368,7 +432,71 @@ global class MockEmails extends Emails {
 		}
 	}
 
-	/** @description Fails every attempt, for MockEmails.shouldFail() */
+	/** @description The email share of MockDatabase: what sent, and the failures */
+	global class State {
+		/** @description Checked against every attempt in order; the first one that returns an error fails the attempt */
+		global List<MockEmails.ConditionalFailure> FAILURES { get; private set; }
+		/** @description Every email and draft that sent, and each draft's result */
+		global MockEmails.EmailHistory SENT { get; private set; }
+		/**
+		 * @description False by default until v5.0.0, so a rollback keeps the emails sent after the savepoint
+		 * Set it to true to remove them, like the platform, which never sends an email that a rollback undoes
+		 */
+		global Boolean resetOnRollback { get; set; }
+
+		/** @description Private, since callers read the current one from MockDatabase.Emails */
+		@TestVisible
+		private State() {
+			this.FAILURES = new List<MockEmails.ConditionalFailure>{};
+			this.SENT = new MockEmails.EmailHistory();
+			this.resetOnRollback = false;
+		}
+
+		/** @description Clears every email and draft from the history */
+		global void eraseHistory() {
+			this.SENT?.erase();
+		}
+
+		/** @description Replaces any other failures, so every email operation fails */
+		global void shouldFail() {
+			this.shouldSucceed();
+			MockEmails.ConditionalFailure failure = new MockEmails.BaseFailure();
+			this.shouldFailIf(failure);
+		}
+
+		/**
+		 * @description Adds a conditional failure rule to the mock email operations
+		 * @param failure The conditional failure that decides which attempts fail
+		 */
+		global void shouldFailIf(MockEmails.ConditionalFailure failure) {
+			this.FAILURES?.add(failure);
+		}
+
+		/** @description Clears all failure conditions, so every email operation succeeds */
+		global void shouldSucceed() {
+			this.FAILURES?.clear();
+		}
+
+		/**
+		 * @description Copies the sent emails for a savepoint, so a rollback can remove the emails sent after it
+		 * @return The copy, or null if resetOnRollback is off
+		 */
+		@TestVisible
+		private MockEmails.EmailHistory capture() {
+			return this.resetOnRollback == true ? this.SENT?.snapshot() : null;
+		}
+
+		/**
+		 * @description Replaces the sent emails with a copy of a savepoint's, so a later rollback restores the same state
+		 * @param copy The savepoint's copy, or null to keep the sent emails
+		 */
+		@TestVisible
+		private void restore(MockEmails.EmailHistory copy) {
+			copy?.copyTo(this.SENT);
+		}
+	}
+
+	/** @description Fails every attempt, for MockDatabase.Emails.shouldFail() */
 	private class BaseFailure implements MockEmails.ConditionalFailure {
 		/**
 		 * @description Fails the attempt
@@ -426,11 +554,23 @@ global class MockEmails extends Emails {
 		}
 
 		/**
+		 * @description Checks the limits and a render's body count, then records the costs
+		 * Records last, since a simulated email operation spends no real limits, and a rejected one spends none
+		 * @throws DatabaseLayer.LimitException When the operation would exceed a limit
+		 * @throws System.EmailTemplateRenderException If a render has more than 10 bodies
+		 */
+		protected override void checkLimits() {
+			super.checkLimits();
+			this.checkBodyCount();
+			DatabaseLayerLimits.Usage costs = this.getLimitCosts();
+			DatabaseLayerLimits.record(costs);
+		}
+
+		/**
 		 * @description Echoes each body unmerged, or fails every body if the call's attempt fails
 		 * @return One result per body, in the same order as the bodies
 		 */
 		protected override List<Emails.RenderEmailTemplateBodyResult> renderEmailTemplate() {
-			this.checkBodyCount();
 			Messaging.SendEmailError error = this.checkCallFailure();
 			List<Emails.RenderEmailTemplateBodyResult> results = new List<Emails.RenderEmailTemplateBodyResult>{};
 			for (String body : this.bodies) {
@@ -479,7 +619,7 @@ global class MockEmails extends Emails {
 		}
 
 		/**
-		 * @description Sends each email that no failure fails, and adds it to MockEmails.SENT
+		 * @description Sends each email that no failure fails, and adds it to MockDatabase.Emails.SENT
 		 * @return One result per email, in the same order as the emails
 		 * @throws System.IllegalArgumentException If the list is null
 		 * @throws System.EmailException If allOrNothing is true and any email fails
@@ -496,7 +636,7 @@ global class MockEmails extends Emails {
 		}
 
 		/**
-		 * @description Sends each draft that no failure fails, and adds each result to MockEmails.SENT
+		 * @description Sends each draft that no failure fails, and adds each result to MockDatabase.Emails.SENT
 		 * @return One result per draft, in the same order as the Ids
 		 * @throws System.IllegalArgumentException If the list is null
 		 * @throws System.EmailException If allOrNothing is true and any draft fails
@@ -516,7 +656,8 @@ global class MockEmails extends Emails {
 		 * @throws System.EmailTemplateRenderException If there are more than 10 bodies
 		 */
 		private void checkBodyCount() {
-			if (this.bodies?.size() > MockEmails.MAX_BODIES) {
+			Integer numBodies = this.bodies?.size() ?? 0;
+			if (numBodies > MockEmails.MAX_BODIES) {
 				System.EmailTemplateRenderException error = new System.EmailTemplateRenderException(
 					MockEmails.TOO_MANY_BODIES_MESSAGE
 				);
@@ -648,7 +789,7 @@ global class MockEmails extends Emails {
 				Emails.SendEmailResult result = new MockEmails.SendEmailResult(error);
 				results?.add(result);
 			}
-			MockEmails.SENT?.add(attempts, results);
+			MockDatabase.Emails?.SENT?.add(attempts, results);
 			return results;
 		}
 	}

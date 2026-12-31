@@ -1016,8 +1016,7 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldBlockSetSavepointPastTheStatementLimit() {
-		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
-		fakeLimits.dmlStatements = Limits.getLimitDmlStatements();
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.DML_STATEMENTS, Limits.getLimitDmlStatements());
 
 		Test.startTest();
 		try {
@@ -1033,14 +1032,13 @@ private class DmlTest {
 	private static void shouldRollbackPastTheStatementLimit() {
 		// At the limit, the platform's uncatchable error aborts the transaction, and with it the work to undo
 		Account account = DmlTest.initAccount();
-		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
 
 		Test.startTest();
 		// A savepoint set before Test.startTest() doesn't exist after it
 		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
 		DatabaseLayer.Dml.doInsert(account);
 		// Reports the limit spent only now, since setSavepoint and doInsert check it
-		fakeLimits.dmlStatements = Limits.getLimitDmlStatements();
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.DML_STATEMENTS, Limits.getLimitDmlStatements());
 		DatabaseLayer.Dml.rollback(savepoint);
 		Test.stopTest();
 
@@ -1050,13 +1048,11 @@ private class DmlTest {
 
 	@IsTest
 	private static void shouldBlockReleaseSavepointPastTheStatementLimit() {
-		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
-
 		Test.startTest();
 		// A savepoint set before Test.startTest() doesn't exist after it
 		System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
 		// Reports the limit spent only now, since setSavepoint checks it
-		fakeLimits.dmlStatements = Limits.getLimitDmlStatements();
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.DML_STATEMENTS, Limits.getLimitDmlStatements());
 		try {
 			DatabaseLayer.Dml.releaseSavepoint(savepoint);
 			Assert.fail('Did not throw a DatabaseLayer.LimitException');
@@ -1071,9 +1067,9 @@ private class DmlTest {
 		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
 		DatabaseLayerTestUtils.initDmlAndSoqlPlugins(pluginName);
 		Account account = DmlTest.initAccount();
-		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
-		fakeLimits.dmlStatements = Limits.getLimitDmlStatements();
-		String expectedMessage = 'Too many DML statements: ' + (fakeLimits.dmlStatements + 1);
+		Integer usage = Limits.getLimitDmlStatements();
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.DML_STATEMENTS, usage);
+		String expectedMessage = 'Too many DML statements: ' + (usage + 1);
 		Exception caught;
 
 		Test.startTest();
@@ -1099,9 +1095,9 @@ private class DmlTest {
 		Account firstAccount = DmlTest.initAccount();
 		Account secondAccount = DmlTest.initAccount();
 		List<Account> accounts = new List<Account>{ firstAccount, secondAccount };
-		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
-		fakeLimits.dmlRows = Limits.getLimitDmlRows() - 1;
-		String expectedMessage = 'Too many DML rows: ' + (fakeLimits.dmlRows + accounts?.size());
+		Integer usage = Limits.getLimitDmlRows() - 1;
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.DML_ROWS, usage);
+		String expectedMessage = 'Too many DML rows: ' + (usage + accounts?.size());
 		Exception caught;
 
 		Test.startTest();
@@ -1118,10 +1114,25 @@ private class DmlTest {
 	}
 
 	@IsTest
+	private static void shouldNotRecordRealUsageWhileSimulating() {
+		Account account = DmlTest.initAccount();
+		MockDatabase.Limits.simulate();
+
+		Test.startTest();
+		DatabaseLayer.Dml.doInsert(account);
+		Test.stopTest();
+
+		Integer statements = DatabaseLayer.Limits.DML_STATEMENTS.getUsage();
+		Integer rows = DatabaseLayer.Limits.DML_ROWS.getUsage();
+		Assert.isNotNull(account?.Id, 'Did not insert the record');
+		Assert.areEqual(0, statements, 'Recorded a real DML statement as simulated usage');
+		Assert.areEqual(0, rows, 'Recorded real DML rows as simulated usage');
+	}
+
+	@IsTest
 	private static void shouldAllowEmptyDmlPastTheStatementLimit() {
 		// DML on an empty list spends no statement
-		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
-		fakeLimits.dmlStatements = Limits.getLimitDmlStatements();
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.DML_STATEMENTS, Limits.getLimitDmlStatements());
 
 		Test.startTest();
 		List<Database.SaveResult> results = DatabaseLayer.Dml.doInsert(new List<Account>{});
@@ -1134,8 +1145,7 @@ private class DmlTest {
 	private static void shouldPublishPastTheStatementLimit() {
 		// Publish-immediately events spend a separate budget, which Apex can't tell apart, so publish isn't checked
 		BatchApexErrorEvent event = new BatchApexErrorEvent();
-		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
-		fakeLimits.dmlStatements = Limits.getLimitDmlStatements();
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.DML_STATEMENTS, Limits.getLimitDmlStatements());
 
 		Test.startTest();
 		Database.SaveResult result = DatabaseLayer.Dml.doPublish(event);
@@ -1148,8 +1158,7 @@ private class DmlTest {
 	private static void shouldNotCheckAsyncDmlAgainstTheStatementLimit() {
 		// DML on external objects spends no DML statements or rows
 		Account account = DmlTest.initAccount();
-		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
-		fakeLimits.dmlStatements = Limits.getLimitDmlStatements();
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.DML_STATEMENTS, Limits.getLimitDmlStatements());
 		System.TypeException caught;
 
 		Test.startTest();
@@ -1168,8 +1177,7 @@ private class DmlTest {
 	private static void shouldNotCheckImmediateDmlAgainstTheStatementLimit() {
 		// DML on external objects spends no DML statements or rows
 		Account account = DmlTest.initAccount();
-		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
-		fakeLimits.dmlStatements = Limits.getLimitDmlStatements();
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.DML_STATEMENTS, Limits.getLimitDmlStatements());
 		System.TypeException caught;
 
 		Test.startTest();

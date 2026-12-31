@@ -217,8 +217,7 @@ private class MockEmailsTest {
 
 	@IsTest
 	private static void shouldCheckTheEmailInvocationLimit() {
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.emailInvocations = Limits.getLimitEmailInvocations();
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.EMAIL_INVOCATIONS, Limits.getLimitEmailInvocations());
 		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
 		List<Messaging.Email> emails = new List<Messaging.Email>{ email };
 

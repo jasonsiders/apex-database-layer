@@ -28,6 +28,13 @@ public class DatabaseLayerPlugins {
 	@TestVisible
 	public Soql.PreAndPostProcessor Soql { get; private set; }
 
+	/**
+	 * @description Takes the factory, which only DatabaseLayer has, so callers go through DatabaseLayer.Plugins
+	 * @param factory The DatabaseLayer factory instance
+	 */
+	public DatabaseLayerPlugins(DatabaseLayer factory) {
+	}
+
 	/** @description Loads the plugins the parameters name; tests call it again after mocking a parameter */
 	public void init() {
 		DatabaseLayer.Utils?.resetParameters();

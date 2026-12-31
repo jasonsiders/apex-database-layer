@@ -18,15 +18,15 @@ Map<String, MySetting__mdt> all = (Map<String, MySetting__mdt>) DatabaseLayer.Cm
     ?.getAll();
 ```
 
-To mock Custom Metadata records, use the [`MockCmdt.mock`](./The-MockCmdt-Class#mock) method to configure mock repositories for specific Custom Metadata Types. This can be done independently of other database operation mocking - you don't need to call `DatabaseLayer.useMocks()` to mock Custom Metadata records.
+To mock Custom Metadata records, use the [`MockDatabase.Cmdt.mock`](./The-MockDatabase-Class#cmdt) method to configure mock repositories for specific Custom Metadata Types. This can be done independently of other database operation mocking - you don't need to call `DatabaseLayer.useMocks()` to mock Custom Metadata records.
 
-Once `MockCmdt.mock` is called for a Custom Metadata Type, subsequent `getAll()` and `getInstance()` calls on the `Cmdt.Repository` will return an empty list and `null` respectively, until you explicitly configure mock records using the mock repository methods.
+Once `MockDatabase.Cmdt.mock` is called for a Custom Metadata Type, subsequent `getAll()` and `getInstance()` calls on the `Cmdt.Repository` will return an empty list and `null` respectively, until you explicitly configure mock records using the mock repository methods.
 
 Finally, call the code you want to test. As it runs, the framework will use your configured mock data instead of actually retrieving Custom Metadata Type records from your organization.
 
 ## Simulating Custom Metadata Records
 
-Use the `MockCmdt.mock()` method to configure a repository with the desired records for testing.
+Use the `MockDatabase.Cmdt.mock()` method to configure a repository with the desired records for testing.
 
 Example:
 
@@ -47,7 +47,7 @@ static void testCustomMetadataAccess() {
     );
 
     Test.startTest();
-    MockCmdt.mock(MySetting__mdt.SObjectType).add(setting1).add(setting2);
+    MockDatabase.Cmdt.mock(MySetting__mdt.SObjectType).add(setting1).add(setting2);
     Test.stopTest();
 
     // Test retrieval of all records
@@ -73,7 +73,7 @@ The [`MockCmdt.Repository`](./The-MockCmdt.Repository-Class) provides several me
 
 ```apex
 MySetting__mdt setting = new MySetting__mdt(DeveloperName = 'Test_Setting');
-MockCmdt.Repository repo = MockCmdt.mock(MySetting__mdt.SObjectType);
+MockCmdt.Repository repo = MockDatabase.Cmdt.mock(MySetting__mdt.SObjectType);
 
 // Add a single record
 repo.add(setting);
@@ -105,16 +105,16 @@ Each Custom Metadata Type can be mocked independently. This allows for complex t
 static void testMultipleCustomMetadataTypes() {
     // Configure different CMDT types with different data
     ApiSetting__mdt apiSetting = new ApiSetting__mdt(DeveloperName = 'Production_API');
-    MockCmdt.mock(ApiSetting__mdt.SObjectType)?.add(apiSetting);
+    MockDatabase.Cmdt.mock(ApiSetting__mdt.SObjectType)?.add(apiSetting);
 
-    MockCmdt.mock(FeatureFlag__mdt.SObjectType)?.add(
+    MockDatabase.Cmdt.mock(FeatureFlag__mdt.SObjectType)?.add(
         new List<FeatureFlag__mdt>{
             new FeatureFlag__mdt(DeveloperName = 'Feature_A', Enabled__c = true),
             new FeatureFlag__mdt(DeveloperName = 'Feature_B', Enabled__c = false)
         }
     );
 
-    MockCmdt.mock(NotificationSetting__mdt.SObjectType)?.clear(); // No notification settings
+    MockDatabase.Cmdt.mock(NotificationSetting__mdt.SObjectType)?.clear(); // No notification settings
 
     // Each type behaves according to its own mock configuration
     List<ApiSetting__mdt> apiSettings = (List<ApiSetting__mdt>) DatabaseLayer.Cmdt
@@ -141,7 +141,7 @@ Custom Metadata mocking works independently but can be combined with other datab
 @IsTest
 static void testWithCombinedMocks() {
     // Mock Custom Metadata independently
-    MockCmdt.mock(MySetting__mdt.SObjectType)
+    MockDatabase.Cmdt.mock(MySetting__mdt.SObjectType)
         .add(new MySetting__mdt(DeveloperName = 'Test_Setting', Value__c = 'Test'));
 
     // Also mock DML and SOQL operations
@@ -162,14 +162,15 @@ static void testWithCombinedMocks() {
 
 ## Resetting Mock State
 
-Use the `MockCmdt.reset()` method to clear the mock configuration for a specific Custom Metadata Type:
+Use the [`MockDatabase.Cmdt.reset()`](./The-MockDatabase-Class#cmdt) method to clear the mock configuration for a specific Custom Metadata Type:
 
 ```apex
 // Reset specific CMDT type
-MockCmdt.reset(MySetting__mdt.SObjectType);
+MockDatabase.Cmdt.reset(MySetting__mdt.SObjectType);
 
-// The next call to ofType() will create a fresh, empty repository
-List<MySetting__mdt> settings = (List<MySetting__mdt>) DatabaseLayer.Cmdt
-    .ofType(MySetting__mdt.SObjectType).getAll();
-Assert.areEqual(0, settings.size(), 'Should be empty after reset');
+// The next call to ofType() retrieves the type's records from the org again
+Cmdt.Repository repo = DatabaseLayer.Cmdt.ofType(MySetting__mdt.SObjectType);
+Assert.isFalse(repo instanceof MockCmdt.Repository, 'Kept the mock');
 ```
+
+To clear the mock configuration for every Custom Metadata Type, along with every other module's mock state, call [`MockDatabase.reset()`](./The-MockDatabase-Class#reset).

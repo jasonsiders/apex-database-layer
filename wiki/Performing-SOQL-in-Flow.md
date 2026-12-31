@@ -151,7 +151,7 @@ Contact contact = (Contact) new MockRecord(Contact.SObjectType)
 	?.setField(Contact.AccountId, acme?.Id)
 	?.withId()
 	?.toSObject();
-MockSoql.setGlobalMock()?.withResults(new List<Contact>{ contact });
+MockDatabase.Soql.setGlobalMock()?.withResults(new List<Contact>{ contact });
 ```
 
 ---

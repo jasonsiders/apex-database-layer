@@ -7,13 +7,13 @@ This issue becomes especially relevant the deeper you go into the Salesforce dat
 3. Create an Opportunity related to that Account
 4. Create an OpportunityContactRole related to both the Contact and Opportunity
 
-That's _4 DML statements_ just to create a single test record! Depending on the production code you’re testing—or whether the data is created in a `@TestSetup` method—you may also need at least _1 SOQL_ query to retrieve it, plus potentially more DML to fine-tune the record per test method.
+That's _4 DML statements_ just to create a single test record! Depending on the production code you’re testing, or whether the data is created in a `@TestSetup` method, you may also need at least _1 SOQL_ query to retrieve it, plus potentially more DML to fine-tune the record per test method.
 
 ## The Problem: Mocking Pitfalls
 
-The `OpportunityContactRole` is a great example of why mocking database operations is so valuable—and also why many Salesforce developers struggle to adopt the concept.
+The `OpportunityContactRole` is a great example of why mocking database operations is so valuable, and also why many Salesforce developers struggle to adopt the concept.
 
-Without interacting with the database, it's _impossible_ to construct an object like `OpportunityContactRole`—at least, not one that’s useful in real tests.
+Without interacting with the database, it's _impossible_ to construct an object like `OpportunityContactRole`, at least not one that’s useful in real tests.
 
 ```apex
 OpportunityContactRole contactRole = new OpportunityContactRole();
@@ -49,9 +49,9 @@ OpportunityContactRole contactRole = (OpportunityContactRole) new MockRecord(Opp
   ?.toSObject();
 ```
 
-Creating this `OpportunityContactRole` takes only _2–6 milliseconds_—a fraction of the time required using DML and SOQL!
+Creating this `OpportunityContactRole` takes only _2-6 milliseconds_, a fraction of the time required using DML and SOQL!
 
-The resulting SObject can be used anywhere in Apex tests that leverage mocks:
+The resulting SObject can be used anywhere in Apex tests that use mocks:
 
 ```apex
 @IsTest
@@ -61,7 +61,7 @@ static void someTest() {
   OpportunityContactRole contactRole = MyTest.initMockContactRole();
   // Inject the contact role into a query result:
   List<OpportunityContactRole> contactRoles = new List<OpportunityContactRole>{ contactRole };
-  MockSoql.setGlobalMock().withResults(contactRoles);
+  MockDatabase.Soql.setGlobalMock().withResults(contactRoles);
 
   Test.startTest();
   new SomeClass().process(contactRoles);
@@ -90,7 +90,7 @@ Account acc = (Account) new MockRecord(Account.SObjectType)
   ?.withId()
   ?.toSObject();
 Contact con = (Contact) new MockRecord(Contact.SObjectType)?.withId()?.toSObject();
-// We don’t need to immediately cast to SObject—useful if setting fields used by child records:
+// We don’t need to immediately cast to SObject - useful if setting fields used by child records:
 MockRecord mockOpp = new MockRecord(Opportunity.SObjectType)?.withId();
 OpportunityContactRole contactRole = (OpportunityContactRole) new MockRecord(OpportunityContactRole.SObjectType)
   ?.setField(OpportunityContactRole.ContactId, con?.Id)

@@ -1,12 +1,12 @@
 The `MockPermissions` class mocks custom permission checks in Apex tests. It extends the [`Permissions`](./The-Permissions-Class) class.
 
-When `DatabaseLayer.useMocks()` is called, `DatabaseLayer.Permissions` returns a `MockPermissions` instance. Its `hasPermission` method checks permissions granted with the static methods below, instead of the running user's real permissions. Permissions that were never granted return `false`.
+When `DatabaseLayer.useMocks()` is called, `DatabaseLayer.Permissions` returns a `MockPermissions` instance. Its `hasPermission` method checks permissions granted with [`MockDatabase.Permissions`](./The-MockDatabase-Class#permissions), instead of the running user's real permissions. Permissions that were never granted return `false`.
 
 ```apex
 @IsTest
 static void shouldApproveDiscount() {
     DatabaseLayer.useMocks();
-    MockPermissions.grant('Can_Approve_Discounts');
+    MockDatabase.Permissions.grant('Can_Approve_Discounts');
 
     Assert.isTrue(DatabaseLayer.Permissions.hasPermission('Can_Approve_Discounts'), 'Not granted');
 }
@@ -26,6 +26,8 @@ The `MockPermissions` class is only available in test contexts (`@IsTest`).
 
 ### `grant`
 
+> **Deprecated:** Use [`MockDatabase.Permissions.grant()`](./The-MockDatabase-Class#permissions) instead. This method will be removed in `v5.0.0`.
+
 Grants a custom permission to the specified user(s). If no users are specified, grants the permission to the running user.
 
 - `static void grant(String permissionName)`
@@ -34,11 +36,15 @@ Grants a custom permission to the specified user(s). If no users are specified, 
 
 ### `grantToAll`
 
+> **Deprecated:** Use [`MockDatabase.Permissions.grantToAll()`](./The-MockDatabase-Class#permissions) instead. This method will be removed in `v5.0.0`.
+
 Grants a custom permission to all users, overriding any previous user-specific grants or revokes.
 
 - `static void grantToAll(String permissionName)`
 
 ### `revoke`
+
+> **Deprecated:** Use [`MockDatabase.Permissions.revoke()`](./The-MockDatabase-Class#permissions) instead. This method will be removed in `v5.0.0`.
 
 Revokes a custom permission from the specified user(s). If no users are specified, revokes the permission from the running user.
 
@@ -47,6 +53,8 @@ Revokes a custom permission from the specified user(s). If no users are specifie
 - `static void revoke(String permissionName, List<User> users)`
 
 ### `revokeFromAll`
+
+> **Deprecated:** Use [`MockDatabase.Permissions.revokeFromAll()`](./The-MockDatabase-Class#permissions) instead. This method will be removed in `v5.0.0`.
 
 Revokes a custom permission from all users, overriding any previous user-specific grants or revokes.
 

@@ -1894,7 +1894,7 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		 */
 		global virtual List<SObject> fetch(Integer position, Integer count) {
 			try {
-				DatabaseLayer.Utils.Limits.checkFetch(count);
+				this.checkFetchLimits(count);
 				return this.cursor?.fetch(position, count);
 			} catch (System.InvalidParameterValueException error) {
 				// Apex can't construct this exception, so real and mock cursors both throw a wrapper instead
@@ -1902,6 +1902,28 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 				Soql.InvalidParameterValueException wrapper = new Soql.InvalidParameterValueException(message);
 				throw wrapper;
 			}
+		}
+
+		/**
+		 * @description Checks that a fetch, the query it spends, and its rows fit the budget; mock cursors call it too
+		 * @param count The number of rows the fetch spends
+		 * @throws DatabaseLayer.LimitException When the fetch would exceed a fetch call, query, or row limit
+		 */
+		protected void checkFetchLimits(Integer count) {
+			DatabaseLayerLimits.Usage costs = this.getFetchCosts(count);
+			DatabaseLayer.Limits?.check(costs);
+		}
+
+		/**
+		 * @description How much of each limit a fetch spends; mock cursors record it
+		 * @param count The number of rows the fetch spends
+		 * @return A query, a fetch call, and a row per fetched record
+		 */
+		protected DatabaseLayerLimits.Usage getFetchCosts(Integer count) {
+			return new DatabaseLayerLimits.Usage()
+				?.put(DatabaseLayer.Limits.QUERIES, 1)
+				?.put(DatabaseLayer.Limits.FETCH_CALLS_ON_APEX_CURSOR, 1)
+				?.put(DatabaseLayer.Limits.QUERY_ROWS, count);
 		}
 
 		/**
@@ -2455,15 +2477,30 @@ global inherited sharing virtual class Soql extends Soql.Builder {
 		}
 
 		/**
-		 * @description Skips opening a cursor, which spends no query; each {@link Soql.Cursor.fetch} checks its own
-		 * Skips custom metadata, whose queries spend none without long text fields, as {@link Cmdt} reads them
+		 * @description Checks that the query and its subqueries fit the budget
+		 * Virtual so MockSoql can record the costs, which the platform records for real queries
 		 * @throws DatabaseLayer.LimitException When the query would exceed a limit
 		 */
-		private void checkLimits() {
+		protected virtual void checkLimits() {
+			DatabaseLayerLimits.Usage costs = this.getLimitCosts();
+			DatabaseLayer.Limits?.check(costs);
+		}
+
+		/**
+		 * @description How much of each limit the query spends
+		 * Opening a cursor spends no query, since each {@link Soql.Cursor.fetch} checks its own
+		 * Custom metadata queries spend none without long text fields, as {@link Cmdt} reads them
+		 * @return A query plus an aggregate query per subquery, or nothing for a cursor or custom metadata
+		 */
+		protected DatabaseLayerLimits.Usage getLimitCosts() {
 			Boolean isCustomMetadata = this.query?.entity?.endsWithIgnoreCase('__mdt') == true;
 			if (this.operation != Soql.Operation.GET_CURSOR && isCustomMetadata == false) {
 				Integer numSubqueries = this.countSubqueries();
-				DatabaseLayer.Utils.Limits.checkQueries(numSubqueries);
+				return new DatabaseLayerLimits.Usage()
+					?.put(DatabaseLayer.Limits.QUERIES, 1)
+					?.put(DatabaseLayer.Limits.AGGREGATE_QUERIES, numSubqueries);
+			} else {
+				return new DatabaseLayerLimits.Usage();
 			}
 		}
 

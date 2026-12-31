@@ -4,7 +4,7 @@ It abstracts direct access to the Salesforce database by exposing the static pro
 
 Acting as a pseudo-namespace, the class organizes all database-related logic under a single, consistent API, promoting separation of concerns and reducing duplication across the codebase.
 
-Developers can easily switch between real and mock implementations of database logic with a single line of code: `DatabaseLayer.useMocks()`. The framework internally tracks whether real or mock logic should be used and automatically provisions the appropriate instance, allowing for a seamless testing experience.
+Developers can easily switch between real and mock implementations of database logic with a single line of code: `DatabaseLayer.useMocks()`. The framework internally tracks whether real or mock logic should be used and automatically provisions the appropriate instance.
 
 ```apex
 // Perform real database operations!
@@ -24,7 +24,7 @@ DatabaseLayer.Dml.doUpdate(firstAccount);
 DatabaseLayer.useMocks();
 Account mockAccount = (Account) new MockRecord(Account.SObjectType)?.withId()?.toSObject();
 // Query Mocking:
-MockSoql.setGlobalMock().withResults(new List<Account>{ mockAccount });
+MockDatabase.Soql.setGlobalMock().withResults(new List<Account>{ mockAccount });
 List<Account> accounts = (List<Account>) DatabaseLayer.Soql.newQuery(Account.SObjectType)?.query();
 Assert.areEqual(0, Limits.getQueries(), 'Used real SOQL');
 Assert.areEqual(1, accounts?.size(), 'Wrong # of Accounts returned');
@@ -32,7 +32,7 @@ Assert.areEqual(1, accounts?.size(), 'Wrong # of Accounts returned');
 Account firstAccount = accounts?.get(0);
 firstAccount.OwnerId = UserInfo.getUserId();
 DatabaseLayer.Dml.doUpdate(firstAccount);
-Assert.isTrue(MockDml.UPDATED.wasProcessed(firstAccount), 'Was not updated');
+Assert.isTrue(MockDatabase.Dml.UPDATED.wasProcessed(firstAccount), 'Was not updated');
 Assert.areEqual(0, Limits.getDmlStatements(), 'Used real DML');
 ```
 
@@ -78,6 +78,11 @@ Assert.areEqual(0, Limits.getDmlStatements(), 'Used real DML');
       <td>Permissions</td>
       <td>Permissions</td>
       <td>Returns the current <code>Permissions</code> instance. For normal operations, this is a <a href="./The-Permissions-Class">Permissions</a> object. For mock operations, this is a <a href="./The-MockPermissions-Class">MockPermissions</a> object.</td>
+    </tr>
+    <tr>
+      <td>Limits</td>
+      <td>DatabaseLayerLimits</td>
+      <td>The governor limits checked before each operation, ex: <code>DatabaseLayer.Limits.QUERIES.getUsage()</code>. See <a href="./The-DatabaseLayerLimits-Class">DatabaseLayerLimits</a>.</td>
     </tr>
   </tbody>
 </table>

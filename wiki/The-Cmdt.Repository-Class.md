@@ -24,7 +24,7 @@ Key features of the implementation:
 - **Namespace awareness**: Handles both namespaced and non-namespaced Custom Metadata Types
 - **Extension support**: Can be subclassed via the `withRepository()` method for custom behavior
 
-When `MockCmdt.mock()` is called for a specific Custom Metadata Type, subsequent calls to `DatabaseLayer.Cmdt.ofType()` for that same type will return a [`MockCmdt.Repository`](./The-MockCmdt.Repository-Class) instance instead.
+When `MockDatabase.Cmdt.mock()` is called for a specific Custom Metadata Type, subsequent calls to `DatabaseLayer.Cmdt.ofType()` for that same type will return a [`MockCmdt.Repository`](./The-MockCmdt.Repository-Class) instance instead.
 
 ## Custom Repository Example
 

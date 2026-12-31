@@ -91,8 +91,7 @@ private class EmailsTest {
 
 	@IsTest
 	private static void shouldBlockASendPastTheEmailInvocationLimit() {
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.emailInvocations = Limits.getLimitEmailInvocations();
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.EMAIL_INVOCATIONS, Limits.getLimitEmailInvocations());
 		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
 		List<Messaging.Email> emails = new List<Messaging.Email>{ email };
 
@@ -151,8 +150,7 @@ private class EmailsTest {
 
 	@IsTest
 	private static void shouldBlockADraftSendPastTheEmailInvocationLimit() {
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.emailInvocations = Limits.getLimitEmailInvocations();
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.EMAIL_INVOCATIONS, Limits.getLimitEmailInvocations());
 		List<Id> draftIds = new List<Id>{};
 
 		Test.startTest();
@@ -236,10 +234,10 @@ private class EmailsTest {
 
 	@IsTest
 	private static void shouldBlockARenderPastTheQueryLimit() {
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.queries = Limits.getLimitQueries() - 1;
+		Integer usage = Limits.getLimitQueries() - 1;
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.QUERIES, usage);
 		List<String> bodies = new List<String>{ 'One query', 'Per body' };
-		String expected = 'Too many SOQL queries: ' + (fake.queries + 2);
+		String expected = 'Too many SOQL queries: ' + (usage + 2);
 		Exception caught;
 
 		Test.startTest();
@@ -323,8 +321,7 @@ private class EmailsTest {
 
 	@IsTest
 	private static void shouldBlockAStoredRenderPastTheQueryLimit() {
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.queries = Limits.getLimitQueries();
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.QUERIES, Limits.getLimitQueries());
 		Id templateId = MockRecord.initRecordId(EmailTemplate.SObjectType);
 
 		Test.startTest();
@@ -383,8 +380,7 @@ private class EmailsTest {
 	private static void shouldRunTheErrorPluginWhenAnOperationFails() {
 		String pluginName = DatabaseLayerTestUtils.SamplePlugin.class.getName();
 		DatabaseLayerTestUtils.initEmailPlugin(pluginName);
-		DatabaseLayerTestUtils.FakeLimits fake = DatabaseLayerTestUtils.useFakeLimits();
-		fake.emailInvocations = Limits.getLimitEmailInvocations();
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.EMAIL_INVOCATIONS, Limits.getLimitEmailInvocations());
 		Messaging.SingleEmailMessage email = DatabaseLayerTestUtils.initEmail('jdoe@example.com.invalid');
 		List<Messaging.Email> emails = new List<Messaging.Email>{ email };
 

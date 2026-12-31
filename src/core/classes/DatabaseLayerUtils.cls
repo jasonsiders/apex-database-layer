@@ -16,12 +16,6 @@ public without sharing class DatabaseLayerUtils {
 	public final DatabaseLayerUtils.AccessLevels AccessLevels { get; private set; }
 	/** @description Utility for managing Schema.ChildRelationship objects */
 	public final DatabaseLayerUtils.ChildRelationships ChildRelationships { get; private set; }
-	/**
-	 * @description Checks the transaction's governor limits before an operation spends them
-	 * Tests replace it to fake a spent budget
-	 */
-	@TestVisible
-	public DatabaseLayerUtils.Limits Limits { get; private set; }
 	/** @description Utility for describing objects and fields the way SOQL reads them */
 	public final DatabaseLayerUtils.Schema Schema { get; private set; }
 	/** @description Utility for working with SObject instances */
@@ -34,7 +28,6 @@ public without sharing class DatabaseLayerUtils {
 	public DatabaseLayerUtils(DatabaseLayer factory) {
 		this.AccessLevels = new DatabaseLayerUtils.AccessLevels();
 		this.ChildRelationships = new DatabaseLayerUtils.ChildRelationships();
-		this.Limits = new DatabaseLayerUtils.Limits();
 		this.Schema = new DatabaseLayerUtils.Schema();
 		this.SObjects = new DatabaseLayerUtils.SObjects();
 	}
@@ -219,156 +212,6 @@ public without sharing class DatabaseLayerUtils {
 				new DatabaseLayerUtils.CachedDescribe(objectType);
 			this.describes?.put(objectType, describe);
 			return describe;
-		}
-	}
-
-	/**
-	 * @description Throws a catchable {@link DatabaseLayer.LimitException} before an operation exceeds a governor limit
-	 * Tests extend it to report a spent budget
-	 */
-	public virtual class Limits {
-		/**
-		 * @description Checks that one more DML statement, and the given number of rows, fit the budget
-		 * @param numRecords The number of rows the statement spends
-		 * @throws DatabaseLayer.LimitException When the statement or its rows would exceed the limit
-		 */
-		public void checkDml(Integer numRecords) {
-			this.checkDmlStatements();
-			Integer rows = this.getDmlRows() + numRecords;
-			Integer maxRows = System.Limits.getLimitDmlRows();
-			this.checkLimit('DML rows', rows, maxRows);
-		}
-
-		/**
-		 * @description Checks that one more DML statement fits the budget, ex: for a savepoint, which spends no rows
-		 * @throws DatabaseLayer.LimitException When the statement would exceed the limit
-		 */
-		public void checkDmlStatements() {
-			Integer statements = this.getDmlStatements() + 1;
-			Integer maxStatements = System.Limits.getLimitDmlStatements();
-			this.checkLimit('DML statements', statements, maxStatements);
-		}
-
-		/**
-		 * @description Checks that one more Messaging.sendEmail or sendEmailMessage call fits the budget
-		 * @throws DatabaseLayer.LimitException When the call would exceed the limit
-		 */
-		public void checkEmailInvocations() {
-			Integer invocations = this.getEmailInvocations() + 1;
-			Integer maxInvocations = System.Limits.getLimitEmailInvocations();
-			this.checkLimit('Email Invocations', invocations, maxInvocations);
-		}
-
-		/**
-		 * @description Checks that one more cursor fetch, and the rows it fetches, fit the budget
-		 * Each fetch also spends a SOQL query
-		 * @param numRows The number of rows the fetch spends
-		 * @throws DatabaseLayer.LimitException When the fetch, its query, or its rows would exceed the limit
-		 */
-		public void checkFetch(Integer numRows) {
-			this.checkQueries(0);
-			Integer fetchCalls = this.getFetchCallsOnApexCursor() + 1;
-			Integer maxFetchCalls = System.Limits.getLimitFetchCallsOnApexCursor();
-			this.checkLimit('fetch calls on Apex cursors', fetchCalls, maxFetchCalls);
-			Integer rows = this.getQueryRows() + (numRows ?? 0);
-			Integer maxRows = System.Limits.getLimitQueryRows();
-			this.checkLimit('query rows', rows, maxRows);
-		}
-
-		/**
-		 * @description Checks that one more SOQL query, and its relationship subqueries, fit the budget
-		 * @param numSubqueries The number of relationship subqueries the query spends
-		 * @throws DatabaseLayer.LimitException When the query or its subqueries would exceed the limit
-		 */
-		public void checkQueries(Integer numSubqueries) {
-			this.checkQueries(1, numSubqueries);
-		}
-
-		/**
-		 * @description Checks that the given number of SOQL queries, and their relationship subqueries, fit the budget
-		 * Ex: Messaging.renderEmailTemplate spends one query per body
-		 * @param numQueries The number of queries the operation spends
-		 * @param numSubqueries The number of relationship subqueries the operation spends
-		 * @throws DatabaseLayer.LimitException When the queries or subqueries would exceed the limit
-		 */
-		public void checkQueries(Integer numQueries, Integer numSubqueries) {
-			Integer queries = this.getQueries() + numQueries;
-			Integer maxQueries = System.Limits.getLimitQueries();
-			this.checkLimit('SOQL queries', queries, maxQueries);
-			Integer aggregateQueries = this.getAggregateQueries() + numSubqueries;
-			Integer maxAggregateQueries = System.Limits.getLimitAggregateQueries();
-			this.checkLimit('aggregate queries', aggregateQueries, maxAggregateQueries);
-		}
-
-		/**
-		 * @description The relationship subqueries the transaction has spent
-		 * @return System.Limits.getAggregateQueries()
-		 */
-		protected virtual Integer getAggregateQueries() {
-			return System.Limits.getAggregateQueries();
-		}
-
-		/**
-		 * @description The DML rows the transaction has spent
-		 * @return System.Limits.getDmlRows()
-		 */
-		protected virtual Integer getDmlRows() {
-			return System.Limits.getDmlRows();
-		}
-
-		/**
-		 * @description The DML statements the transaction has spent
-		 * @return System.Limits.getDmlStatements()
-		 */
-		protected virtual Integer getDmlStatements() {
-			return System.Limits.getDmlStatements();
-		}
-
-		/**
-		 * @description The Messaging.sendEmail and sendEmailMessage calls the transaction has spent
-		 * @return System.Limits.getEmailInvocations()
-		 */
-		protected virtual Integer getEmailInvocations() {
-			return System.Limits.getEmailInvocations();
-		}
-
-		/**
-		 * @description The cursor fetch calls the transaction has spent
-		 * @return System.Limits.getFetchCallsOnApexCursor()
-		 */
-		protected virtual Integer getFetchCallsOnApexCursor() {
-			return System.Limits.getFetchCallsOnApexCursor();
-		}
-
-		/**
-		 * @description The SOQL queries the transaction has spent
-		 * @return System.Limits.getQueries()
-		 */
-		protected virtual Integer getQueries() {
-			return System.Limits.getQueries();
-		}
-
-		/**
-		 * @description The SOQL query rows the transaction has spent
-		 * @return System.Limits.getQueryRows()
-		 */
-		protected virtual Integer getQueryRows() {
-			return System.Limits.getQueryRows();
-		}
-
-		/**
-		 * @description Throws where the platform would, with its wording, ex: "Too many SOQL queries: 101"
-		 * @param limitName The limit's name, ex: SOQL queries
-		 * @param usage The usage the operation would reach
-		 * @param maximum The limit
-		 * @throws DatabaseLayer.LimitException When the usage exceeds the limit
-		 */
-		private void checkLimit(String limitName, Integer usage, Integer maximum) {
-			if (usage > maximum) {
-				String message = 'Too many ' + limitName + ': ' + usage;
-				DatabaseLayer.LimitException error = new DatabaseLayer.LimitException(message);
-				throw error;
-			}
 		}
 	}
 

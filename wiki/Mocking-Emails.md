@@ -26,7 +26,7 @@ DatabaseLayer.Emails.sendEmail(emailsToSend);
 
 Next, call [`DatabaseLayer.useMocks()`](./The-DatabaseLayer-Class#usemocks) or [`DatabaseLayer.useMockEmails()`](./The-DatabaseLayer-Class#usemockemails) in your test. Once this is called, `DatabaseLayer.Emails` returns a [`MockEmails`](./The-MockEmails-Class) instance, and all email operations succeed until told to fail.
 
-Finally, call the code you want to test, and check what was sent with [`MockEmails.SENT`](./The-MockEmails.EmailHistory-Class):
+Finally, call the code you want to test, and check what was sent with [`MockDatabase.Emails.SENT`](./The-MockEmails.EmailHistory-Class):
 
 ```apex
 @IsTest
@@ -42,21 +42,21 @@ static void shouldEmailContactWhenCaseCloses() {
     CaseService.notifyClosed(closedCase);
     Test.stopTest();
 
-    Assert.isTrue(MockEmails.SENT.wasSentTo(contact?.Id), 'Did not email the contact');
+    Assert.isTrue(MockDatabase.Emails.SENT.wasSentTo(contact?.Id), 'Did not email the contact');
 }
 ```
 
 ## Checking What Was Sent
 
-[`MockEmails.SENT`](./The-MockEmails.EmailHistory-Class) records each email that `sendEmail` sent, in order:
+[`MockDatabase.Emails.SENT`](./The-MockEmails.EmailHistory-Class) records each email that `sendEmail` sent, in order:
 
 ```apex
 // Every email that sent:
-List<Messaging.Email> sent = MockEmails.SENT.getAll();
+List<Messaging.Email> sent = MockDatabase.Emails.SENT.getAll();
 // Single emails with the address in their To, Cc, or Bcc addresses, ignoring case:
-List<Messaging.Email> sentToJane = MockEmails.SENT.getSentTo('jdoe@example.com');
+List<Messaging.Email> sentToJane = MockDatabase.Emails.SENT.getSentTo('jdoe@example.com');
 // Single emails to the target object, and mass emails that include it:
-Boolean wasContactEmailed = MockEmails.SENT.wasSentTo(contact?.Id);
+Boolean wasContactEmailed = MockDatabase.Emails.SENT.wasSentTo(contact?.Id);
 ```
 
 Drafts sent with `sendDraftEmail` are recorded by their `EmailMessage` Id, with their result. Drafts don't need to exist, since the mock doesn't read them:
@@ -64,16 +64,18 @@ Drafts sent with `sendDraftEmail` are recorded by their `EmailMessage` Id, with 
 ```apex
 Id draftId = MockRecord.initRecordId(EmailMessage.SObjectType);
 DatabaseLayer.Emails.sendDraftEmail(new List<Id>{ draftId });
-Assert.isTrue(MockEmails.SENT.wasDraftSent(draftId), 'Did not send the draft');
+Assert.isTrue(MockDatabase.Emails.SENT.wasDraftSent(draftId), 'Did not send the draft');
 ```
+
+To clear what was sent, call [`MockDatabase.Emails.eraseHistory()`](./The-MockDatabase-Class#emails). To also clear the failures and every other module's mock state, call [`MockDatabase.reset()`](./The-MockDatabase-Class#reset).
 
 ## Simulating Failures
 
-If you want all email operations to fail, use the [`shouldFail`](./The-MockEmails-Class#shouldfail) method. Failed sends respect the `allOrNothing` flag, like real ones:
+If you want all email operations to fail, use the [`MockDatabase.Emails.shouldFail`](./The-MockDatabase-Class#emails) method. Failed sends respect the `allOrNothing` flag, like real ones:
 
 ```apex
 DatabaseLayer.useMocks();
-MockEmails.shouldFail();
+MockDatabase.Emails.shouldFail();
 // allOrNothing = false: no error is thrown, but the result fails
 List<Emails.SendEmailResult> results = DatabaseLayer.Emails.sendEmail(emailsToSend, false);
 System.debug(results?.get(0)?.isSuccess()); // > "false"
@@ -82,7 +84,7 @@ DatabaseLayer.Emails.sendEmail(emailsToSend);
 // ! System.EmailException: SendEmail failed. First exception on row 0; first error: UNKNOWN_EXCEPTION, Failed by MockEmails.shouldFail(): []
 ```
 
-If you want more advanced logic, or a specific error, use the [`shouldFailIf`](./The-MockEmails-Class#shouldfailif) method. This method accepts a [`MockEmails.ConditionalFailure`](./The-MockEmails.ConditionalFailure-Interface) object, which returns a `Messaging.SendEmailError` for each [attempt](./The-MockEmails.Attempt-Class) that should fail. Build the error with [`MockEmails.initError`](./The-MockEmails-Class#initerror).
+If you want more advanced logic, or a specific error, use the [`MockDatabase.Emails.shouldFailIf`](./The-MockDatabase-Class#emails) method. This method accepts a [`MockEmails.ConditionalFailure`](./The-MockEmails.ConditionalFailure-Interface) object, which returns a `Messaging.SendEmailError` for each [attempt](./The-MockEmails.Attempt-Class) that should fail. Build the error with [`MockEmails.initError`](./The-MockEmails-Class#initerror).
 
 This class fails every attempt with a given error:
 
@@ -109,7 +111,7 @@ EmailFailure noDeliverability = new EmailFailure(
 	System.StatusCode.NO_SINGLE_MAIL_PERMISSION,
 	'Single email is not enabled for your organization or profile.'
 );
-MockEmails.shouldFailIf(noDeliverability);
+MockDatabase.Emails.shouldFailIf(noDeliverability);
 ```
 
 Or an org that spent its daily limits:
@@ -117,7 +119,7 @@ Or an org that spent its daily limits:
 ```apex
 DatabaseLayer.useMocks();
 EmailFailure singleEmailLimit = new EmailFailure(System.StatusCode.SINGLE_EMAIL_LIMIT_EXCEEDED, 'Over the daily limit');
-MockEmails.shouldFailIf(singleEmailLimit);
+MockDatabase.Emails.shouldFailIf(singleEmailLimit);
 ```
 
 To fail only some attempts, check the attempt's operation, email, or draft. This class fails only mass emails:
@@ -136,6 +138,19 @@ public class MassEmailLimit implements MockEmails.ConditionalFailure {
 ```
 
 ## Special Cases
+
+### Rolling Back Savepoints
+
+The platform never sends an email that a rollback undoes. To match it, set [`MockDatabase.Emails.resetOnRollback`](./The-MockDatabase-Class#savepoints-and-rollbacks) to `true` before setting the savepoint. Then a rollback to a mock savepoint removes the emails and draft results recorded after it. It's `false` by default until `v5.0.0`, so a rollback keeps them:
+
+```apex
+DatabaseLayer.useMocks();
+MockDatabase.Emails.resetOnRollback = true;
+System.Savepoint savepoint = DatabaseLayer.Dml.setSavepoint();
+DatabaseLayer.Emails.sendEmail(emailsToSend);
+DatabaseLayer.Dml.rollback(savepoint);
+Assert.isTrue(MockDatabase.Emails.SENT.getAll().isEmpty(), 'Kept the emails');
+```
 
 ### Reserving Capacity
 

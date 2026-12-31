@@ -1,6 +1,6 @@
 Default simulator implementation that allows callers to inject simple simulation logic.
 
-This class implements [MockDuplicates.Simulator](./The-MockDuplicates.Simulator-Interface) and provides methods to configure expected `FindDuplicatesResults` for each SObjectType.
+This class implements [MockDuplicates.Simulator](./The-MockDuplicates.Simulator-Interface) and provides methods to configure expected `FindDuplicatesResults` for each SObjectType. [`MockDatabase.Duplicates.setMock()`](./The-MockDatabase-Class#duplicates) returns the current one.
 
 ## Methods
 
@@ -12,7 +12,7 @@ Retrieves the configured `FindDuplicatesResult` for an object type. Returns the 
 - `MockDuplicates.FindDuplicatesResult get(SObjectType objectType)`
 
 ```apex
-MockDuplicates.FindDuplicatesResult result = MockDuplicates.simulator.get(Account.SObjectType);
+MockDuplicates.FindDuplicatesResult result = MockDatabase.Duplicates.setMock().get(Account.SObjectType);
 ```
 
 ### `withException`
@@ -23,7 +23,7 @@ Configures the simulator to throw an exception. Returns this instance for method
 - `MockDuplicates.BaseSimulator withException()`
 
 ```apex
-MockDuplicates.simulator.withException(new System.DmlException('API Error'));
+MockDatabase.Duplicates.setMock().withException(new System.DmlException('API Error'));
 ```
 
 ### `withResults`
@@ -33,7 +33,7 @@ Configures and returns a `FindDuplicatesResult` for an object type. Returns a `F
 - `MockDuplicates.FindDuplicatesResult withResults(SObjectType objectType)`
 
 ```apex
-MockDuplicates.FindDuplicatesResult result = MockDuplicates.simulator.withResults(Account.SObjectType);
+MockDuplicates.FindDuplicatesResult result = MockDatabase.Duplicates.setMock().withResults(Account.SObjectType);
 ```
 
 ### `simulate`

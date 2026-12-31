@@ -1,4 +1,4 @@
-/** @description Shared test helpers: plugin spies, parameter mocks, users, and fake governor limits */
+/** @description Shared test helpers: plugin spies, parameter mocks, and users */
 @IsTest
 global class DatabaseLayerTestUtils {
 	// **** CONSTANTS **** //
@@ -48,7 +48,7 @@ global class DatabaseLayerTestUtils {
 			DeveloperName = developerName,
 			Value__c = value
 		);
-		MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
+		MockDatabase.Cmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(parameter);
 		DatabaseLayer.Utils?.resetParameters();
 	}
 
@@ -112,17 +112,6 @@ global class DatabaseLayerTestUtils {
 		DatabaseLayerTestUtils.mockQuoteAllStrings('true');
 	}
 
-	/**
-	 * @description Replaces the governor limits the guards read with a fake that reports nothing spent
-	 * Lets a test spend a budget without running real queries or DML
-	 * @return The fake, whose spent budgets the test sets
-	 */
-	public static FakeLimits useFakeLimits() {
-		FakeLimits fake = new FakeLimits();
-		DatabaseLayer.Utils.Limits = fake;
-		return fake;
-	}
-
 	// **** PRIVATE **** //
 	/**
 	 * @description Mocks the `SoqlQuoteAllStrings` parameter with a value
@@ -145,91 +134,6 @@ global class DatabaseLayerTestUtils {
 	}
 
 	// **** INNER TYPES **** //
-	/** @description Reports the governor limits a test sets as spent, in place of the transaction's real usage */
-	public class FakeLimits extends DatabaseLayerUtils.Limits {
-		/** @description The relationship subqueries to report as spent */
-		public Integer aggregateQueries;
-		/** @description The DML rows to report as spent */
-		public Integer dmlRows;
-		/** @description The DML statements to report as spent */
-		public Integer dmlStatements;
-		/** @description The Messaging.sendEmail and sendEmailMessage calls to report as spent */
-		public Integer emailInvocations;
-		/** @description The cursor fetch calls to report as spent */
-		public Integer fetchCalls;
-		/** @description The SOQL queries to report as spent */
-		public Integer queries;
-		/** @description The SOQL query rows to report as spent */
-		public Integer queryRows;
-
-		/** @description Reports nothing spent until the test sets a budget */
-		private FakeLimits() {
-			this.aggregateQueries = 0;
-			this.dmlRows = 0;
-			this.dmlStatements = 0;
-			this.emailInvocations = 0;
-			this.fetchCalls = 0;
-			this.queries = 0;
-			this.queryRows = 0;
-		}
-
-		/**
-		 * @description Reports the fake relationship subqueries
-		 * @return The relationship subqueries to report as spent
-		 */
-		protected override Integer getAggregateQueries() {
-			return this.aggregateQueries;
-		}
-
-		/**
-		 * @description Reports the fake DML rows
-		 * @return The DML rows to report as spent
-		 */
-		protected override Integer getDmlRows() {
-			return this.dmlRows;
-		}
-
-		/**
-		 * @description Reports the fake DML statements
-		 * @return The DML statements to report as spent
-		 */
-		protected override Integer getDmlStatements() {
-			return this.dmlStatements;
-		}
-
-		/**
-		 * @description Reports the fake email invocations
-		 * @return The Messaging.sendEmail and sendEmailMessage calls to report as spent
-		 */
-		protected override Integer getEmailInvocations() {
-			return this.emailInvocations;
-		}
-
-		/**
-		 * @description Reports the fake cursor fetch calls
-		 * @return The cursor fetch calls to report as spent
-		 */
-		protected override Integer getFetchCallsOnApexCursor() {
-			return this.fetchCalls;
-		}
-
-		/**
-		 * @description Reports the fake SOQL queries
-		 * @return The SOQL queries to report as spent
-		 */
-		protected override Integer getQueries() {
-			return this.queries;
-		}
-
-		/**
-		 * @description Reports the fake SOQL query rows
-		 * @return The SOQL query rows to report as spent
-		 */
-		protected override Integer getQueryRows() {
-			return this.queryRows;
-		}
-	}
-
 	/** @description Counts the calls a plugin's hooks receive, so tests can check when the framework calls them */
 	public class PreAndPostProcessorSpy {
 		/** @description The most recent DML request passed to the pre-processing method */

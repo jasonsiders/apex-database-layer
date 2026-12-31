@@ -1,6 +1,6 @@
 This class decorates a `System.Savepoint` object, and keeps track of its usage throughout a transaction. Refer to this object's properties when you need to assert if a savepoint was rolled back or released.
 
-You can access `MockDml.Savepoint`s via the `MockDml.SavepointHistory` class, which is acccessible via the `MockDml.SAVEPOINTS` static property. Read more about the `MockDml.SavepointHistory` class [here](./The-MockDml.SavepointHistory-Class).
+You can access `MockDml.Savepoint`s via the `MockDml.SavepointHistory` class, which is accessible via the [`MockDatabase.Dml.SAVEPOINTS`](./The-MockDatabase-Class#dml) property. Read more about the `MockDml.SavepointHistory` class [here](./The-MockDml.SavepointHistory-Class).
 
 Example:
 
@@ -12,7 +12,7 @@ Test.startTest();
 DatabaseLayer.Dml.rollback(savepoint);
 Test.stopTest();
 
-MockDml.Savepoint sp = MockDml.SAVEPOINTS.get(0);
+MockDml.Savepoint sp = MockDatabase.Dml.SAVEPOINTS.get(0);
 Assert.areEqual(true, sp?.wasRolledBack);
 Assert.areEqual(false, sp?.wasReleased);
 ```

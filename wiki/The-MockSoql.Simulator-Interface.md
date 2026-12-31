@@ -18,7 +18,7 @@ private class CustomQueryLogic implements MockSoql.Simulator {
 	private List<Task> simulateTaskQuery() {
 		// For each inserted contact, return a Task
 		List<Task> results = new List<Task>();
-		List<Contact> contacts = (List<Contact>) MockDml.INSERTED.getRecords(Contact.SObjectType);
+		List<Contact> contacts = (List<Contact>) MockDatabase.Dml.INSERTED.getRecords(Contact.SObjectType);
 		for (Contact contact : contacts) {
 			Task task = (Task) new MockRecord(Task.SObjectType)
 				?.setField(Task.Subject, 'Introductory Call')

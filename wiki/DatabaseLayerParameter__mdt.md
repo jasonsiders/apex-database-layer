@@ -115,7 +115,7 @@ Before turning it on, pass those values as types instead of Strings: a [`Soql.Da
 
 The framework queries the parameters the first time it reads one, and caches them for the rest of the transaction. The query leaves out long text fields, so it doesn't count against SOQL limits.
 
-To re-read parameters after mocking them in a test (e.g., after calling `MockCmdt.mock()`), call `DatabaseLayer.Plugins.init()` to flush the cache and reload.
+To re-read parameters after mocking them in a test (e.g., after calling `MockDatabase.Cmdt.mock()`), call `DatabaseLayer.Plugins.init()` to flush the cache and reload.
 
 ## Testing With Parameters
 
@@ -135,13 +135,13 @@ Use [`DatabaseLayerTestUtils.initEmailPlugin`](./The-DatabaseLayerTestUtils-Clas
 DatabaseLayerTestUtils.initEmailPlugin('MyPluginClassName');
 ```
 
-To mock individual parameters, use `MockCmdt` directly:
+To mock individual parameters, use `MockDatabase.Cmdt` directly:
 
 ```apex
 DatabaseLayerParameter__mdt mockParam = new DatabaseLayerParameter__mdt(
     DeveloperName = 'DmlPreAndPostProcessor',
     Value__c = 'MyDmlPlugin'
 );
-MockCmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(mockParam);
+MockDatabase.Cmdt.mock(DatabaseLayerParameter__mdt.SObjectType)?.add(mockParam);
 DatabaseLayer.Plugins.init();
 ```

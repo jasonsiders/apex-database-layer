@@ -50,14 +50,79 @@ private class MockSoqlTest {
 		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
 		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
 		soql?.setMock()?.withResults(accounts);
-		DatabaseLayerTestUtils.FakeLimits fakeLimits = DatabaseLayerTestUtils.useFakeLimits();
-		fakeLimits.queries = Limits.getLimitQueries();
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.QUERIES, Limits.getLimitQueries());
 
 		Test.startTest();
 		Soql.Cursor cursor = soql?.getCursor();
 		Test.stopTest();
 
 		Assert.areEqual(NUM_ACCOUNTS, cursor?.getNumRecords(), 'Wrong # of records stored in cursor');
+	}
+
+	@IsTest
+	private static void shouldBlockAMockFetchPastTheFetchLimit() {
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
+		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
+		soql?.setMock()?.withResults(accounts);
+		Soql.Cursor cursor = soql?.getCursor();
+		Integer usage = Limits.getLimitFetchCallsOnApexCursor();
+		MockDatabase.Limits.setUsage(DatabaseLayer.Limits.FETCH_CALLS_ON_APEX_CURSOR, usage);
+
+		Test.startTest();
+		DatabaseLayer.LimitException caught;
+		try {
+			cursor?.fetch(0, 1);
+			Assert.fail('Did not throw a DatabaseLayer.LimitException');
+		} catch (DatabaseLayer.LimitException error) {
+			caught = error;
+		}
+		Test.stopTest();
+
+		String expected = 'Too many fetch calls on Apex cursors: ' + (usage + 1);
+		Assert.areEqual(expected, caught?.getMessage(), 'Wrong error');
+	}
+
+	@IsTest
+	private static void shouldAddEachMockFetchToTheSimulatedUsage() {
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
+		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
+		soql?.setMock()?.withResults(accounts);
+		Soql.Cursor cursor = soql?.getCursor();
+		MockDatabase.Limits.simulate();
+
+		Test.startTest();
+		cursor?.fetch(0, 2);
+		Test.stopTest();
+
+		Integer queries = DatabaseLayer.Limits.QUERIES.getUsage();
+		Integer fetchCalls = DatabaseLayer.Limits.FETCH_CALLS_ON_APEX_CURSOR.getUsage();
+		Integer rows = DatabaseLayer.Limits.QUERY_ROWS.getUsage();
+		Assert.areEqual(1, queries, 'Wrong queries');
+		Assert.areEqual(1, fetchCalls, 'Wrong fetch calls');
+		Assert.areEqual(2, rows, 'Wrong rows');
+	}
+
+	@IsTest
+	private static void shouldNotSpendTheLimitsOfAnInvalidMockFetch() {
+		MockSoql soql = (MockSoql) DatabaseLayer.Soql?.newQuery(Account.SObjectType);
+		List<Account> accounts = MockSoqlTest.initAccounts(NUM_ACCOUNTS);
+		soql?.setMock()?.withResults(accounts);
+		Soql.Cursor cursor = soql?.getCursor();
+		MockDatabase.Limits.simulate();
+
+		Test.startTest();
+		try {
+			cursor?.fetch(0, -1);
+			Assert.fail('Did not throw a Soql.InvalidParameterValueException');
+		} catch (Soql.InvalidParameterValueException expected) {
+			// As expected...
+		}
+		Test.stopTest();
+
+		Integer rows = DatabaseLayer.Limits.QUERY_ROWS.getUsage();
+		Integer fetchCalls = DatabaseLayer.Limits.FETCH_CALLS_ON_APEX_CURSOR.getUsage();
+		Assert.areEqual(0, rows, 'Spent rows on an invalid fetch');
+		Assert.areEqual(0, fetchCalls, 'Spent a fetch call on an invalid fetch');
 	}
 
 	@IsTest

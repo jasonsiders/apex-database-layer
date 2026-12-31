@@ -16,7 +16,7 @@ static void someTest() {
   Account acc = new MockRecord(Account.SObjectType)
     ?.withId()
     ?.toSObject();
-  MockSoql.setGlobalMock().withResults(new List<Account>{ acc });
+  MockDatabase.Soql.setGlobalMock().withResults(new List<Account>{ acc });
 
   Test.startTest();
   List<Account> results = (List<Account>) accountQuery?.query();
@@ -31,9 +31,11 @@ static void someTest() {
 
 ## Methods
 
-💡 **Important:** `MockSoql` inherits all of the same methods as its parent `Soql` class, documented [here](./The-Soql-Class#Methods). However, these methods do **not** interact with the Salesforce database.
+**Important:** `MockSoql` inherits all of the same methods as its parent `Soql` class, documented [here](./The-Soql-Class#Methods). However, these methods do **not** interact with the Salesforce database.
 
 ### `setGlobalMock`
+
+> **Deprecated:** Use [`MockDatabase.Soql.setGlobalMock()`](./The-MockDatabase-Class#soql) instead. This method will be removed in `v5.0.0`.
 
 This static method defines query-mocking logic to be used for _all queries_. To assign this logic to _a specific query_, use the [instance method](./The-MockSoql-Class#setMock).
 
@@ -44,12 +46,12 @@ Use this method in conjunction with the [MockSoql.StaticResults](./The-MockSoql.
 
 ```apex
 DatabaseLayer.useMocks();
-MockSoql.setGlobalMock()?.withResults(someRecords);
+MockDatabase.Soql.setGlobalMock()?.withResults(someRecords);
 ```
 
 ### `setMock`
 
-This instance method defines query-mocking logic to be used for _a specific query_. To assign this logic to _all queries_, use the [static method](./The-MockSoql-Class#setGlobalMock) instead.
+This instance method defines query-mocking logic to be used for _a specific query_. To assign this logic to _all queries_, use [`MockDatabase.Soql.setGlobalMock()`](./The-MockDatabase-Class#soql) instead.
 
 Use this method in conjunction with the [MockSoql.StaticResults](./The-MockSoql.StaticResults-Class) class for static query results, or use the [MockSoql.Simulator](./The-MockSoql.Simulator-Interface) interface to define your own custom logic.
 

@@ -19,7 +19,7 @@ Contact mockContact = (Contact) new MockRecord(Contact.SObjectType)
   ?.withId()
   ?.toSObject();
 // Inject this contact in mock query results:
-MockSoql.setGlobalMock().withResults(new List<Contact>{ mockContact });
+MockDatabase.Soql.setGlobalMock().withResults(new List<Contact>{ mockContact });
 // This query should now return our mocked contact:
 List<Contact> contacts = (List<Contact>) DatabaseLayer.Soql.newQuery(Contact.SObjectType)
   ?.addSelect(new Soql.ParentField(Contact.AccountId, Account.SomeFormulaCheckbox__c))

@@ -1,6 +1,6 @@
 The `MockCmdt.Repository` class provides the interface for configuring mock Custom Metadata Type records. It allows in-memory storage and manipulation of Custom Metadata Type records without database operations.
 
-This class is returned by [`MockCmdt.mock()`](./The-MockCmdt-Class#mock) and provides fluent methods for adding, removing, and clearing mock records in test scenarios. All methods return the repository instance, enabling fluent method chaining for complex setup scenarios.
+This class is returned by [`MockDatabase.Cmdt.mock()`](./The-MockDatabase-Class#cmdt) and provides fluent methods for adding, removing, and clearing mock records in test scenarios. All methods return the repository instance, enabling fluent method chaining for complex setup scenarios.
 
 ```apex
 @IsTest
@@ -11,7 +11,7 @@ static void testRepositoryOperations() {
     MySetting__mdt setting2 = new MySetting__mdt(DeveloperName = 'Setting_2');
 
     // Fluent method chaining for setup
-    MockCmdt.mock(MySetting__mdt.SObjectType)
+    MockDatabase.Cmdt.mock(MySetting__mdt.SObjectType)
         ?.clear()
         ?.add(setting1)
         ?.add(new List<MySetting__mdt>{ setting2 });
@@ -23,7 +23,7 @@ static void testRepositoryOperations() {
     Assert.areEqual(2, allSettings.size(), 'Should have 2 records');
 
     // Remove one record
-    MockCmdt.mock(MySetting__mdt.SObjectType).remove(setting1);
+    MockDatabase.Cmdt.mock(MySetting__mdt.SObjectType).remove(setting1);
 
     allSettings = (List<MySetting__mdt>) DatabaseLayer.Cmdt
         ?.ofType(MySetting__mdt.SObjectType)

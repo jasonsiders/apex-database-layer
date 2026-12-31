@@ -1,6 +1,6 @@
 Evaluates a given [`MockEmails.Attempt`](./The-MockEmails.Attempt-Class), and returns a `Messaging.SendEmailError` if the attempt should fail.
 
-Register an implementation with [`MockEmails.shouldFailIf`](./The-MockEmails-Class#shouldfailif).
+Register an implementation with [`MockDatabase.Emails.shouldFailIf`](./The-MockDatabase-Class#emails).
 
 ---
 
@@ -14,7 +14,7 @@ The only required method to be implemented by the interface. This method is call
 
 If `null` is returned, the attempt will succeed. If an error is returned, the attempt will fail. Build the error with [`MockEmails.initError`](./The-MockEmails-Class#initerror), since `Messaging.SendEmailError` has no public constructor.
 
-Failures in `MockEmails.FAILURES` are checked in order, and the first error returned fails the attempt. The error's effect depends on the operation:
+Failures in `MockDatabase.Emails.FAILURES` are checked in order, and the first error returned fails the attempt. The error's effect depends on the operation:
 
 | Operation                                                      | Effect of an error                                                                                                                                                          |
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

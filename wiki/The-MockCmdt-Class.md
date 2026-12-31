@@ -1,8 +1,8 @@
-The `MockCmdt` class enables comprehensive mocking of Custom Metadata Type (CMDT) records in test contexts within the Salesforce platform.
+The `MockCmdt` class mocks Custom Metadata Type (CMDT) records in test contexts within the Salesforce platform.
 
-This class provides the ability to independently mock different CMDT types, allowing for isolated and controlled testing scenarios. It integrates seamlessly with the [`Cmdt`](./The-Cmdt-Class) class to provide a consistent testing experience when working with Custom Metadata Types.
+This class provides the ability to independently mock different CMDT types, allowing for isolated and controlled testing scenarios. It works with the [`Cmdt`](./The-Cmdt-Class) class to provide a consistent testing experience when working with Custom Metadata Types.
 
-When `DatabaseLayer.useMocks()` is called, the `Cmdt` class automatically uses `MockCmdt` behavior instead of retrieving actual Custom Metadata Type records from the organization.
+When [`MockDatabase.Cmdt.mock()`](./The-MockDatabase-Class#cmdt) is called for a type, `DatabaseLayer.Cmdt.ofType` returns that type's mock records instead of retrieving actual Custom Metadata Type records from the organization.
 
 ```apex
 @IsTest
@@ -15,7 +15,7 @@ static void testCustomMetadataRetrieval() {
     );
 
     // Set up the mock repository and add records
-    MockCmdt.mock(MySetting__mdt.SObjectType)?.add(mockSetting1);
+    MockDatabase.Cmdt.mock(MySetting__mdt.SObjectType)?.add(mockSetting1);
 
     // Test the functionality
     MySetting__mdt specificSetting = (MySetting__mdt) DatabaseLayer.Cmdt
@@ -35,9 +35,9 @@ static void testMultipleCmdtTypes() {
 
     // Mock different CMDT types independently
     MySetting__mdt testSetting = new MySetting__mdt(DeveloperName = 'Test_Setting');
-    MockCmdt.mock(MySetting__mdt.SObjectType)?.add(testSetting);
+    MockDatabase.Cmdt.mock(MySetting__mdt.SObjectType)?.add(testSetting);
 
-    MockCmdt.mock(AnotherSetting__mdt.SObjectType)?.clear(); // No records
+    MockDatabase.Cmdt.mock(AnotherSetting__mdt.SObjectType)?.clear(); // No records
 
     // Each type behaves according to its own mock configuration
     List<MySetting__mdt> settings = (List<MySetting__mdt>) DatabaseLayer.Cmdt
@@ -60,12 +60,16 @@ The `MockCmdt` class is only available in test contexts (`@IsTest`). Attempting 
 
 ### `mock`
 
+> **Deprecated:** Use [`MockDatabase.Cmdt.mock()`](./The-MockDatabase-Class#cmdt) instead. This method will be removed in `v5.0.0`.
+
 Creates and configures a [MockCmdt.Repository](./The-MockCmdt.Repository-Class) for the specified Custom Metadata Type. This allows mocking CMDT records in tests without database operations.
 
 - `static MockCmdt.Repository mock(SObjectType objectType)`
 
 ### `reset`
 
-Removes an SObjectType from the list of repositories. Subsuquent calls to the `ofType` method will re-run the retrieval logic for that object type.
+> **Deprecated:** Use [`MockDatabase.Cmdt.reset()`](./The-MockDatabase-Class#cmdt) instead. This method will be removed in `v5.0.0`.
+
+Removes an SObjectType from the list of repositories. Subsequent calls to the `ofType` method will re-run the retrieval logic for that object type.
 
 - `static void reset(SObjectType objectType)`
