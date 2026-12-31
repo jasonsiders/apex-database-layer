@@ -753,7 +753,7 @@ global inherited sharing virtual class Emails {
 		protected virtual void checkLimits() {
 			Map<DatabaseLayerLimits.GovernorLimit, Integer> costs = this.getLimitCosts();
 			DatabaseLayer.Limits?.check(costs);
-			// Other sends have no drafts, so this passes for them
+			// Only a draft send has drafts, so this passes for every other operation
 			this.checkDraftCount();
 		}
 

@@ -31,7 +31,7 @@ try {
 
 ## What's Checked
 
-| Operation                                                                                          | Limits checked, and spent once simulated                                    |
+| Operation                                                                                          | Limits checked, and added by mocks once simulated                           |
 | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | `query`, `aggregateQuery`, `countQuery`, `getQueryLocator`                                         | 1 SOQL query, and 1 aggregate query per relationship subquery               |
 | [`Soql.Cursor.fetch`](./The-Soql.Cursor-Class)                                                     | 1 SOQL query, 1 fetch call on Apex cursors, and 1 query row per fetched row |
