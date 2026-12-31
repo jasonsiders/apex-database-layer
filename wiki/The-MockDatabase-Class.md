@@ -470,7 +470,7 @@ MockDatabase.Cmdt.mock(MySetting__mdt.SObjectType)?.add(setting);
   </tbody>
 </table>
 
-Once simulation is on, each mocked operation adds what [What's Checked](./The-DatabaseLayer.LimitException-Class#whats-checked) lists for it. A `rollback` isn't checked, but adds 1 DML statement. Mock queries add no query rows; only cursor fetches do. Real operations add nothing, since the platform records their usage. Rollbacks don't restore usage, like the platform's.
+Once simulation is on, each mocked operation adds what [What's Checked](./The-DatabaseLayer.LimitException-Class#whats-checked) lists for it. Mock queries add no query rows; only cursor fetches do. Real operations add nothing, since the platform records their usage.
 
 ```apex
 DatabaseLayer.useMocks();

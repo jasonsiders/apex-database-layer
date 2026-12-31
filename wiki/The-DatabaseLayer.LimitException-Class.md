@@ -74,7 +74,7 @@ DatabaseLayer.Emails.sendEmail(emailsToSend);
 
 To turn simulation on without setting any usage, call `simulate()`. Each mocked operation adds what [What's Checked](#whats-checked) lists for it. See [`DatabaseLayerLimits`](./The-DatabaseLayerLimits-Class) for each limit, and [`MockDatabase.Limits`](./The-MockDatabase-Class#limits) for when simulation is on.
 
-Without simulation, have a mock throw the error. For queries, throw it from a [`MockSoql.Simulator`](./The-MockSoql.Simulator-Interface). For DML, return it from a [`MockDml.ConditionalFailure`](./The-MockDml.ConditionalFailure-Interface):
+Without simulation, have a mock throw the error. For queries, pass it to [`withError`](./The-MockSoql.StaticResults-Class#withError). For DML, return it from a [`MockDml.ConditionalFailure`](./The-MockDml.ConditionalFailure-Interface):
 
 ```apex
 return new DatabaseLayer.LimitException('Too many DML statements: 151');

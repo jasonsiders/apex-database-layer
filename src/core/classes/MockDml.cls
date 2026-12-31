@@ -208,7 +208,8 @@ global class MockDml extends Dml {
 	}
 
 	/**
-	 * @description Sets a real savepoint, and registers a mock one that remembers the mock database
+	 * @description Sets a real savepoint, and registers a mock one
+	 * The mock savepoint copies the mock state that each resetOnRollback flag covers
 	 * @return The real savepoint
 	 */
 	public override System.Savepoint setSavepoint() {
@@ -1357,7 +1358,7 @@ global class MockDml extends Dml {
 		DatabaseLayerLimits.record(costs);
 	}
 
-	/** @description Fails every record; MockDml.shouldFail adds one */
+	/** @description Fails every record, for MockDatabase.Dml.shouldFail() */
 	private class BaseFailure implements MockDml.ConditionalFailure {
 		/**
 		 * @description Always returns a DML exception to simulate failure

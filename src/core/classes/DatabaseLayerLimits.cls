@@ -185,7 +185,10 @@ global class DatabaseLayerLimits {
 		}
 	}
 
-	/** @description Which System.Limits methods read each limit; QUERY_ROWS is last, since each final else reads it */
+	/**
+	 * @description Which System.Limits methods read each limit
+	 * Each if/else chain's final else reads QUERY_ROWS, so a new value needs its own branch in both chains
+	 */
 	private enum Kind {
 		AGGREGATE_QUERIES,
 		DML_ROWS,
