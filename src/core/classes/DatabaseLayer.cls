@@ -31,7 +31,7 @@ global class DatabaseLayer {
 		INSTANCE = new DatabaseLayer();
 		LIMITS = new DatabaseLayerLimits(INSTANCE);
 		UTILS = new DatabaseLayerUtils(INSTANCE);
-		PLUGINS = new DatabaseLayerPlugins();
+		PLUGINS = new DatabaseLayerPlugins(INSTANCE);
 		// Loads only once both are assigned: reading parameters goes through Utils, and its query through Plugins
 		PLUGINS.init();
 	}

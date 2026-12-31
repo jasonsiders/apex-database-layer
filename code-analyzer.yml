@@ -50,6 +50,9 @@ suppressions:
     - rule_selector: "pmd:AvoidDebugStatements"
       max_suppressed_violations: 1
       reason: "A misconfigured plugin class falls back to no plugin, and the debug log is the only place left to report it"
+    - rule_selector: "pmd:EmptyStatementBlock"
+      max_suppressed_violations: 1
+      reason: "The constructor takes the factory, which only DatabaseLayer has, so callers go through DatabaseLayer.Plugins"
     - rule_selector: "pmd:PropertyNamingConventions"
       max_suppressed_violations: 3
       reason: "Dml, Emails, and Soql are named after the plugin type they hold, matching DatabaseLayer.Dml, DatabaseLayer.Emails, and DatabaseLayer.Soql"
